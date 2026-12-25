@@ -1,11 +1,12 @@
 import * as T from 'three';
 import R from 'rapier';
-import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=20261225p';
-import {Vehicle,defaults,steeringLimit} from './vehicle.js?v=20261225p';
-import {createCar} from './car.js?v=20261225p';
-import {createTireEffects} from './tire-effects.js?v=20261225p';
-import {ChaseRig} from './chase-rig.js?v=20261225p';
-import {createGraphics} from './graphics.js?v=20261225p';
+import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=20261225q';
+import {Vehicle,defaults,steeringLimit} from './vehicle.js?v=20261225q';
+import {createCar} from './car.js?v=20261225q';
+import {createTireEffects} from './tire-effects.js?v=20261225q';
+import {ChaseRig} from './chase-rig.js?v=20261225q';
+import {createRace} from './race.js?v=20261225q';
+import {createGraphics} from './graphics.js?v=20261225q';
 import {impalaFbx} from './assets/impala-fbx-v1.js';
 import {impalaAtlas} from './assets/impala-atlas-v1.js';
 const el=id=>document.getElementById(id),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -17,8 +18,8 @@ el('loadText').textContent='Loading rural landscape…';const ruralAssets=await 
 const track=makeTrack(),district=buildDistrict(scene,world,track,ruralAssets),vehicle=new Vehicle(world,track),car=createCar(scene,vehicle),graphics=createGraphics(renderer,scene,camera);const inspectLight=new T.DirectionalLight(0xffeddb,0);scene.add(inspectLight,inspectLight.target);
 world.step();vehicle.reset();graphics.resize();window.addEventListener('resize',()=>graphics.resize());
 const keys=new Set(),controlKeys=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','Space']);
-let camMode=0,camReady=false,focus=V(),last=performance.now(),acc=0,frames=0,fps=60,fpsAt=last,fallen=0,lightTick=0,camWeight=0,camHeight=0,camShake=0,camPhase=0;const chaseRig=new ChaseRig(),camAnchor=V();
-function reset(){const pos=vehicle.body.translation(),z=pos.z;track.spawn=track.spawnAt(Number.isFinite(z)?z:4,pos.x);district.stream(track.spawn.z,track.spawn.x);world.step();vehicle.reset();camReady=false;chaseRig.reset();fallen=0;camWeight=0;}
+let camMode=0,camReady=false,focus=V(),last=performance.now(),acc=0,frames=0,fps=60,fpsAt=last,fallen=0,lightTick=0,camWeight=0,camHeight=0,camShake=0,camPhase=0;const chaseRig=new ChaseRig(),camAnchor=V();let race=null;
+function reset(){if(race?.mode==='race'){race.reset();race.start();camReady=false;chaseRig.reset();fallen=0;camWeight=0;return;}const pos=vehicle.body.translation(),z=pos.z;track.spawn=track.spawnAt(Number.isFinite(z)?z:4,pos.x);district.stream(track.spawn.z,track.spawn.x);world.step();vehicle.reset();camReady=false;chaseRig.reset();fallen=0;camWeight=0;}
 function setCamera(n){camMode=n;camWeight=0;camShake=0;inspectLight.intensity=n===3?2.3:0;el('camera').value=String(n);camReady=false;chaseRig.reset();}
 function togglePanel(){el('panel').hidden=!el('panel').hidden;keys.clear();}
 window.addEventListener('keydown',e=>{if(['INPUT','SELECT','BUTTON'].includes(e.target.tagName)&&e.target!==document.body)return;if(controlKeys.has(e.code)){keys.add(e.code);e.preventDefault();}if(e.repeat)return;if(e.code==='KeyR')reset();if(e.code==='KeyC')setCamera((camMode+1)%4);if(e.code==='KeyT')togglePanel();if(e.code==='KeyH')car.toggleLights();if(e.code==='KeyV'){graphics.cycleLook();el('look').value=String(graphics.lookIndex);}});
@@ -29,7 +30,7 @@ function readInput(){const pad=Array.from(navigator.getGamepads?.()||[]).find(Bo
 const sliders=[['spring','Spring rate',15000,46000,500],['damper','Damping',1800,7000,100],['grip','Tire grip',.65,1.65,.025],['power','Engine force',3500,12000,250],['steer','Steering lock',.32,.95,.01],['assist','Yaw stability',0,1,.05],['weightShift','Squat / weight transfer',0,1.5,.05],['launch','Launch punch',0,1.5,.05],['turnAssist','Arcade turn-in',0,1.4,.05]];
 for(const [k,name,min,max,step] of sliders){const label=document.createElement('label'),o=document.createElement('output'),input=document.createElement('input');label.textContent=name;label.append(o,input);input.type='range';input.min=min;input.max=max;input.step=step;input.value=vehicle.tune[k];o.value=input.value;input.dataset.param=k;input.addEventListener('input',()=>{vehicle.tune[k]=Number(input.value);o.value=input.value;});el('sliders').append(label);}
 el('defaults').onclick=()=>{Object.assign(vehicle.tune,defaults);for(const input of el('sliders').querySelectorAll('input')){input.value=defaults[input.dataset.param];input.previousElementSibling.value=input.value;}};
-el('style').onchange=e=>graphics.setStyle(e.target.value);el('look').onchange=e=>graphics.setLook(Number(e.target.value));el('camera').onchange=e=>setCamera(Number(e.target.value));el('settings').onclick=togglePanel;el('close').onclick=togglePanel;
+el('raceMode').onchange=e=>{race.setMode(e.target.value);camReady=false;chaseRig.reset();};el('style').onchange=e=>graphics.setStyle(e.target.value);el('look').onchange=e=>graphics.setLook(Number(e.target.value));el('camera').onchange=e=>setCamera(Number(e.target.value));el('settings').onclick=togglePanel;el('close').onclick=togglePanel;
 el('model').onchange=async e=>{try{el('modelStatus').textContent='Loading…';await car.loadModel(Array.from(e.target.files));el('modelStatus').textContent='Custom car loaded';}catch(err){console.error(err);el('modelStatus').textContent=err.message;}};
 for(let i=0;i<4;i++)el('wheels').appendChild(document.createElement('i'));
 const tireFX=createTireEffects(scene,track,vehicle,renderer);
@@ -62,17 +63,20 @@ function cameraStep(dt,pose){
  graphics.setFocus(camMode===2?p.clone().addScaledVector(f,17):p.clone().add(V(0,.35,0)),dt);
 }
 function hud(now,pose){frames++;if(now-fpsAt>500){fps=Math.round(frames*1000/(now-fpsAt));frames=0;fpsAt=now;}el('speed').textContent=String(Math.round(vehicle.speed||0)).padStart(3,'0');el('gear').textContent=vehicle.gear<0?'R':vehicle.gear;el('rpm').style.width=(vehicle.rpm/7400*100)+'%';el('surface').textContent=track.surface(pose.p.x,pose.p.z).name;el('status').textContent=fps+' FPS  /  '+vehicle.wheels.filter(w=>w.contact).length+' CONTACTS';Array.from(el('wheels').children).forEach((e,i)=>{const w=vehicle.wheels[i];e.style.background=w.contact?'#eb8b50':'#5c4c48';e.style.transform='scaleX('+T.MathUtils.clamp(w.load/5000,.13,1)+')';});}
-let reviewPaused=false;function loop(now){requestAnimationFrame(loop);if(reviewPaused){last=now;acc=0;return;}const dt=Math.min(.10,Math.max(0,(now-last)/1000));last=now;acc+=dt;const input=readInput();let steps=0;while(acc>=STEP&&steps++<12){vehicle.step(STEP,input);world.step();vehicle.afterStep();acc-=STEP;}if(steps>=12)acc=0;const pose=vehicle.pose(acc/STEP);const up=V(0,1,0).applyQuaternion(pose.q);if(up.y<.22||pose.p.y<track.height(pose.p.x,pose.p.z)-4)fallen+=dt;else fallen=0;if(fallen>2){reset();return;}
- car.update(pose,input);cameraStep(dt,pose);tireFX.update(dt);lightTick+=dt;if(lightTick>.1){district.updateLights(pose.p);lightTick=0;}hud(now,pose);graphics.render(dt);}
+let reviewPaused=false;function loop(now){requestAnimationFrame(loop);if(reviewPaused){last=now;acc=0;return;}const dt=Math.min(.10,Math.max(0,(now-last)/1000));last=now;acc+=dt;const input=readInput();let applied=input,steps=0;while(acc>=STEP&&steps++<12){applied=race.beforeStep(STEP,input);world.step();race.afterStep(STEP);acc-=STEP;}if(steps>=12)acc=0;const pose=vehicle.pose(acc/STEP);const up=V(0,1,0).applyQuaternion(pose.q);if(up.y<.22||pose.p.y<track.height(pose.p.x,pose.p.z)-4)fallen+=dt;else fallen=0;if(fallen>2&&race.mode==='free'){reset();return;}
+ car.update(pose,applied);cameraStep(dt,pose);race.update(dt,acc/STEP);tireFX.update(dt,race.mode==='race'?race.entries.filter(e=>e.id&&e.active).map(e=>e.vehicle):[]);district.updateStreaming(pose.p,vehicle.body.linvel());lightTick+=dt;if(lightTick>.1){district.updateLights(pose.p);lightTick=0;}hud(now,pose);graphics.render(dt);}
 const bundled=[impalaFbx(),impalaAtlas()];el('loadText').textContent='Loading 1979 Chevrolet Impala…';await car.loadModel(bundled);vehicle.reset();el('modelStatus').textContent='1979 Chevrolet Impala / Civil 1024²';
-district.updateLights(vehicle.current.p);window.nightshift={vehicle,track,world,renderer,car,district,tireFX,camera,graphics,chaseRig,readInput,steeringLimit,build:'20261225p'};// Deterministic browser-only review harness, enabled by ?review=1.
+const reviewMode=new URLSearchParams(location.search).has('review');
+race=createRace({world,track,scene,player:vehicle,car,district,initialFree:reviewMode,ui:{root:el('raceHUD'),count:el('raceCount'),speed:el('zoneSpeed'),margin:el('zoneMargin'),phase:el('racePhase'),message:el('raceMessage'),start:el('raceStart'),feed:el('raceFeed'),map:el('raceMap')}});el('raceMode').value=race.mode;
+district.updateLights(vehicle.current.p);window.nightshift={vehicle,track,world,renderer,car,district,tireFX,camera,graphics,chaseRig,race,readInput,steeringLimit,build:'20261225q'};// Deterministic browser-only review harness, enabled by ?review=1.
 if(new URLSearchParams(location.search).has('review'))window.nightshift.review={
  pause(){reviewPaused=true;keys.clear();},
  resume(){reviewPaused=false;last=performance.now();acc=0;},
- reset(z=4){track.spawn=track.spawnAt(z);district.stream(z,track.spawn.x);world.step();vehicle.reset();camReady=false;chaseRig.reset();camWeight=0;camShake=0;},
+ reset(z=4){race.setMode('free');el('raceMode').value='free';track.spawn=track.spawnAt(z);district.stream(z,track.spawn.x);world.step();vehicle.reset();camReady=false;chaseRig.reset();camWeight=0;camShake=0;},
  setSpeed(kmh){const q=vehicle.body.rotation(),f=V(0,0,1).applyQuaternion(q);f.y=0;f.normalize();vehicle.body.setLinvel(f.multiplyScalar(kmh/3.6),true);},
  advance(n,input={}){const command={gas:0,reverse:0,steer:0,hand:false,...input};let maxViewRate=0,maxOrbitRate=0;for(let i=0;i<n;i++){vehicle.step(STEP,command);world.step();vehicle.afterStep();if(i%2===1){const before=camera.quaternion.clone();const ready=camReady;cameraStep(STEP*2,vehicle.pose(1));if(ready)maxViewRate=Math.max(maxViewRate,before.angleTo(camera.quaternion)/(STEP*2));maxOrbitRate=Math.max(maxOrbitRate,Math.abs(chaseRig.rate));}}
   const pose=vehicle.pose(1);car.update(pose,command);district.updateLights(pose.p);hud(performance.now(),pose);graphics.render(STEP*2);return {maxViewRate,maxOrbitRate,speed:vehicle.speed,position:pose.p.toArray(),quaternion:pose.q.toArray(),camera:camera.position.toArray()};},
+ raceAdvance(n,input={}){const command={gas:0,reverse:0,steer:0,hand:false,...input};for(let i=0;i<n;i++){race.beforeStep(STEP,command);world.step();race.afterStep(STEP);if(i%12===0){const p=vehicle.body.translation();district.updateStreaming(p,vehicle.body.linvel());}}const pose=vehicle.pose(1);car.update(pose,command);race.update(.12,1);cameraStep(.12,pose);district.updateLights(pose.p);hud(performance.now(),pose);graphics.render(STEP*2);return race.state;},
  render(){graphics.render(STEP*2);}
 };
 el('loading').hidden=true;requestAnimationFrame(loop);
