@@ -13,7 +13,7 @@ WASD / arrows — steer, accelerate and brake/reverse. Space — handbrake. C �
 - Three camera modes, headlights, brake lights, skid marks and pooled tire particles.
 
 ## Car asset
-The default car is built from meshes. To use the supplied Retro Car pack, unzip it locally and choose **Car.fbx** plus one color PNG and optional emissive PNG via Workshop > Car model. The importer requires four wheel meshes named with wheel/tire/tyre and re-centers their pivots. It is an experimental import path; FBX orientation/scale may require calibration. The ZIP is not redistributed in this repository.
+The default car is built from meshes. To use the supplied Retro Car pack, unzip it locally and choose **Car.fbx** plus one color PNG and optional emissive PNG via Workshop > Car model. The importer requires four wheel meshes named with wheel/tire/tyre and re-centers their pivots. It is an experimental import path; FBX orientation/scale may require calibration. The ZIP is not redistributed in this repository. A self-contained optional asset module can also replace the root retro-car-assets.js stub; when present, the supplied car loads automatically, without picking files again. Only distribute the asset if its license permits public redistribution.
 
 ## Development
 Serve the repository via any HTTP static server (e.g. `python -m http.server 8000`). No file:// support. Physics constants are in vehicle.js, track and materials in district.js, post effects in graphics.js, presentation in car.js.

@@ -20,7 +20,7 @@ function glassCabin(parent,paint,glass){
 }
 export function createCar(scene,vehicle){
  const root=new T.Group();scene.add(root);const shellGroup=new T.Group();root.add(shellGroup);let custom=null;
- const paint=M(0x9d322d,.38,.35), trim=M(0x252229,.8,.15), chrome=M(0x8e8b81,.36,.66), glass=M(0x152328,.23,.55),head=emissive(0xffe6bc,2.1),tail=emissive(0xda1b10,2.3),reverse=emissive(0xffd7ab,1.3);
+ const paint=M(0x9d322d,.38,.35), trim=M(0x252229,.8,.15), chrome=M(0x8e8b81,.36,.66), glass=M(0x152328,.23,.55),head=emissive(0xffe6bc,2.1),tail=emissive(0xda1b10,2.3),reverse=emissive(0xffd7ab,.02);
  shell(shellGroup,paint,[[-2.06,.12,.76],[-1.88,.27,.87],[-1.20,.34,.92],[.7,.32,.91],[1.68,.22,.85],[2.04,.12,.77]]);
  glassCabin(shellGroup,paint,glass);
  box(shellGroup,trim,1.78,.17,4.0,0,-.17,0);box(shellGroup,chrome,1.81,.12,.17,0,-.07,-2.07);box(shellGroup,chrome,1.74,.12,.15,0,-.07,2.07);
@@ -43,23 +43,26 @@ export function createCar(scene,vehicle){
  let lights=true;
  function update(pose,input){root.position.copy(pose.p);root.quaternion.copy(pose.q);for(let i=0;i<4;i++){const w=vehicle.wheels[i],a=wheels[i];a.steer.position.copy(w.mount);a.steer.position.y-=pose.lengths[i];a.steer.rotation.y=w.angle;a.spin.rotation.x=pose.rotations[i];if(custom?.wheels[i]){custom.wheels[i].position.copy(a.steer.position);custom.wheels[i].rotation.y=w.angle;custom.wheels[i].children[0].rotation.x=pose.rotations[i];}}
   shadow.position.set(pose.p.x,vehicle.track.height(pose.p.x,pose.p.z)+.074,pose.p.z);shadow.rotation.z=-new T.Euler().setFromQuaternion(pose.q,'YXZ').y;
-  const braking=input.hand||input.reverse;tail.emissiveIntensity=braking?5:1.75;brakeLight.intensity=braking?34:9;for(const l of lamps)l.intensity=lights?145:0;head.emissiveIntensity=lights?2.1:.04;}
+  const braking=input.hand||input.reverse;tail.emissiveIntensity=braking?3.5:1.4;reverse.emissiveIntensity=vehicle.gear<0?1.8:.02;brakeLight.intensity=braking?26:7;for(const l of lamps)l.intensity=lights?145:0;head.emissiveIntensity=lights?2.1:.04;}
  async function loadModel(files){
   const fbx=files.find(f=>/\.fbx$/i.test(f.name));if(!fbx)throw Error('Choose an FBX and optionally its color texture.');
   const texture=files.find(f=>/\.(png|jpe?g)$/i.test(f.name)&&!/emiss/i.test(f.name)),em=files.find(f=>/emiss/i.test(f.name));
-  const manager=new T.LoadingManager();manager.setURLModifier(u=>{const f=files.find(f=>u.toLowerCase().endsWith(f.name.toLowerCase()));return f?URL.createObjectURL(f):u;});
+  const manager=new T.LoadingManager(),texURL=texture?URL.createObjectURL(texture):null,emitURL=em?URL.createObjectURL(em):null;manager.setURLModifier(u=>{if(u.startsWith('blob:')||u.startsWith('data:'))return u;if(/emiss/i.test(u)&&emitURL)return emitURL;if(texURL)return texURL;return 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';});
   const obj=new FBXLoader(manager).parse(await fbx.arrayBuffer(),'');obj.updateMatrixWorld(true);
   const aabb=new T.Box3().setFromObject(obj),size=aabb.getSize(V()),center=aabb.getCenter(V());
   if(!Number.isFinite(size.length())||size.length()<.001)throw Error('Invalid FBX bounds');
   const scale=4.2/Math.max(size.x,size.z),rotate=size.x>size.z?Math.PI/2:0,turn=new T.Quaternion().setFromAxisAngle(V(0,1,0),rotate);
-  const tex=texture?await new T.TextureLoader().loadAsync(URL.createObjectURL(texture)):null,emit=em?await new T.TextureLoader().loadAsync(URL.createObjectURL(em)):null;
+  const tex=texture?await new T.TextureLoader().loadAsync(texURL):null,emit=em?await new T.TextureLoader().loadAsync(emitURL):null;
   if(tex){tex.colorSpace=T.SRGBColorSpace;tex.magFilter=T.NearestFilter;}if(emit)emit.colorSpace=T.SRGBColorSpace;
   const newBody=new T.Group(),newWheels=[],wheelMeshes=[];
-  obj.traverse(o=>{if(!o.isMesh)return;const geometry=o.geometry.clone().applyMatrix4(o.matrixWorld);geometry.translate(-center.x,-aabb.min.y,-center.z);geometry.scale(scale,scale,scale);geometry.applyQuaternion(turn);geometry.translate(0,-.69,0);const materials=(Array.isArray(o.material)?o.material:[o.material]).map(old=>new T.MeshStandardMaterial({color:tex?0xffffff:old?.color||0x999999,map:tex||old?.map||null,roughness:.65,metalness:.15,emissive:emit?0xffffff:0x000000,emissiveMap:emit,emissiveIntensity:1}));const m=new T.Mesh(geometry,Array.isArray(o.material)?materials:materials[0]);m.castShadow=true;m.receiveShadow=true;geometry.computeBoundingBox();if(/tire|tyre|(?:^|[_-])wheel/i.test(o.name)&&!/steer/i.test(o.name))wheelMeshes.push(m);else newBody.add(m);});
+  obj.traverse(o=>{if(!o.isMesh)return;const geometry=o.geometry.clone().applyMatrix4(o.matrixWorld);geometry.translate(-center.x,-aabb.min.y,-center.z);geometry.scale(scale,scale,scale);geometry.applyQuaternion(turn);geometry.translate(0,-.69,0);const materials=(Array.isArray(o.material)?o.material:[o.material]).map(old=>/window|glass/i.test(old?.name||'')?new T.MeshStandardMaterial({color:0x202c33,roughness:.28,metalness:.45,side:T.DoubleSide}):pixelMaterial(new T.MeshStandardMaterial({color:tex?0xffffff:old?.color||0x999999,map:tex||old?.map||null,roughness:.62,metalness:.18,emissive:emit?0xffffff:0x000000,emissiveMap:emit,emissiveIntensity:.75})));const m=new T.Mesh(geometry,Array.isArray(o.material)?materials:materials[0]);m.castShadow=true;m.receiveShadow=true;geometry.computeBoundingBox();if(/tire|tyre|(?:^|[_-])wheel/i.test(o.name)&&!/steer/i.test(o.name))wheelMeshes.push(m);else newBody.add(m);});
   if(wheelMeshes.length!==4)throw Error('FBX must expose four independently named wheel meshes.');
-  for(let i=0;i<4;i++){const mount=vehicle.wheels[i].mount;let nearest=Infinity,index=0;wheelMeshes.forEach((m,j)=>{const c=m.geometry.boundingBox.getCenter(V()),d=(c.x-mount.x)**2+(c.z-mount.z)**2;if(d<nearest){nearest=d;index=j;}});const m=wheelMeshes.splice(index,1)[0],c=m.geometry.boundingBox.getCenter(V());m.geometry.translate(-c.x,-c.y,-c.z);const pivot=new T.Group(),spin=new T.Group();spin.add(m);pivot.add(spin);newWheels.push(pivot);}
+  const mean=wheelMeshes.reduce((s,m)=>s+m.geometry.boundingBox.getCenter(V()).y,0)/4,offset=.08-(vehicle.rest-vehicle.mass*9.81/(4*vehicle.tune.spring))-mean;
+  const radii=wheelMeshes.map(m=>m.geometry.boundingBox.getSize(V()).y*.5);const radius=radii.reduce((a,b)=>a+b,0)/4;if(radius<.15||radius>.6)throw Error('Wheel size outside supported range');
+  for(const m of [...newBody.children,...wheelMeshes]){m.geometry.translate(0,offset,0);m.geometry.computeBoundingBox();}
+  for(let i=0;i<4;i++){const mount=vehicle.wheels[i].mount;let nearest=Infinity,index=0;wheelMeshes.forEach((m,j)=>{const c=m.geometry.boundingBox.getCenter(V()),d=(c.x-mount.x)**2+(c.z-mount.z)**2;if(d<nearest){nearest=d;index=j;}});const m=wheelMeshes.splice(index,1)[0],c=m.geometry.boundingBox.getCenter(V());vehicle.wheels[i].mount.x=c.x;vehicle.wheels[i].mount.z=c.z;m.geometry.translate(-c.x,-c.y,-c.z);const pivot=new T.Group(),spin=new T.Group();spin.add(m);pivot.add(spin);newWheels.push(pivot);}
   if(custom){root.remove(custom.body,...custom.wheels);}
-  custom={body:newBody,wheels:newWheels};root.add(newBody,...newWheels);shellGroup.visible=false;for(const w of wheels)w.steer.visible=false;
+  vehicle.radius=radius;custom={body:newBody,wheels:newWheels};root.add(newBody,...newWheels);shellGroup.visible=false;for(const w of wheels)w.steer.visible=false;
  }
  return {root,update,loadModel,toggleLights(){lights=!lights;}};
 }
