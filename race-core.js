@@ -1,15 +1,13 @@
-// Deterministic race rules and steering controller. Coordinates are in metres;
-// the zone is a moving circle in the ground plane, independent of elevation.
+// Leader-driven elimination: race progress is the world Z coordinate.
+// A broad, one-way rear boundary follows the furthest active racer. No front cap,
+// no pace car, and no reason for the leader to slow down.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-export const START_Z=4,COUNTDOWN=3,ROUND_LIMIT=145;
-export function zoneAt(time,track){
- const t=Math.max(0,time);
- // Analytic integration of a linear speed ramp, then constant speed.
- const ramp=Math.min(t,78),speed=8.2+.147*ramp,z=START_Z+8.2*ramp+.5*.147*ramp*ramp+speed*Math.max(0,t-ramp);
- const radius=44-18*Math.min(1,t/96);
- return {x:(track.center(z)+track.branch(z))*.5,z,radius,speed};
+export const START_Z=4,COUNTDOWN=3,ROUND_LIMIT=145,GAP=95;
+export function zoneAt(leader,track,previous=null){
+ const progress=Math.max(START_Z,previous?.progress??START_Z,leader?.z??START_Z);
+ return {x:track.center(progress),z:progress,progress,rear:progress-GAP,length:GAP,leaderId:leader?.id??0,speed:Math.max(0,leader?.speed??0)};
 }
-export function clearance(zone,p){return zone.radius-Math.hypot(p.x-zone.x,p.z-zone.z);}
+export function clearance(zone,p){return p.z-zone.rear;}
 export function decideRound(entries,time){
  const active=entries.filter(e=>e.active);
  if(!active.some(e=>e.id===0))return 'lost';
@@ -21,47 +19,73 @@ export function spawnGrid(track,id){
  const z=START_Z-Math.floor(id/2)*8.5,x=track.center(z)+(id%2===0?-1.42:1.42);
  return {x,z,yaw:Math.atan2(track.slope(z),1)};
 }
-export function botRoute(track,p,zone,id,previous='main'){
- const near=track.center(p.z),alt=track.branch(p.z),sep=Math.abs(alt-near);
- // Commit to the chosen branch until the next merge. Near a junction, a
- // mix of route preferences produces overtakes and different lines.
- if(sep>8){if(Math.abs(p.x-near)+3<Math.abs(p.x-alt))return 'main';if(Math.abs(p.x-alt)+3<Math.abs(p.x-near))return 'branch';return previous;}
- const segment=Math.floor((p.z-12)/track.period),ahead=p.z+24;
- const predicted=zone.z+24,zoneX=(track.center(predicted)+track.branch(predicted))*.5;
- const prefers=(id+segment)%3===0;
- if(prefers&&Math.abs(track.branch(ahead)-zoneX)<zone.radius-7)return 'branch';
- return 'main';
+function routeCost(fn,z,neighbors,preferred){
+ let length=0,lastX=fn(z),traffic=0,turn=0,lastAngle=null;
+ for(let i=1;i<=8;i++){const nz=z+i*7,x=fn(nz),a=Math.atan2(x-lastX,7);length+=Math.hypot(x-lastX,7);if(lastAngle!==null)turn+=Math.abs(a-lastAngle);lastAngle=a;lastX=x;}
+ for(const n of neighbors){if(n.z>z&&n.z<z+50&&Math.abs(n.x-fn(n.z))<3.8)traffic+=2.9;}
+ return length+turn*11+traffic+(preferred?0:4);
+}
+export function botRoute(track,p,bot,neighbors){
+ const main=track.center(p.z),alt=track.branch(p.z),sep=Math.abs(alt-main),ahead=p.z+24;
+ const segment=Math.floor((p.z-12)/track.period);
+ if(sep>9){if(Math.abs(p.x-main)+5<Math.abs(p.x-alt))return 'main';if(Math.abs(p.x-alt)+5<Math.abs(p.x-main))return 'branch';return bot.route||'main';}
+ if(bot.routeSegment===segment)return bot.route||'main';
+ if(Math.abs(track.branch(ahead)-track.center(ahead))<4)return bot.route||'main';
+ bot.routeSegment=segment;
+ const prefers=(bot.id+segment)%3===0;
+ return routeCost(track.branch,p.z,neighbors,prefers)+2<routeCost(track.center,p.z,neighbors,!prefers)?'branch':'main';
+}
+function curvature(fn,z){
+ const d=4,a=fn(z-d),b=fn(z),c=fn(z+d),s=(c-a)/(2*d);
+ return Math.abs(c-2*b+a)/(d*d*Math.pow(1+s*s,1.5));
 }
 export function botCommand({track,zone,bot,pose,neighbors=[],obstacle=null}){
  const {p,velocity,heading,yawRate}=pose,speed=Math.hypot(velocity.x,velocity.z),forwardX=Math.sin(heading),forwardZ=Math.cos(heading);
- const course=botRoute(track,p,zone,bot.id,bot.route);bot.route=course;
+ const course=botRoute(track,p,bot,neighbors);bot.route=course;
  const route=course==='branch'?track.branch:track.center;
- const look=clamp(7+speed*.50,8,18),targetZ=p.z+look,margin=clearance(zone,p);
- const lateral=(bot.id%2===0?-1:1)*(course==='branch'?1.0:1.35);
- let targetX=route(targetZ)+lateral;
- // Head toward the circle when the chosen route will leave it; do not
- // insist on the road if a safe cross-country line is needed.
- const futureZ=zone.z+zone.speed*.7, futureX=(track.center(futureZ)+track.branch(futureZ))*.5;
- if(Math.hypot(targetX-futureX,targetZ-futureZ)>zone.radius-5)targetX=targetX*.45+futureX*.55;
- let targetSpeed=clamp(zone.speed+(zone.z+(bot.id%3-1)*5-p.z)*.40+bot.pace,5,bot.maxSpeed);
- if(margin<8&&p.z<zone.z)targetSpeed=Math.min(bot.maxSpeed,targetSpeed+2.6);
- if(p.z>zone.z+zone.radius*.58)targetSpeed=Math.min(targetSpeed,zone.speed*.75);
- // Braking for curvature and slower vehicles ahead. Change lane before
- // braking hard; the actual rigid bodies still collide if lines intersect.
- const bend=Math.abs(route(p.z+look*2)-2*route(targetZ)+route(p.z));
- targetSpeed=Math.min(targetSpeed,clamp(19-bend*.42,9.5,19));
- for(const n of neighbors){const dx=n.x-p.x,dz=n.z-p.z,forward=dx*forwardX+dz*forwardZ,side=dx*forwardZ-dz*forwardX;
-  if(forward>0&&forward<12&&Math.abs(side)<2.9){targetX-=Math.sign(side||bot.id%2-.5)*clamp((12-forward)*.36,0,2.4);if(forward<6)targetSpeed=Math.min(targetSpeed,Math.max(3,(n.speed||0)-.5));}}
- if(obstacle){targetX+=obstacle.side*2.7;targetSpeed=Math.min(targetSpeed,obstacle.distance<5?3.5:8);}
+ const look=clamp(7+speed*.49,9,21),targetZ=p.z+look,base=route(targetZ);
+ const maxSpeed=bot.maxSpeed||24,aggression=bot.aggression??.6;
+ // Braking envelope derived from upcoming curvature. On straight roads, run
+ // at each driver's own maximum. Never match the leader or the rear wall.
+ let targetSpeed=maxSpeed;
+ for(let d=0;d<=36;d+=6){const k=curvature(route,p.z+d),corner=Math.sqrt((course==='branch'?7.3:8.9)/Math.max(.0005,k));targetSpeed=Math.min(targetSpeed,Math.sqrt(corner*corner+2*5.2*d));}
+ const routeWidth=course==='branch'?1.65:2.1,preferred=(bot.id%2===0?-1:1)*routeWidth*.65;
+ const nearby=neighbors.map(n=>{const dx=n.x-p.x,dz=n.z-p.z;return {...n,forward:dx*forwardX+dz*forwardZ,side:dx*forwardZ-dz*forwardX};}).filter(n=>n.forward>-8&&n.forward<28&&Math.abs(n.side)<8);
+ const candidates=[-routeWidth,-routeWidth*.48,0,routeWidth*.48,routeWidth];
+ if(nearby.some(n=>n.forward>0&&n.forward<14))candidates.push(-routeWidth-1.0,routeWidth+1.0);
+ let best=preferred,bestScore=Infinity;
+ for(const lane of candidates){
+  let score=Math.abs(lane-preferred)*.17+Math.abs(lane-(bot.lane??preferred))*.47+Math.max(0,Math.abs(lane)-routeWidth)*1.6;
+  for(const n of nearby){
+   const t=clamp(n.forward/Math.max(5,speed),0,.8),nz=n.z+(n.vz??n.speed??0)*t,nx=n.x+(n.vx??0)*t;
+   const gap=Math.abs(nx-(route(nz)+lane));
+   const closing=speed-(n.speed||0),ahead=n.forward>0;
+   if(ahead&&gap<2.8)score+=(2.8-gap)*(1+Math.max(0,closing)*.3)*clamp((25-n.forward)/12,.1,2.1);
+   if(!ahead&&n.forward> -5&&gap<1.6)score+=(1.6-gap)*2.1;
+   // Door-to-door pressure is deliberately allowed for aggressive drivers:
+   // favour a close parallel line rather than always fleeing the opponent.
+   if(aggression>.62&&Math.abs(n.forward)<5.5&&gap>1.65&&gap<3.3)score-=aggression*.65;
+  }
+  if(obstacle){score+=Math.sign(lane||.001)===obstacle.side?-1.3:2.8;}
+  if(score<bestScore){bestScore=score;best=lane;}
+ }
+ bot.lane=(bot.lane??preferred)+(best-(bot.lane??preferred))*.38;
+ let targetX=base+bot.lane;
+ // A slower car directly ahead only forces braking when the chosen passing
+ // corridor is genuinely blocked. Close racing and real bumper contact remain.
+ for(const n of nearby){const gap=Math.abs(n.x-(route(n.z)+bot.lane)),safe=3.0+speed*.16;
+  if(n.forward>0&&n.forward<safe&&gap<1.8){targetSpeed=Math.min(targetSpeed,Math.max(4,(n.speed||0)+(aggression>.7?1.8:.35)+(n.forward-3)*.65));}}
+ if(obstacle){targetX+=obstacle.side*clamp((15-obstacle.distance)*.29,1.0,3.8);targetSpeed=Math.min(targetSpeed,Math.sqrt(4+2*6.5*Math.max(0,obstacle.distance-2)));}
+ // Preview path from the actual position and compensate for lateral velocity.
  const targetHeading=Math.atan2(targetX-p.x,targetZ-p.z),error=Math.atan2(Math.sin(targetHeading-heading),Math.cos(targetHeading-heading));
- const desired=Math.atan2(2*pose.wheelbase*Math.sin(error),Math.max(5,Math.hypot(targetX-p.x,targetZ-p.z)));
- // The physical model limits rolling wheel angle at speed, so normalize
- // against that angle rather than the much larger parking steering lock.
+ const courseYaw=speed>3?Math.atan2(velocity.x,velocity.z):heading,slip=Math.atan2(Math.sin(courseYaw-heading),Math.cos(courseYaw-heading));
+ const desired=Math.atan2(2*pose.wheelbase*Math.sin(error-slip*.27),Math.max(5,Math.hypot(targetX-p.x,targetZ-p.z)));
  const rolling=Math.atan(pose.wheelbase*13.8/Math.max(1,speed*speed))+.045;
  const t=clamp((speed*3.6-23)/31,0,1),blend=t*t*(3-2*t);
  const limit=pose.lock+(Math.min(pose.lock,rolling)-pose.lock)*blend;
  let steer=clamp(desired/Math.max(.06,limit)-yawRate*.13,-1,1);
- if(Math.abs(error)>1.3){steer=Math.sign(error);targetSpeed=Math.min(targetSpeed,5);}
+ if(Math.abs(error)>1.15){steer=Math.sign(error);targetSpeed=Math.min(targetSpeed,6);}
  const delta=targetSpeed-speed;
+ bot.targetSpeed=targetSpeed;
  return {gas:clamp(delta*.46,0,1),reverse:clamp(-delta*.55,0,1),steer,hand:false};
 }

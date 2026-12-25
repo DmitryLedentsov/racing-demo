@@ -1,6 +1,6 @@
 import * as T from 'three';
 import R from 'rapier';
-import {pixelMaterial} from './graphics.js?v=20261225r';
+import {pixelMaterial} from './graphics.js?v=20261225s';
 import {meshData,images} from './assets/rural-environment-v1.js';
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), TAU=Math.PI*2;
@@ -202,6 +202,6 @@ export function buildDistrict(scene,world,track,tex){
  function stream(z,x=track.center(z)){plan(z,x);while(stepJob()){}for(const k of retire){const c=chunks.get(k);if(c&&!wanted.has(k))removeChunk(k,c);}retire=[];refreshDetail(x,z);}
  function refreshDetail(x,z){for(const c of chunks.values()){const d=Math.hypot((c.tx+.5)*TILE-x,(c.tz+.5)*TILE-z);for(const m of c.detail)m.visible=d<175;}}
  function updateStreaming(p,vel){plan(p.z,p.x);if(vel){focusX=p.x+vel.x*1.8;focusZ=p.z+vel.z*1.8;}pump();}
- function updateLights(p){plan(p.z,p.x);refreshDetail(p.x,p.z);dome.position.copy(p);distant.position.set(p.x,0,p.z);const a=[...chunks.values()].flatMap(c=>c.lights).sort((a,b)=>(a.x-p.x)**2+(a.z-p.z)**2-((b.x-p.x)**2+(b.z-p.z)**2));lights.forEach((l,i)=>{if(!a[i]){l.intensity=0;return;}l.position.set(a[i].x,a[i].y,a[i].z);l.intensity=83;});}
+ function updateLights(p,replan=true){if(replan)plan(p.z,p.x);refreshDetail(p.x,p.z);dome.position.copy(p);distant.position.set(p.x,0,p.z);const a=[...chunks.values()].flatMap(c=>c.lights).sort((a,b)=>(a.x-p.x)**2+(a.z-p.z)**2-((b.x-p.x)**2+(b.z-p.z)**2));lights.forEach((l,i)=>{if(!a[i]){l.intensity=0;return;}l.position.set(a[i].x,a[i].y,a[i].z);l.intensity=83;});}
  stream(track.spawn.z,track.spawn.x);return {updateLights,updateStreaming,stream,plan,pump,get streaming(){return {...stats,pending:pending.length+(job?1:0),retiring:retire.length,loaded:chunks.size};},chunkCount:()=>chunks.size,assetInfo:{trees:trees.length,plants:plants.length,textures:Object.keys(tex).length},get sceneInfo(){return {tiles:chunks.size,objects:[...chunks.values()].reduce((s,c)=>s+c.group.children.length,0)}}};
 }
