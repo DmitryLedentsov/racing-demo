@@ -1,10 +1,10 @@
 import * as T from 'three';
 import R from 'rapier';
-import {makeTrack,buildDistrict} from './road.js?v=20261225g';
-import {Vehicle,defaults,steeringLimit} from './vehicle.js?v=20261225g';
-import {createCar} from './car.js?v=20261225g';
-import {createTireEffects} from './tire-effects.js?v=20261225g';
-import {createGraphics} from './graphics.js?v=20261225g';
+import {makeTrack,buildDistrict} from './road.js?v=20261225h';
+import {Vehicle,defaults,steeringLimit} from './vehicle.js?v=20261225h';
+import {createCar} from './car.js?v=20261225h';
+import {createTireEffects} from './tire-effects.js?v=20261225h';
+import {createGraphics} from './graphics.js?v=20261225h';
 import {impalaFbx} from './assets/impala-fbx-v1.js';
 import {impalaAtlas} from './assets/impala-atlas-v1.js';
 const el=id=>document.getElementById(id),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -41,4 +41,4 @@ function hud(now,pose){frames++;if(now-fpsAt>500){fps=Math.round(frames*1000/(no
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.10,Math.max(0,(now-last)/1000));last=now;acc+=dt;const input=readInput();let steps=0;while(acc>=STEP&&steps++<12){vehicle.step(STEP,input);world.step();vehicle.afterStep();acc-=STEP;}if(steps>=12)acc=0;const pose=vehicle.pose(acc/STEP);const up=V(0,1,0).applyQuaternion(pose.q);if(up.y<.22||pose.p.y<track.height(pose.p.x,pose.p.z)-4)fallen+=dt;else fallen=0;if(fallen>2||Math.abs(track.edge(pose.p.x,pose.p.z))>90){reset();return;}
  car.update(pose,input);cameraStep(dt,pose);tireFX.update(dt);lightTick+=dt;if(lightTick>.1){district.updateLights(pose.p);lightTick=0;}hud(now,pose);graphics.render(dt);}
 const bundled=[impalaFbx(),impalaAtlas()];el('loadText').textContent='Loading 1979 Chevrolet Impala…';await car.loadModel(bundled);vehicle.reset();el('modelStatus').textContent='1979 Chevrolet Impala / Civil 1024²';
-district.updateLights(vehicle.current.p);window.nightshift={vehicle,track,world,renderer,car,district,readInput,steeringLimit,build:'20261225g'};el('loading').hidden=true;requestAnimationFrame(loop);
+district.updateLights(vehicle.current.p);window.nightshift={vehicle,track,world,renderer,car,district,readInput,steeringLimit,build:'20261225h'};el('loading').hidden=true;requestAnimationFrame(loop);
