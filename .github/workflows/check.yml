@@ -19,5 +19,7 @@ jobs:
         if: always()
         with:
           name: nightshift-screenshot
-          path: nightshift-smoke.png
+          path: |
+            nightshift-smoke.png
+            nightshift-car-inspect.png
           if-no-files-found: ignore

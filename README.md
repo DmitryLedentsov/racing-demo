@@ -13,7 +13,7 @@ WASD / arrows — steer, accelerate and brake/reverse. Space — handbrake. C �
 - Three camera modes, headlights, brake lights, skid marks and pooled tire particles.
 
 ## Car asset
-The supplied original Retro Car FBX, red color atlas and emissive map are bundled in assets/retro-car-bundle-v2.js. The color atlas is optimized to 512px for browser distribution. The game loads this model automatically; the Workshop still supports importing other variants.
+Original FBX with independent wheels and authored UVs, red and black source-resolution 1024x1024 atlases (lossless WebP). Original separate glass material is translucent. Switch paint in Workshop; C cycles through chase, high chase, hood and inspection view. Physics is tuned for technical racing rather than maximum speed: larger steering at low speed, lateral traction priority, compliant suspension and progressive engine cutoff from 78 to 100 km/h.
 
 ## Development
 Serve the repository via any HTTP static server (e.g. `python -m http.server 8000`). No file:// support. Physics constants are in vehicle.js, streamed track and materials in road.js, post effects in graphics.js, presentation in car.js.
