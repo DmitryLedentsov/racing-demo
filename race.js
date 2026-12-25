@@ -1,7 +1,7 @@
 import * as T from 'three';
 import R from 'rapier';
-import {Vehicle,steeringLimit} from './vehicle.js?v=20261225t';
-import {START_Z,COUNTDOWN,ROUND_LIMIT,zoneAt,clearance,decideRound,spawnGrid,botCommand} from './race-core.js?v=20261225t';
+import {Vehicle,steeringLimit} from './vehicle.js?v=20261225u';
+import {START_Z,COUNTDOWN,ROUND_LIMIT,zoneAt,clearance,decideRound,spawnGrid,botCommand} from './race-core.js?v=20261225u';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),ZERO={gas:0,reverse:0,steer:0,hand:false};
 const COLORS=[0xf1dfb8,0x93aeb5,0xb79579,0xa5ad7f,0x9990a9,0xc0a67e];
 const NAMES=['YOU','BORIS','NIKITA','SANYA','MISHKA','VASYA'];
@@ -26,7 +26,7 @@ function drawMap(canvas,zone,entries,track){
  c.setLineDash([3,5]);c.strokeStyle='#e6d3ad60';c.beginPath();c.moveTo(0,py(zone.z));c.lineTo(W,py(zone.z));c.stroke();c.setLineDash([]);
  for(const e of entries){if(!e.active&&e.id!==0)continue;const p=e.vehicle.body.translation(),x=clamp(px(p.x),5,W-5),y=clamp(py(p.z),5,H-5);c.fillStyle=e.id===0?'#fff1c8':'#'+COLORS[e.id].toString(16).padStart(6,'0');c.beginPath();c.arc(x,y,e.id===0?4:3,0,Math.PI*2);c.fill();if(e.id===0||e.id===zone.leaderId){c.strokeStyle=e.id===0?'#252025':'#ef965c';c.lineWidth=1.5;c.stroke();}}
 }
-export function createRace({world,track,scene,player,car,district,ui,initialFree=false}){
+export function createRace({world,track,scene,player,car,district,ui,initialFree=false,onReset=()=>{},onMode=()=>{}}){
  const entries=[{id:0,name:NAMES[0],vehicle:player,active:true,input:ZERO,view:null,route:'main',pace:.25,maxSpeed:25.5,aggression:.62,aiClock:0,stuck:0,recover:0,fallen:0}];
  for(let id=1;id<=5;id++){const vehicle=new Vehicle(world,track),view=car.createRival(vehicle,COLORS[id]);entries.push({id,name:NAMES[id],vehicle,view,active:true,input:ZERO,route:'main',pace:[0,.9,.45,0,-.55,-.9][id],maxSpeed:[0,26.5,25.9,25.2,24.5,23.8][id],aggression:[0,.90,.48,.83,.68,.39][id],aiClock:0,stuck:0,recover:0,fallen:0});}
  const boundary=makeBoundary(scene,track);
@@ -37,10 +37,10 @@ export function createRace({world,track,scene,player,car,district,ui,initialFree
   district.stream(START_Z,track.center(START_Z));
   for(const e of entries){show(e,true);e.input=ZERO;e.vehicle.reset(spawnGrid(track,e.id));e.route='main';e.routeSegment=null;e.lane=undefined;e.tactic='racing';e.aiClock=0;e.stuck=e.recover=e.fallen=0;e.view?.update(e.vehicle.pose(1),ZERO);}
   boundary.group.visible=true;boundary.update(zone,time);
-  updateUI();
+  onReset();updateUI();
  }
  function setMode(next){
-  mode=next==='free'?'free':'race';
+  mode=next==='free'?'free':'race';onMode(mode);
   if(mode==='free'){phase='free';boundary.group.visible=false;for(const e of entries)show(e,e.id===0);ui.root.hidden=true;return;}
   reset();ui.root.hidden=false;
  }
