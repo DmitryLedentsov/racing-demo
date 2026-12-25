@@ -26,4 +26,5 @@ jobs:
             nightshift-drive-*.png
             nightshift-race-*.png
             nightshift-jump.png
+            nightshift-radio.png
           if-no-files-found: ignore

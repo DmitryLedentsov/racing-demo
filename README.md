@@ -62,3 +62,6 @@ Aggressive rivals can also initiate brief side pressure on nearby parallel cars,
 
 ### Impact and relief / pass 08
 Rear wall distance 160 m. Chassis contacts use Rapier contact manifold impulses and points; no duplicate linear impulse. Strong rear quarter hits briefly reduce rear lateral tire authority and suspend the yaw assist, with bounded angular accent. Short sparks and small contact puffs use shared pools. Rival emissive lenses, ground spill and two pooled real spotlights. Broad terrain hills and gullies, alternating localized earth ramps. Terrain is physical, not a scripted jump.
+
+### Sound and radio / pass 09
+Web Audio: independent RPM/load engine voices for six cars, stereo distance panning, gear-shift dip, ground/skid noise and force-triggered collision transients. Uses one CC0 engine recording from domasx2 (OpenGameArt) and one CC0 plate impact from Kenney, layered with original synthesis. Radio uses the three user-supplied recordings, normalized and transcoded to mono Opus; N/B switches next/previous, P pauses, M mutes all. On-screen controls and separate SFX/radio volume in Workshop. Audio unlocks on driving or a click, as required by browser autoplay policy. See AUDIO-CREDITS.md for source and music rights notes.
