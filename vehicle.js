@@ -1,7 +1,7 @@
 import * as T from 'three';
 import R from 'rapier';
 // Road-car tuning in SI units; not a measured model of the supplied FBX.
-export const defaults={spring:24500,damper:2850,grip:1.32,power:6200,steer:.70,assist:.22};
+export const defaults={spring:21000,damper:2300,grip:1.32,power:6200,steer:.70,assist:.22,weightShift:1.0};
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=T.MathUtils.clamp;
 const approach=(a,b,dt,t)=>b+(a-b)*Math.exp(-dt/t);
 export function steeringLimit(speed,wheelbase,lock=.70){const km=Math.abs(speed)*3.6;const curve=[[0,1],[18,1],[35,.78],[50,.57],[65,.37],[80,.22],[100,.12],[130,.065],[170,.045]];for(let i=1;i<curve.length;i++)if(km<=curve[i][0])return lock*T.MathUtils.lerp(curve[i-1][1],curve[i][1],(km-curve[i-1][0])/(curve[i][0]-curve[i-1][0]));return lock*.045;}
@@ -17,7 +17,7 @@ export class Vehicle{
  }
  configureBody(width,length){this.collider.setShape(new R.Cuboid(Math.max(.65,width*.45),.31,Math.max(1.5,length*.46)));}
  read(dest){const p=this.body.translation(),q=this.body.rotation();dest.p.set(p.x,p.y,p.z);dest.q.set(q.x,q.y,q.z,q.w);dest.lengths=this.wheels.map(w=>w.length);dest.rotations=this.wheels.map(w=>w.rotation);}
- reset(){const s=this.track.spawn;this.body.setTranslation({x:s.x,y:this.track.height(s.x,s.z)+this.radius+this.rest-.08-this.mass*9.81/(4*this.tune.spring),z:s.z},true);const q=new T.Quaternion().setFromAxisAngle(V(0,1,0),s.yaw);this.body.setRotation(q,true);this.body.setLinvel(V(),true);this.body.setAngvel(V(),true);this.steer=this.throttle=0;this.gear=1;for(const w of this.wheels){Object.assign(w,{length:this.rest-this.mass*9.81/(4*this.tune.spring),prevLength:this.rest-this.mass*9.81/(4*this.tune.spring),omega:0,rotation:0,slip:0,slipFiltered:0,contact:false,load:0,angle:0,compression:0});}this.read(this.previous);this.read(this.current);}
+ reset(){const s=this.track.spawn;this.body.setTranslation({x:s.x,y:this.track.height(s.x,s.z)+this.radius+this.rest-.08-this.mass*9.81/(4*this.tune.spring),z:s.z},true);const q=new T.Quaternion().setFromAxisAngle(V(0,1,0),s.yaw);this.body.setRotation(q,true);this.body.setLinvel(V(),true);this.body.setAngvel(V(),true);this.steer=this.throttle=0;this.longitudinalAccel=0;this.gear=1;for(const w of this.wheels){Object.assign(w,{length:this.rest-this.mass*9.81/(4*this.tune.spring),prevLength:this.rest-this.mass*9.81/(4*this.tune.spring),omega:0,rotation:0,slip:0,slipFiltered:0,contact:false,load:0,angle:0,compression:0});}this.read(this.previous);this.read(this.current);}
  step(dt,input){
   this.read(this.previous);
   const b=this.body,p=this.previous.p,q=this.previous.q,vel=b.linvel(),ang=b.angvel(),linear=V(vel.x,vel.y,vel.z),angular=V(ang.x,ang.y,ang.z),up=V(0,1,0).applyQuaternion(q),forward=V(0,0,1).applyQuaternion(q),right=V(1,0,0).applyQuaternion(q),speed=linear.dot(forward),km=Math.abs(speed)*3.6;
@@ -41,15 +41,18 @@ export class Vehicle{
      // Velocity projected onto contact normal, with suspension-axis correction (Bullet).
      const velocity=angular.clone().cross(w.point.clone().sub(center)).add(linear);
      const inv=1/Math.max(.5,cos),rate=velocity.dot(w.normal)*inv;
-     const c=this.tune.damper*(rate<0?.84:1.20);
+     const c=this.tune.damper*(rate<0?.76:1.24);
      const bump=Math.max(0,.15-raw);w.load=clamp(this.tune.spring*w.compression*inv-c*rate+56000*bump*bump,0,10500);
     }else w.contact=false;}
    if(!w.contact){w.length=approach(w.length,this.rest+.14,dt,.065);w.omega*=Math.exp(-dt*.4);w.rotation+=w.omega*dt;w.slip=w.slipFiltered=0;}
   }
   // Anti-roll bars transfer load within each axle without creating vertical lift.
-  for(const [li,ri,k] of [[0,1,5300],[2,3,4200]]){const l=this.wheels[li],r=this.wheels[ri];if(!l.contact||!r.contact)continue;const transfer=clamp((l.compression-r.compression)*k,-l.load,r.load);l.load+=transfer;r.load-=transfer;}
-  // Phase 2: apply spring and tire impulses. Tire lever arm is shortened to
-  // approximate suspension roll center (PhysX-style force application offset).
+  for(const [li,ri,k] of [[0,1,4550],[2,3,3650]]){const l=this.wheels[li],r=this.wheels[ri];if(!l.contact||!r.contact)continue;const transfer=clamp((l.compression-r.compression)*k,-l.load,r.load);l.load+=transfer;r.load-=transfer;}
+  // Phase 2: tire forces retain their grip limits, but pitch and roll use separate
+  // effective lever arms. This is a deliberate game-tuning exaggeration of squat
+  // and dive on a soft American sedan, not an actual change in center of mass.
+  const lowSpeed=1-T.MathUtils.smoothstep(km,45,95),pitchArm=.37+(.70*lowSpeed)*this.tune.weightShift,rollArm=.31+.08*lowSpeed;
+  let longitudinalForce=0,drivenForce=0;
   for(const w of this.wheels){
    if(!w.contact)continue;
    b.applyImpulseAtPoint(w.normal.clone().multiplyScalar(w.load*dt),w.point,true);
@@ -76,13 +79,25 @@ export class Vehicle{
    const demand=Math.hypot(fx,fy)/Math.max(capacity,1);
    if(hand||brake){fx=clamp(fx,-capacity,capacity);const left=Math.sqrt(Math.max(0,capacity*capacity-fx*fx));fy=clamp(fy,-left,left);}
    else{fy=clamp(fy,-capacity,capacity);const left=Math.sqrt(Math.max(0,capacity*capacity-fy*fy));fx=clamp(fx,-left,left);}
-   const forcePoint=w.point.clone();const actualY=forcePoint.clone().sub(center).dot(up);
-   forcePoint.addScaledVector(up,-.35-actualY);
-   b.applyImpulseAtPoint(fwd.multiplyScalar(fx).addScaledVector(side,fy).multiplyScalar(dt),forcePoint,true);
+   // Apply the same longitudinal/lateral tire forces as before. Only their
+   // moments differ; no extra forward impulse or artificial wheel displacement.
+   const longitudinal=fwd.clone().multiplyScalar(fx),lateral=side.clone().multiplyScalar(fy);
+   const actualY=w.point.clone().sub(center).dot(up);
+   const pitchPoint=w.point.clone().addScaledVector(up,-pitchArm-actualY);
+   const rollPoint=w.point.clone().addScaledVector(up,-rollArm-actualY);
+   b.applyImpulseAtPoint(longitudinal.clone().multiplyScalar(dt),pitchPoint,true);
+   b.applyImpulseAtPoint(lateral.clone().multiplyScalar(dt),rollPoint,true);
+   longitudinalForce+=longitudinal.dot(forward)+lateral.dot(forward);
+   if(!w.front&&!brake&&!hand)drivenForce+=fx;
    w.slipFiltered=alpha;w.slip=clamp(Math.abs(alpha)*2.1+(hand?.65:0)+Math.max(0,demand-1)*.25,0,1);
    w.omega=approach(w.omega,(input.hand&&!w.front?0:vf)/this.radius,dt,.04);w.rotation+=w.omega*dt;
   }
+  this.longitudinalAccel=approach(this.longitudinalAccel||0,longitudinalForce/this.mass,dt,.085);
   const grounded=this.wheels.filter(w=>w.contact).length;
+  // Small V8/driveline reaction torque, derived from transmitted rear-wheel
+  // force, so a standing start also gives a subtle asymmetric chassis twist.
+  // No torque in the air or when the wheels cannot transmit traction.
+  if(grounded>=3&&lowSpeed>0&&!input.hand)b.applyTorqueImpulse(forward.clone().multiplyScalar(-drivenForce*.045*lowSpeed*this.tune.weightShift*dt),true);
   // Stability assist is dissipative, acts on excess yaw only, and leaves handbrake
   // slides/jumps alone. No forced upright orientation or locked angular axes.
   if(grounded>=3&&!input.hand){
@@ -90,7 +105,7 @@ export class Vehicle{
    if(Math.abs(yawRate)>Math.abs(target)+.18&&Math.sign(excess)===Math.sign(yawRate))b.applyTorqueImpulse(up.clone().multiplyScalar(-clamp(excess*1250,-1800,1800)*this.tune.assist*dt),true);
   }
   // Passive roll/pitch damping, proportional to sprung chassis angular velocity.
-  if(grounded>=2){const roll=angular.dot(forward),pitch=angular.dot(right);b.applyTorqueImpulse(forward.clone().multiplyScalar(-roll*300*dt).addScaledVector(right,-pitch*250*dt),true);}
+  if(grounded>=2){const roll=angular.dot(forward),pitch=angular.dot(right);b.applyTorqueImpulse(forward.clone().multiplyScalar(-roll*270*dt).addScaledVector(right,-pitch*185*dt),true);}
  }
  afterStep(){this.read(this.current);}
  pose(alpha){return {p:this.previous.p.clone().lerp(this.current.p,alpha),q:this.previous.q.clone().slerp(this.current.q,alpha),lengths:this.wheels.map((w,i)=>T.MathUtils.lerp(this.previous.lengths[i]??w.length,this.current.lengths[i]??w.length,alpha)),rotations:this.wheels.map((w,i)=>T.MathUtils.lerp(this.previous.rotations[i]??w.rotation,this.current.rotations[i]??w.rotation,alpha))};}
