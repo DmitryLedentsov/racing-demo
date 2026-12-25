@@ -1,6 +1,6 @@
 import * as T from 'three';
 import R from 'rapier';
-import {pixelMaterial} from './graphics.js?v=20261225e';
+import {pixelMaterial} from './graphics.js?v=20261225f';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), TAU=Math.PI*2;
 const CHUNK=80,HALF=95,ROAD=4.8;
 const smooth=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
@@ -14,7 +14,7 @@ export function makeTrack(){
  function edge(x,z){return (x-center(z))/Math.sqrt(1+slope(z)**2);}
  function elevation(z){return 2.8*Math.sin(z*.006)+1.2*Math.sin(z*.019)+.55*Math.sin(z*.036);}
  function height(x,z){const d=edge(x,z),off=Math.abs(d),g=smooth(5.2,19,off);
-  const road=elevation(z)+.008*Math.sin(z*.52)+.014*Math.sin(z*.21)*Math.cos(d*.48)-.0036*Math.min(off,6)**2;
+  const road=elevation(z)+.019*Math.sin(z*.44)+.025*Math.sin(z*.17)*Math.cos(d*.48)+.055*Math.sin(z*.11)-.0036*Math.min(off,6)**2;
   const hills=1.2*Math.sin(x*.071+z*.037)+1.8*Math.sin(z*.046-x*.038)+.6*Math.sin(x*.19+z*.15);
   return road+g*(hills+smooth(27,95,off)*(6+9*Math.sin(z*.008+d*.025)**2));}
  function surface(x,z){return Math.abs(edge(x,z))<ROAD+.3?{name:'ASPHALT',grip:1}:{name:'GRAVEL',grip:.70};}
