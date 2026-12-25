@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
-import {impalaLampMaterial,findImpalaLampPositions} from './impala-lamps.js?v=20261225p';
-import {pixelMaterial} from './graphics.js?v=20261225p';
+import {impalaLampMaterial,findImpalaLampPositions} from './impala-lamps.js?v=20261225q';
+import {pixelMaterial} from './graphics.js?v=20261225q';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const M=(color,roughness=.5,metalness=.2)=>pixelMaterial(new T.MeshStandardMaterial({color,roughness,metalness}));
 const emissive=(c,i)=>new T.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:i,roughness:.5});
@@ -77,8 +77,25 @@ export function createCar(scene,vehicle){
   shadowWidth=width/1.75;shadowLength=length/4.2;
 
   if(custom){root.remove(custom.body,...custom.wheels);}
-  vehicle.radius=radius;custom={body:newBody,wheels:newWheels,texture:tex,emissive:emit,lens,model:impala?'1979 Chevrolet Impala':fbx.name};root.add(newBody,...newWheels);shellGroup.visible=false;for(const w of wheels)w.steer.visible=false;
+  vehicle.radius=radius;custom={body:newBody,wheels:newWheels,texture:tex,emissive:emit,lens,width,length,model:impala?'1979 Chevrolet Impala':fbx.name};root.add(newBody,...newWheels);shellGroup.visible=false;for(const w of wheels)w.steer.visible=false;
  }
  async function setPaint(file){if(!custom)return;const url=URL.createObjectURL(file);let tex;try{tex=await new T.TextureLoader().loadAsync(url);}finally{URL.revokeObjectURL(url);}tex.colorSpace=T.SRGBColorSpace;tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;tex.anisotropy=8;const prev=custom.texture;for(const group of [custom.body,...custom.wheels])group.traverse(o=>{if(!o.isMesh)return;for(const m of Array.isArray(o.material)?o.material:[o.material]){if(m.map===prev){m.map=tex;m.needsUpdate=true;}}});custom.texture=tex;prev?.dispose();}
- return {root,update,loadModel,setPaint,get isOriginal(){return !!custom;},get assetInfo(){return custom?{model:custom.model,width:custom.texture?.image?.width,height:custom.texture?.image?.height,meshes:custom.body.children.length,wheels:custom.wheels.length,glass:custom.body.children.some(m=>(Array.isArray(m.material)?m.material:[m.material]).some(x=>x.transparent&&x.name==='Original FBX glass'))}:null;},get lightInfo(){return {on:lights,head:lampLevels.head.value,tail:lampLevels.tail.value,reverse:lampLevels.reverse.value,headPositions:custom?.lens?.head.map(p=>p?.toArray()||null),tailPositions:custom?.lens?.tail.map(p=>p?.toArray()||null),rearCenter:brakeLight.intensity};},toggleLights(){lights=!lights;}};
+ // Rival views share the already imported geometry and textures. They keep
+ // independent wheel pivots and lamp uniforms without adding real spotlights.
+ function createRival(rival,tint){
+  if(!custom)throw Error('Load player model before creating rivals');
+  const group=new T.Group(),body=custom.body.clone(true),wheels=custom.wheels.map(w=>w.clone(true));
+  const levels={head:{value:2.7},tail:{value:1.15},reverse:{value:0}},materials=new Map();
+  for(const o of [body,...wheels])o.traverse(m=>{if(!m.isMesh)return;const map=old=>{if(materials.has(old))return materials.get(old);const mat=old.clone();if(m.name==='Paint'&&!mat.transparent){mat.color.multiply(new T.Color(tint));pixelMaterial(mat);if(custom.model==='1979 Chevrolet Impala')impalaLampMaterial(mat,levels);}else if(!mat.transparent)pixelMaterial(mat);materials.set(old,mat);return mat;};m.material=Array.isArray(m.material)?m.material.map(map):map(m.material);});
+  group.add(body,...wheels);scene.add(group);rival.radius=vehicle.radius;rival.rest=vehicle.rest;
+  for(let i=0;i<4;i++)rival.wheels[i].mount.copy(vehicle.wheels[i].mount);
+  rival.configureBody(custom.width,custom.length);
+  const shade=new T.Mesh(new T.PlaneGeometry(3.1*shadowWidth,5.4*shadowLength).rotateX(-Math.PI/2),shadow.material);scene.add(shade);
+  function visible(on){group.visible=shade.visible=on;}
+  return {root:group,visible,update(pose,input){group.position.copy(pose.p);group.quaternion.copy(pose.q);for(let i=0;i<4;i++){const w=rival.wheels[i],a=wheels[i];a.position.copy(w.mount);a.position.y-=pose.lengths[i];a.rotation.y=w.angle;a.children[0].rotation.x=pose.rotations[i];}
+   shade.position.set(pose.p.x,rival.track.height(pose.p.x,pose.p.z)+.09,pose.p.z);shade.rotation.y=new T.Euler().setFromQuaternion(pose.q,'YXZ').y;
+   levels.tail.value=input.reverse>.1||input.hand?3.0:1.15;levels.reverse.value=rival.gear<0?1.7:0;
+  }};
+ }
+ return {root,update,loadModel,setPaint,createRival,get isOriginal(){return !!custom;},get assetInfo(){return custom?{model:custom.model,width:custom.texture?.image?.width,height:custom.texture?.image?.height,meshes:custom.body.children.length,wheels:custom.wheels.length,glass:custom.body.children.some(m=>(Array.isArray(m.material)?m.material:[m.material]).some(x=>x.transparent&&x.name==='Original FBX glass'))}:null;},get lightInfo(){return {on:lights,head:lampLevels.head.value,tail:lampLevels.tail.value,reverse:lampLevels.reverse.value,headPositions:custom?.lens?.head.map(p=>p?.toArray()||null),tailPositions:custom?.lens?.tail.map(p=>p?.toArray()||null),rearCenter:brakeLight.intensity};},toggleLights(){lights=!lights;}};
 }

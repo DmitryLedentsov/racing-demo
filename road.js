@@ -1,6 +1,6 @@
 import * as T from 'three';
 import R from 'rapier';
-import {pixelMaterial} from './graphics.js?v=20261225p';
+import {pixelMaterial} from './graphics.js?v=20261225q';
 import {meshData,images} from './assets/rural-environment-v1.js';
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), TAU=Math.PI*2;
@@ -19,19 +19,20 @@ export function makeTrack(){
  function branchSlope(z){return (branch(z+.2)-branch(z-.2))/.4;}
  function edge(x,z){return (x-center(z))/Math.sqrt(1+slope(z)**2);}
  function branchEdge(x,z){return (x-branch(z))/Math.sqrt(1+branchSlope(z)**2);}
- function roadInfo(x,z){const width=ROAD+.42*Math.sin(z*.041)+.25*Math.sin(z*.015);const a=Math.abs(edge(x,z))-width,b=Math.abs(branchEdge(x,z))-(2.65+.28*Math.sin(z*.027));return {distance:Math.min(a,b),branch:b<a,offset:b<a?branchEdge(x,z):edge(x,z)};}
+ function profile(z){return {center:center(z),branch:branch(z),invMain:1/Math.sqrt(1+slope(z)**2),invBranch:1/Math.sqrt(1+branchSlope(z)**2),width:ROAD+.42*Math.sin(z*.041)+.25*Math.sin(z*.015),branchWidth:2.65+.28*Math.sin(z*.027),elev:elevation(z)};}
+ function roadInfo(x,z,p=profile(z)){const e=(x-p.center)*p.invMain,be=(x-p.branch)*p.invBranch,a=Math.abs(e)-p.width,b=Math.abs(be)-p.branchWidth;return {distance:Math.min(a,b),branch:b<a,offset:b<a?be:e};}
  function elevation(z){return 2.8*Math.sin(z*.006)+1.2*Math.sin(z*.019)+.55*Math.sin(z*.036);}
- function height(x,z){
-  const ri=roadInfo(x,z),g=smooth(.2,12,ri.distance),open=field(x,z);
+ function height(x,z,p=profile(z),ri=roadInfo(x,z,p)){
+  const g=smooth(.2,12,ri.distance),open=field(x,z);
   const rut=-.035*Math.exp(-Math.pow((Math.abs(ri.offset)-.91)/.45,2));
   const rough=.023*Math.sin(z*.87+x*.19)+.018*Math.sin(z*1.17-x*.31)+.025*Math.sin(z*.57+x*.52);
-  const road=elevation(z)+rough+.047*Math.sin(z*.44)+.040*Math.sin(z*.17)*Math.cos(ri.offset*.48)+.065*Math.sin(z*.11)+rut-.0035*Math.min(Math.abs(ri.offset),4)**2;
+  const road=p.elev+rough+.047*Math.sin(z*.44)+.040*Math.sin(z*.17)*Math.cos(ri.offset*.48)+.065*Math.sin(z*.11)+rut-.0035*Math.min(Math.abs(ri.offset),4)**2;
   const hills=2.4*Math.sin(x*.033+z*.037)+2.1*Math.sin(z*.026-x*.038)+.55*Math.sin(x*.13+z*.105)+.42*open+.10*Math.sin(x*.74+z*.63)+.08*Math.sin(z*.97-x*.41);
   return road+g*hills;
  }
  function surface(x,z){const r=roadInfo(x,z);if(r.distance<.6)return {name:r.branch?'GRAVEL TRACK':'COUNTRY ROAD',grip:r.branch?.91:1,loose:true};return {name:'MEADOW',grip:.70+.05*field(x,z),loose:true};}
  function spawnAt(z,x){const useBranch=Number.isFinite(x)&&Math.abs(branchEdge(x,z))<Math.abs(edge(x,z));return {x:useBranch?branch(z):center(z),z,yaw:Math.atan2(useBranch?branchSlope(z):slope(z),1)};}
- return {center,slope,branch,branchSlope,roadInfo,edge,height,surface,spawnAt,spawn:spawnAt(4),period:PERIOD};
+ return {center,slope,branch,branchSlope,profile,roadInfo,edge,height,surface,spawnAt,spawn:spawnAt(4),period:PERIOD};
 }
 function loadTexture(key){return new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>{const t=new T.Texture(image);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.magFilter=T.NearestFilter;t.minFilter=T.LinearMipmapLinearFilter;t.anisotropy=4;t.needsUpdate=true;resolve(t);};image.onerror=()=>reject(Error('Missing rural asset '+key));image.src='data:image/webp;base64,'+images[key];});}
 export async function loadRuralAssets(){const entries=await Promise.all(Object.keys(images).map(async k=>[k,await loadTexture(k)]));return Object.fromEntries(entries);}
@@ -95,26 +96,31 @@ export function buildDistrict(scene,world,track,tex){
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(ix);const m=new T.MeshBasicMaterial({color:[0x1d2b2c,0x293449,0x35384b][layer],side:T.DoubleSide,fog:false});const mesh=new T.Mesh(g,m);mesh.renderOrder=-80+layer;distant.add(mesh);}
  const chunks=new Map(),dummy=new T.Object3D(),lights=Array.from({length:3},()=>{const l=new T.PointLight(0xffbb79,0,25,1.8);scene.add(l);return l;});
  const shared=new Set([box,hayGeo,...trees.flat().map(p=>p.g),...rock.map(p=>p.g),...log.map(p=>p.g),...plants.map(p=>p.g)]);
- function batch(group,part,list){if(!list.length)return;const mesh=new T.InstancedMesh(part.g,part.m,list.length);list.forEach(([x,y,z,sx,sy,sz,a],i)=>{dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.rotation.set(0,a||0,0);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});mesh.computeBoundingSphere();group.add(mesh);}
- function terrain(tx,tz){const p=[],uv=[],bl=[],ix=[],x0=tx*TILE,z0=tz*TILE;
-  for(let j=0;j<=SEG;j++)for(let i=0;i<=SEG;i++){const x=x0+i*TILE/SEG,z=z0+j*TILE/SEG,ri=track.roadInfo(x,z),f=field(x,z);
-   p.push(x,track.height(x,z),z);uv.push(x/2.7,z/2.7);
-   const noisyEdge=ri.distance+.14*Math.sin(x*2.7+z*1.9)+.12*Math.sin(z*3.1);
-   const road=1-smooth(-.32,1.12,noisyEdge),gravel=ri.branch?.84:.19+.14*Math.sin(z*.08),wild=smooth(-.4,.62,f);
-   bl.push(road,gravel,wild);
-   if(i<SEG&&j<SEG){const a=j*(SEG+1)+i,b=a+SEG+1;ix.push(a,b,a+1,a+1,b,b+1);}
+ function batch(group,part,list){if(!list.length)return;const mesh=new T.InstancedMesh(part.g,part.m,list.length);list.forEach(([x,y,z,sx,sy,sz,a],i)=>{dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.rotation.set(0,a||0,0);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});mesh.computeBoundingSphere();group.add(mesh);return mesh;}
+ function* terrain(tx,tz){
+  // Sample an expanded grid once. Reuse road profiles across rows and use the
+  // same neighbouring samples for normals, including the tile boundaries.
+  const n=SEG+1,stride=n+2,delta=TILE/SEG,x0=tx*TILE,z0=tz*TILE;
+  const heights=new Float32Array(stride*stride),p=new Float32Array(n*n*3),uv=new Float32Array(n*n*2),bl=new Float32Array(n*n*3),norm=new Float32Array(n*n*3),ix=new Uint32Array(SEG*SEG*6);
+  for(let j=-1;j<=SEG+1;j++){const z=z0+j*delta,pr=track.profile(z);
+   for(let i=-1;i<=SEG+1;i++){const x=x0+i*delta,ri=track.roadInfo(x,z,pr),y=track.height(x,z,pr,ri);heights[(j+1)*stride+i+1]=y;
+    if(i<0||j<0||i>SEG||j>SEG)continue;
+    const k=j*n+i,f=field(x,z),noisy=ri.distance+.14*Math.sin(x*2.7+z*1.9)+.12*Math.sin(z*3.1);
+    p.set([x,y,z],k*3);uv.set([x/2.7,z/2.7],k*2);bl.set([1-smooth(-.32,1.12,noisy),ri.branch?.84:.19+.14*Math.sin(z*.08),smooth(-.4,.62,f)],k*3);
+    if(i<SEG&&j<SEG){const a=k,b=a+n;ix.set([a,b,a+1,a+1,b,b+1],(j*SEG+i)*6);}
+   }
+   if((j+1)%4===0)yield;
   }
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('surfaceBlend',new T.Float32BufferAttribute(bl,3));g.setIndex(ix);
-  // Sample identical central differences on both sides of tile boundaries.
-  const norm=[];for(let i=0;i<p.length;i+=3){const x=p[i],z=p[i+2],n=V(track.height(x-.3,z)-track.height(x+.3,z),.6,track.height(x,z-.3)-track.height(x,z+.3)).normalize();norm.push(n.x,n.y,n.z);}g.setAttribute('normal',new T.Float32BufferAttribute(norm,3));g.computeBoundingSphere();return g;
+  for(let j=0;j<n;j++){for(let i=0;i<n;i++){const k=(j+1)*stride+i+1,dx=heights[k-1]-heights[k+1],dz=heights[k-stride]-heights[k+stride],dy=2*delta,len=Math.hypot(dx,dy,dz);norm.set([dx/len,dy/len,dz/len],(j*n+i)*3);}if(j%12===0)yield;}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('uv',new T.BufferAttribute(uv,2));g.setAttribute('surfaceBlend',new T.BufferAttribute(bl,3));g.setAttribute('normal',new T.BufferAttribute(norm,3));g.setIndex(new T.BufferAttribute(ix,1));g.computeBoundingSphere();return g;
  }
  function sign(group,x,z,side){const y=track.height(x,z),c=document.createElement('canvas');c.width=256;c.height=128;const ctx=c.getContext('2d');ctx.fillStyle='#775538';ctx.fillRect(0,0,256,128);ctx.strokeStyle='#c2b297';ctx.lineWidth=5;ctx.strokeRect(5,5,246,118);ctx.fillStyle='#f0e2b9';ctx.font='bold 28px monospace';ctx.textAlign='center';ctx.fillText('FARM ROAD',128,46);ctx.font='25px monospace';ctx.fillText(side>0?'TRACK  >>>':'<<<  TRACK',128,88);
   const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.magFilter=T.NearestFilter;
   const m=new T.MeshStandardMaterial({map:t,side:T.DoubleSide,roughness:1,emissiveMap:t,emissive:0xffffff,emissiveIntensity:.13});const o=new T.Mesh(new T.PlaneGeometry(1.7,.85),m);o.position.set(x,y+1.46,z);o.rotation.y=Math.PI+Math.atan(track.slope(z));o.userData.ownedMat=true;group.add(o);batch(group,{g:box,m:wood},[[x,y+.64,z,.12,1.28,.12,0]]);
  }
- function createChunk(tx,tz){const key=tx+','+tz,r=seeded(tx*73856093^tz*19349663^867),group=new T.Group(),colliders=[],localLights=[];scene.add(group);
-  const g=terrain(tx,tz),ground=new T.Mesh(g,groundMat);ground.receiveShadow=true;group.add(ground);
-  colliders.push(world.createCollider(R.ColliderDesc.trimesh(new Float32Array(g.attributes.position.array),new Uint32Array(g.index.array)).setFriction(.92)));
+ function* createChunk(tx,tz){const key=tx+','+tz,r=seeded(tx*73856093^tz*19349663^867),group=new T.Group(),colliders=[],localLights=[];scene.add(group);
+  const g=yield* terrain(tx,tz),ground=new T.Mesh(g,groundMat);ground.receiveShadow=true;group.add(ground);
+  colliders.push(world.createCollider(R.ColliderDesc.trimesh(new Float32Array(g.attributes.position.array),new Uint32Array(g.index.array)).setFriction(.92)));yield;
   const x0=tx*TILE,z0=tz*TILE,treeLists=trees.map(()=>[]),plantLists=plants.map(()=>[]),rocks=[],logs=[],fences=[],posts=[],heads=[],barns=[],roofs=[],doors=[],windows=[],hay=[];
   const solid=(x,y,z,rad,h)=>{colliders.push(world.createCollider(R.ColliderDesc.cylinder(h*.5,rad).setTranslation(x,y+h*.5,z).setFriction(.75)));};
   // A repeated but non-uniform sequence of roadside scenes, groves and open pasture.
@@ -122,20 +128,22 @@ export function buildDistrict(scene,world,track,tex){
   // a thicket of overlapping trunks. Roads remain clear on either branch.
   const occupied=[];
   function treeAt(x,z,s){if(x<x0||x>=x0+TILE||z<z0||z>=z0+TILE||track.roadInfo(x,z).distance<2.7||occupied.some(p=>(p[0]-x)**2+(p[1]-z)**2<8))return;const y=track.height(x,z),type=Math.floor(r()*trees.length);treeLists[type].push([x,y-.08,z,s*(.88+r()*.24),s,s,r()*TAU]);occupied.push([x,z]);solid(x,y,z,.16+s*.018,s*.8);}
-  for(let i=0;i<145;i++){const x=x0+r()*TILE,z=z0+r()*TILE,ri=track.roadInfo(x,z),f=field(x,z);if(ri.distance<2.7)continue;
+  for(let i=0;i<145;i++){if(i%18===0)yield;const x=x0+r()*TILE,z=z0+r()*TILE,ri=track.roadInfo(x,z),f=field(x,z);if(ri.distance<2.7)continue;
    if(r()<.07){const y=track.height(x,z),s=.35+r()*.72;rocks.push([x,y,z,s,s,s,r()*TAU]);if(s>.73)solid(x,y,z,s*.43,s*.60);continue;}
    const grove=smooth(-.04,.65,f)*.75,verge=ri.distance<14?.36*(.65+.35*Math.sin(z*.065)**2):0;
    if(r()<Math.max(grove,verge))treeAt(x,z,5.6+r()*7.8);
   }
   // Strong silhouette clusters at irregular positions beside the road.
   for(let id=Math.floor(z0/42)-1;id<=Math.ceil((z0+TILE)/42);id++){const rr=seeded(id*1583+31),z=id*42+12+rr()*14,side=rr()>.5?1:-1,c=track.center(z)+side*(12+rr()*9);for(let n=0;n<11;n++){const a=rr()*TAU,rad=rr()*10;treeAt(c+Math.cos(a)*rad,z+Math.sin(a)*rad,5+rr()*7);}}
-  for(let i=0;i<1170;i++){const x=x0+r()*TILE,z=z0+r()*TILE,d=track.roadInfo(x,z).distance,f=field(x,z),patch=.5+.5*Math.sin(x*.36+z*.21)*Math.sin(z*.29-x*.22);if(d<.40||r()>(d<7?.98:.32+.34*f+.25*patch))continue;
+  for(let i=0;i<1170;i++){if(i%60===0)yield;const x=x0+r()*TILE,z=z0+r()*TILE,d=track.roadInfo(x,z).distance,f=field(x,z),patch=.5+.5*Math.sin(x*.36+z*.21)*Math.sin(z*.29-x*.22);if(d<.40||r()>(d<7?.98:.32+.34*f+.25*patch))continue;
    let type=Math.floor(r()*7);if(r()<.19)type=7+Math.floor(r()*4);if(d<1.6&&type===8)type=1;
    const y=track.height(x,z),s=.8+r()*.95;plantLists[type].push([x,y-.04,z,s,s*(d<2?.68:1),s,r()*TAU]);
   }
   if(r()<.42){const x=x0+10+r()*(TILE-20),z=z0+10+r()*(TILE-20),d=track.roadInfo(x,z).distance;if(d>8){const y=track.height(x,z),s=.8+r()*.7;logs.push([x,y,z,s,s,s,r()*TAU]);}}
+  yield;
   // Short farm fences form obstacles with deliberate openings, not corridor walls.
   if(r()<.6){const z=z0+10+r()*(TILE-20),x=x0+10+r()*(TILE-20),a=r()*TAU;for(let i=0;i<6;i++){const px=x+Math.sin(a)*i*2.0,pz=z+Math.cos(a)*i*2.0;if(px>=x0+TILE-1||px<=x0+1||pz>=z0+TILE-1||pz<=z0+1||track.roadInfo(px,pz).distance<5)continue;const y=track.height(px,pz);posts.push([px,y+.53,pz,.14,1.06,.14,a]);solid(px,y,pz,.095,.85);if(i<5&&track.roadInfo(px+Math.sin(a)*2,pz+Math.cos(a)*2).distance>5){const x2=px+Math.sin(a)*2,z2=pz+Math.cos(a)*2,yy=(y+track.height(x2,z2))*.5;for(const h of [.37,.76])fences.push([(px+x2)*.5,yy+h,(pz+z2)*.5,.11,.14,2,a]);const q=new T.Quaternion().setFromAxisAngle(V(0,1,0),a);colliders.push(world.createCollider(R.ColliderDesc.cuboid(.07,.41,1).setTranslation((px+x2)*.5,yy+.48,(pz+z2)*.5).setRotation(q).setFriction(.55)));}}}
+  yield;
   // Farmstead landmarks: timber outbuilding, pitched roof, lit window,
   // hay bales and a short fence. One side stays open for cross-country shortcuts.
   for(let id=Math.floor((z0-38)/116)-1;id<=Math.ceil((z0+TILE-38)/116);id++){
@@ -150,20 +158,50 @@ export function buildDistrict(scene,world,track,tex){
    for(let j=0;j<4;j++){const hx=x+side*(4+j*1.75),hz=z+3+(j%2)*2,hy=track.height(hx,hz);if(track.roadInfo(hx,hz).distance>4){hay.push([hx,hy+.65,hz,1,1,1,r()*TAU]);solid(hx,hy,hz,.65,1.25);}}
    for(let j=0;j<7;j++){const px=x-side*4,pz=z-6+j*1.8,py=track.height(px,pz);if(track.roadInfo(px,pz).distance<2)continue;posts.push([px,py+.53,pz,.14,1.06,.14,0]);solid(px,py,pz,.09,.9);if(j<6&&j!==3)for(const h of [.37,.76])fences.push([px,py+h,pz+.9,.12,.13,1.8,0]);}
   }
+  yield;
   // Utility poles stand intermittently at the verge, creating depth and scale.
   for(let id=Math.floor(z0/27)-1;id<=Math.ceil((z0+TILE)/27);id++){const z=id*27+9,x=track.center(z)-8.5;if(x<x0||x>=x0+TILE||z<z0||z>=z0+TILE||track.roadInfo(x,z).distance<2)continue;const y=track.height(x,z);posts.push([x,y+2.8,z,.18,5.6,.18,0],[x,y+5.25,z,1.65,.12,.13,0]);solid(x,y,z,.12,5.6);}
   // Sign and a warm lamp at the approach to each split.
   for(let id=Math.floor((z0-12)/PERIOD)-1;id<=Math.ceil((z0+TILE-12)/PERIOD);id++){const z=12+id*PERIOD+25,side=id%2===0?1:-1,x=track.center(z)-side*5.1;if(x<x0||x>=x0+TILE||z<z0||z>=z0+TILE)continue;sign(group,x,z,side);const y=track.height(x,z);posts.push([x-1.1,y+2.55,z,.15,5.1,.15,0]);heads.push([x-1.1,y+5.14,z,.31,.22,.35,0]);localLights.push({x:x-1.1,y:y+5,z});}
-  trees.forEach((parts,i)=>parts.forEach(p=>batch(group,p,treeLists[i])));rock.forEach(p=>batch(group,p,rocks));log.forEach(p=>batch(group,p,logs));plants.forEach((p,i)=>batch(group,p,plantLists[i]));batch(group,{g:box,m:wood},posts);batch(group,{g:box,m:wood},fences);batch(group,{g:box,m:lampMat},heads);batch(group,{g:box,m:wall},barns);batch(group,{g:box,m:doorMat},doors);batch(group,{g:box,m:windowMat},windows);batch(group,{g:hayGeo,m:hayMat},hay);
-  chunks.set(key,{group,colliders,lights:localLights,tx,tz});
+  for(let i=0;i<trees.length;i++){for(const p of trees[i]){batch(group,p,treeLists[i]);yield;}}
+  for(const p of rock){batch(group,p,rocks);yield;}for(const p of log){batch(group,p,logs);yield;}
+  const detail=[];for(let i=0;i<plants.length;i++){const m=batch(group,plants[i],plantLists[i]);if(m){detail.push(m);m.visible=false;}yield;}
+  for(const [g,m,list] of [[box,wood,posts],[box,wood,fences],[box,lampMat,heads],[box,wall,barns],[box,doorMat,doors],[box,windowMat,windows],[hayGeo,hayMat,hay]]){batch(group,{g,m},list);yield;}
+  chunks.set(key,{group,colliders,lights:localLights,tx,tz,detail});
+
  }
  function removeChunk(key,c){for(const collider of c.colliders)world.removeCollider(collider,false);c.group.traverse(o=>{if(o.geometry&&!shared.has(o.geometry))o.geometry.dispose();if(o.userData.ownedMat){o.material.map.dispose();o.material.dispose();}if(o.isInstancedMesh)o.dispose();});scene.remove(c.group);chunks.delete(key);}
- let last='';
- // Full two-dimensional streaming: moving across fields never hits an invisible corridor.
- function stream(z,x=track.center(z)){const tx=Math.floor(x/TILE),tz=Math.floor(z/TILE),key=tx+','+tz;if(key===last)return;last=key;
-  for(let j=tz-2;j<=tz+3;j++)for(let i=tx-2;i<=tx+2;i++)if(!chunks.has(i+','+j))createChunk(i,j);
-  for(const [k,c] of chunks)if(c.tx<tx-2||c.tx>tx+2||c.tz<tz-2||c.tz>tz+3)removeChunk(k,c);
+ // At runtime only small resumable jobs run on the render thread. A two-tile
+ // halo gives more than five seconds of lead time even at the speed limit.
+ let last='',wanted=new Set(),pending=[],job=null,retire=[],focusX=0,focusZ=0,stats={slices:0,completed:0,maxSliceMs:0,maxPumpMs:0};
+ function plan(z,x=track.center(z)){
+  focusX=x;focusZ=z;const tx=Math.floor(x/TILE),tz=Math.floor(z/TILE),key=tx+','+tz;if(key===last)return;last=key;wanted=new Set();pending=[];retire=[];
+  for(let j=tz-2;j<=tz+3;j++)for(let i=tx-2;i<=tx+2;i++){const k=i+','+j;wanted.add(k);if(!chunks.has(k)&&job?.key!==k)pending.push({key:k,tx:i,tz:j});}
+  // Keep the immediate old halo until replacement work is ready; unload
+  // incrementally as well, never tear down a whole row in the same frame.
+  for(const [k,c] of chunks)if(!wanted.has(k))retire.push(k);
  }
- function updateLights(p){stream(p.z,p.x);dome.position.copy(p);distant.position.set(p.x,0,p.z);const a=[...chunks.values()].flatMap(c=>c.lights).sort((a,b)=>(a.x-p.x)**2+(a.z-p.z)**2-((b.x-p.x)**2+(b.z-p.z)**2));lights.forEach((l,i)=>{if(!a[i]){l.intensity=0;return;}l.position.set(a[i].x,a[i].y,a[i].z);l.intensity=83;});}
- stream(track.spawn.z,track.spawn.x);return {updateLights,stream,chunkCount:()=>chunks.size,assetInfo:{trees:trees.length,plants:plants.length,textures:Object.keys(tex).length},get sceneInfo(){return {tiles:chunks.size,objects:[...chunks.values()].reduce((s,c)=>s+c.group.children.length,0)}}};
+ function sortPending(){pending.sort((a,b)=>((a.tx+.5)*TILE-focusX)**2+((a.tz+.5)*TILE-focusZ)**2-(((b.tx+.5)*TILE-focusX)**2+((b.tz+.5)*TILE-focusZ)**2));}
+ function stepJob(){
+  if(!job){if(!pending.length)return false;sortPending();const p=pending.shift();job={key:p.key,it:createChunk(p.tx,p.tz)};}
+  const done=job.it.next().done;
+  if(done){if(!wanted.has(job.key))retire.push(job.key);job=null;stats.completed++;}
+  return true;
+ }
+ function pump(budget=2.2){
+  const begin=performance.now();let work=0;
+  while(performance.now()-begin<budget&&work<64){
+   const t=performance.now();
+   if(retire.length&&(!pending.length&&!job||chunks.size>36)){const k=retire.shift(),c=chunks.get(k);if(c&&!wanted.has(k))removeChunk(k,c);}
+   else if(!stepJob())break;
+   stats.maxSliceMs=Math.max(stats.maxSliceMs,performance.now()-t);stats.slices++;work++;
+  }
+  stats.maxPumpMs=Math.max(stats.maxPumpMs,performance.now()-begin);return work;
+ }
+ // Only explicit loading / teleport / test paths use the synchronous drain.
+ function stream(z,x=track.center(z)){plan(z,x);while(stepJob()){}for(const k of retire){const c=chunks.get(k);if(c&&!wanted.has(k))removeChunk(k,c);}retire=[];refreshDetail(x,z);}
+ function refreshDetail(x,z){for(const c of chunks.values()){const d=Math.hypot((c.tx+.5)*TILE-x,(c.tz+.5)*TILE-z);for(const m of c.detail)m.visible=d<175;}}
+ function updateStreaming(p,vel){plan(p.z,p.x);if(vel){focusX=p.x+vel.x*1.8;focusZ=p.z+vel.z*1.8;}pump();}
+ function updateLights(p){plan(p.z,p.x);refreshDetail(p.x,p.z);dome.position.copy(p);distant.position.set(p.x,0,p.z);const a=[...chunks.values()].flatMap(c=>c.lights).sort((a,b)=>(a.x-p.x)**2+(a.z-p.z)**2-((b.x-p.x)**2+(b.z-p.z)**2));lights.forEach((l,i)=>{if(!a[i]){l.intensity=0;return;}l.position.set(a[i].x,a[i].y,a[i].z);l.intensity=83;});}
+ stream(track.spawn.z,track.spawn.x);return {updateLights,updateStreaming,stream,plan,pump,get streaming(){return {...stats,pending:pending.length+(job?1:0),retiring:retire.length,loaded:chunks.size};},chunkCount:()=>chunks.size,assetInfo:{trees:trees.length,plants:plants.length,textures:Object.keys(tex).length},get sceneInfo(){return {tiles:chunks.size,objects:[...chunks.values()].reduce((s,c)=>s+c.group.children.length,0)}}};
 }
