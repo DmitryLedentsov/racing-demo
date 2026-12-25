@@ -38,3 +38,6 @@ At road speed, excess front wheel lock is progressively limited to reduce tire s
 
 ### Backroads world
 Deterministic split/rejoin country roads and a 2D streamed rolling landscape. No corridor reset; players can cross fields, take alternate gravel tracks or rejoin further ahead. Terrain texture blending uses the supplied StarkCrafts forest ground textures; four tree models, rock and fallen trunk are converted from the supplied FBX with original UVs. Grass and flowers use selected cutout art from PSX Grass and Grass packs, optimized for web delivery. Only the integrated selection is included, not the source asset packs. Road, gravel and meadow have distinct grip; trunks, rocks and fences have colliders. Multiplayer/race rules are not implemented yet.
+
+### Driving and countryside pass 04
+Independent chase-camera orbit follows a blend of velocity and body heading, closer framing, damped impact response. Course correction uses bounded perpendicular impulses, enabled only for grounded steering. Terrain has sampled micro-relief, wheel compression creates extra dust, terrain-conforming contact shadow. Added denser clustered vegetation, farmstead landmarks, hay and utility poles; split/rejoin route layout retained. Arcade steering assistance intentionally exceeds a strict tire-only model.

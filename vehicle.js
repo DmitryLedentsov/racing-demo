@@ -1,7 +1,7 @@
 import * as T from 'three';
 import R from 'rapier';
 // Road-car tuning in SI units; not a measured model of the supplied FBX.
-export const defaults={spring:21000,damper:2300,grip:1.32,power:7600,steer:.83,assist:.22,weightShift:1.0,launch:1.0,turnAssist:1.0};
+export const defaults={spring:21000,damper:2300,grip:1.32,power:7600,steer:.83,assist:.22,weightShift:1.0,launch:1.0,turnAssist:1.35};
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=T.MathUtils.clamp;
 const approach=(a,b,dt,t)=>b+(a-b)*Math.exp(-dt/t);
 export function steeringLimit(speed,wheelbase,lock=.83){const km=Math.abs(speed)*3.6;const curve=[[0,1],[25,1],[35,.94],[50,.76],[65,.53],[80,.31],[100,.12],[130,.055],[170,.038]];for(let i=1;i<curve.length;i++)if(km<=curve[i][0])return lock*T.MathUtils.lerp(curve[i-1][1],curve[i][1],(km-curve[i-1][0])/(curve[i][0]-curve[i-1][0]));return lock*.038;}
@@ -12,16 +12,16 @@ export class Vehicle{
   // and a realistic roll moment, rather than the very thin box's tiny inertia.
   this.body=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0,2,0).setLinearDamping(.025).setAngularDamping(.14).setCcdEnabled(true).setCanSleep(false).setAdditionalMassProperties(this.mass,V(0,-.12,0),V(1650,1500,490),new T.Quaternion()));
   this.collider=world.createCollider(R.ColliderDesc.cuboid(.82,.31,1.91).setTranslation(0,.15,0).setDensity(0).setFriction(.35).setRestitution(.04),this.body);
-  this.wheels=[[-.80,1.35],[.80,1.35],[-.80,-1.34],[.80,-1.34]].map(([x,z],i)=>({mount:V(x,.08,z),front:i<2,length:this.rest,prevLength:this.rest,load:0,omega:0,rotation:0,slip:0,slipFiltered:0,launchSmoke:0,contact:false,point:V(),normal:V(0,1,0),angle:0,origin:V(),compression:0}));
+  this.wheels=[[-.80,1.35],[.80,1.35],[-.80,-1.34],[.80,-1.34]].map(([x,z],i)=>({mount:V(x,.08,z),front:i<2,length:this.rest,prevLength:this.rest,load:0,omega:0,rotation:0,slip:0,slipFiltered:0,launchSmoke:0,bump:0,contact:false,point:V(),normal:V(0,1,0),angle:0,origin:V(),compression:0}));
   this.previous={p:V(),q:new T.Quaternion(),lengths:[],rotations:[]};this.current={p:V(),q:new T.Quaternion(),lengths:[],rotations:[]};this.reset();
  }
  configureBody(width,length){this.collider.setShape(new R.Cuboid(Math.max(.65,width*.45),.31,Math.max(1.5,length*.46)));}
  read(dest){const p=this.body.translation(),q=this.body.rotation();dest.p.set(p.x,p.y,p.z);dest.q.set(q.x,q.y,q.z,q.w);dest.lengths=this.wheels.map(w=>w.length);dest.rotations=this.wheels.map(w=>w.rotation);}
- reset(){const s=this.track.spawn;this.body.setTranslation({x:s.x,y:this.track.height(s.x,s.z)+this.radius+this.rest-.08-this.mass*9.81/(4*this.tune.spring),z:s.z},true);const q=new T.Quaternion().setFromAxisAngle(V(0,1,0),s.yaw);this.body.setRotation(q,true);this.body.setLinvel(V(),true);this.body.setAngvel(V(),true);this.steer=this.throttle=0;this.longitudinalAccel=0;this.gear=1;for(const w of this.wheels){Object.assign(w,{length:this.rest-this.mass*9.81/(4*this.tune.spring),prevLength:this.rest-this.mass*9.81/(4*this.tune.spring),omega:0,rotation:0,slip:0,slipFiltered:0,launchSmoke:0,contact:false,load:0,angle:0,compression:0});}this.read(this.previous);this.read(this.current);}
+ reset(){const s=this.track.spawn;this.body.setTranslation({x:s.x,y:this.track.height(s.x,s.z)+this.radius+this.rest-.08-this.mass*9.81/(4*this.tune.spring),z:s.z},true);const q=new T.Quaternion().setFromAxisAngle(V(0,1,0),s.yaw);this.body.setRotation(q,true);this.body.setLinvel(V(),true);this.body.setAngvel(V(),true);this.steer=this.throttle=0;this.longitudinalAccel=0;this.impact=0;this.preVelocity=V();this.gear=1;for(const w of this.wheels){Object.assign(w,{length:this.rest-this.mass*9.81/(4*this.tune.spring),prevLength:this.rest-this.mass*9.81/(4*this.tune.spring),omega:0,rotation:0,slip:0,slipFiltered:0,launchSmoke:0,bump:0,contact:false,load:0,angle:0,compression:0});}this.read(this.previous);this.read(this.current);}
  step(dt,input){
   this.read(this.previous);
   const b=this.body,p=this.previous.p,q=this.previous.q,vel=b.linvel(),ang=b.angvel(),linear=V(vel.x,vel.y,vel.z),angular=V(ang.x,ang.y,ang.z),up=V(0,1,0).applyQuaternion(q),forward=V(0,0,1).applyQuaternion(q),right=V(1,0,0).applyQuaternion(q),speed=linear.dot(forward),km=Math.abs(speed)*3.6;
-  this.speed=Math.hypot(linear.x,linear.z)*3.6;
+  this.speed=Math.hypot(linear.x,linear.z)*3.6;this.preVelocity=linear.clone();this.impact=(this.impact||0)*Math.exp(-dt*9);
   const wheelbase=Math.max(1.9,Math.abs((this.wheels[0].mount.z+this.wheels[1].mount.z-this.wheels[2].mount.z-this.wheels[3].mount.z)*.5));
   const roadSpeed=Math.hypot(linear.x,linear.z),roadKmh=roadSpeed*3.6;
   const lock=steeringLimit(roadSpeed,wheelbase,this.tune.steer);
@@ -48,13 +48,14 @@ export class Vehicle{
   // Phase 1: sample all contacts and loads from the same state, before applying impulses.
   for(const w of this.wheels){
    const origin=w.origin.copy(w.mount).applyQuaternion(q).add(p);const ray=new R.Ray(origin,down),hit=this.world.castRayAndGetNormal(ray,this.rest+this.radius+.14,true,undefined,undefined,undefined,b);
-   w.prevLength=w.length;w.contact=!!hit;w.angle=0;if(w.front&&Math.abs(effectiveSteer)>.001){const radius=wheelbase/Math.tan(Math.abs(effectiveSteer));w.angle=Math.sign(effectiveSteer)*Math.atan(wheelbase/Math.max(.4,radius-w.mount.x*Math.sign(effectiveSteer)));}w.load=0;w.compression=0;
+   const wasContact=w.contact;w.prevLength=w.length;w.contact=!!hit;w.bump=(w.bump||0)*Math.exp(-dt*8);w.angle=0;if(w.front&&Math.abs(effectiveSteer)>.001){const radius=wheelbase/Math.tan(Math.abs(effectiveSteer));w.angle=Math.sign(effectiveSteer)*Math.atan(wheelbase/Math.max(.4,radius-w.mount.x*Math.sign(effectiveSteer)));}w.load=0;w.compression=0;
    if(hit){const toi=hit.timeOfImpact??hit.toi;w.normal.set(hit.normal.x,hit.normal.y,hit.normal.z);const cos=w.normal.dot(up);if(cos>.5&&w.normal.y>.48){
      w.point.copy(origin).addScaledVector(down,toi);const raw=toi-this.radius;w.length=clamp(raw,.055,this.rest+.14);w.compression=this.rest-w.length;
      // Velocity projected onto contact normal, with suspension-axis correction (Bullet).
      const velocity=angular.clone().cross(w.point.clone().sub(center)).add(linear);
      const inv=1/Math.max(.5,cos),rate=velocity.dot(w.normal)*inv;
      const c=this.tune.damper*(rate<0?.76:1.24);
+     const compressionSpeed=Math.max(0,(w.prevLength-w.length)/dt);if(wasContact&&compressionSpeed>.65&&roadSpeed>2)w.bump=Math.max(w.bump,clamp((compressionSpeed-.65)*.55,0,1));if(!wasContact&&rate< -1.15)w.bump=Math.max(w.bump,clamp(-rate*.38,0,1));
      const bump=Math.max(0,.15-raw);w.load=clamp(this.tune.spring*w.compression*inv-c*rate+56000*bump*bump,0,10500);
     }else w.contact=false;}
    if(!w.contact){w.length=approach(w.length,this.rest+.14,dt,.065);w.omega*=Math.exp(-dt*.4);w.rotation+=w.omega*dt;w.slip=w.slipFiltered=0;w.launchSmoke=0;}
@@ -121,17 +122,23 @@ export class Vehicle{
   // no steering in the air, no extra longitudinal acceleration or handbrake assist.
   if(grounded>=3&&speed>1.5&&!input.hand){
    const traction=clamp(gripSum/Math.max(1,contactLoad),0,1);
-   const authority=T.MathUtils.smoothstep(roadKmh,12,30)*(1-T.MathUtils.smoothstep(roadKmh,84,108))*traction*this.tune.turnAssist;
+   const authority=T.MathUtils.smoothstep(roadKmh,7,23)*(1-T.MathUtils.smoothstep(roadKmh,82,106))*traction*this.tune.turnAssist;
    const steerCmd=clamp(this.steer/Math.max(.015,lock),-1,1);
    const loadFactor=clamp(contactLoad/(this.mass*9.81),0,1);
-   const desiredYaw=steerCmd*Math.min(1.65,16.0/Math.max(3,roadSpeed));
+   const desiredYaw=steerCmd*Math.min(2.05,22.0/Math.max(3,roadSpeed));
    const yawRate=angular.dot(up),error=desiredYaw-yawRate;
    if(Math.abs(steerCmd)>.015&&error*steerCmd>0){
-    b.applyTorqueImpulse(up.clone().multiplyScalar(clamp(error*6900,-4400,4400)*authority*loadFactor*dt),true);
+    b.applyTorqueImpulse(up.clone().multiplyScalar(clamp(error*8500,-6600,6600)*authority*loadFactor*dt),true);
    }
-   const sideSpeed=linear.dot(right);
-   const align=clamp(-sideSpeed*2.7,-4.2,4.2)*authority*loadFactor*Math.min(1,Math.abs(steerCmd)*2.5);
-   b.applyImpulse(right.clone().multiplyScalar(align*this.mass*dt),true);
+   // Rotate the course, not merely the nose. Perpendicular impulse adds no
+   // longitudinal thrust. Target a small, catchable slip angle rather than
+   // snapping velocity to the chassis. On dirt the correction is weaker.
+   const course=V(linear.x,0,linear.z).normalize(),side=V(course.z,0,-course.x);
+   const flatForward=V(forward.x,0,forward.z).normalize();
+   const headingError=Math.atan2(flatForward.dot(side),flatForward.dot(course));
+   const requested=desiredYaw*roadSpeed*.38+headingError*roadSpeed*2.1;
+   const lateralAccel=clamp(requested,-6.8,6.8)*authority*loadFactor*Math.min(1,Math.abs(steerCmd)*2.5);
+   b.applyImpulse(side.multiplyScalar(lateralAccel*this.mass*dt),true);
   }
   // Stability assist is dissipative, acts on excess yaw only, and leaves handbrake
   // slides/jumps alone. No forced upright orientation or locked angular axes.
@@ -142,6 +149,6 @@ export class Vehicle{
   // Passive roll/pitch damping, proportional to sprung chassis angular velocity.
   if(grounded>=2){const roll=angular.dot(forward),pitch=angular.dot(right);b.applyTorqueImpulse(forward.clone().multiplyScalar(-roll*270*dt).addScaledVector(right,-pitch*185*dt),true);}
  }
- afterStep(){this.read(this.current);}
+ afterStep(){this.read(this.current);const vel=this.body.linvel(),before=this.preVelocity;if(before){const shock=Math.hypot(vel.x-before.x,vel.z-before.z),vertical=Math.abs(vel.y-before.y);this.impact=Math.max(this.impact||0,clamp((shock-.65)*.4,0,1),clamp((vertical-.60)*.28,0,.8));}}
  pose(alpha){return {p:this.previous.p.clone().lerp(this.current.p,alpha),q:this.previous.q.clone().slerp(this.current.q,alpha),lengths:this.wheels.map((w,i)=>T.MathUtils.lerp(this.previous.lengths[i]??w.length,this.current.lengths[i]??w.length,alpha)),rotations:this.wheels.map((w,i)=>T.MathUtils.lerp(this.previous.rotations[i]??w.rotation,this.current.rotations[i]??w.rotation,alpha))};}
 }

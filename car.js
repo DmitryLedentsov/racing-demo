@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
-import {impalaLampMaterial,findImpalaLampPositions} from './impala-lamps.js?v=20261225m';
-import {pixelMaterial} from './graphics.js?v=20261225m';
+import {impalaLampMaterial,findImpalaLampPositions} from './impala-lamps.js?v=20261225n';
+import {pixelMaterial} from './graphics.js?v=20261225n';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const M=(color,roughness=.5,metalness=.2)=>pixelMaterial(new T.MeshStandardMaterial({color,roughness,metalness}));
 const emissive=(c,i)=>new T.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:i,roughness:.5});
@@ -39,13 +39,13 @@ export function createCar(scene,vehicle){
   wheels.push({steer,spin});
  }
  // Contact shadow independent of the global shadow map.
- const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),d=g.createRadialGradient(32,32,1,32,32,30);d.addColorStop(0,'rgba(0,0,0,.70)');d.addColorStop(.55,'rgba(0,0,0,.5)');d.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=d;g.fillRect(0,0,64,64);const shadow=new T.Mesh(new T.PlaneGeometry(3.1,5.4),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false}));shadow.rotation.x=-Math.PI/2;scene.add(shadow);
+ const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),d=g.createRadialGradient(32,32,1,32,32,30);d.addColorStop(0,'rgba(0,0,0,.91)');d.addColorStop(.55,'rgba(0,0,0,.70)');d.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=d;g.fillRect(0,0,64,64);const shadowGeo=new T.PlaneGeometry(3.1,5.4,8,12).rotateX(-Math.PI/2),shadowLocal=shadowGeo.attributes.position.array.slice();const shadow=new T.Mesh(shadowGeo,new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));shadow.frustumCulled=false;scene.add(shadow);let shadowWidth=1,shadowLength=1;
  const lamps=[];for(const s of [-1,1]){const l=new T.SpotLight(0xffe5b6,145,44,.30,.68,1.65);l.position.set(s*.58,.19,2.02);l.target.position.set(s*.85,-.65,19);root.add(l,l.target);lamps.push(l);}
  const brakeLight=new T.PointLight(0xff200c,14,7,2);brakeLight.position.set(0,.15,-2.0);root.add(brakeLight);
  const rearLamps=[-1,1].map(()=>{const l=new T.PointLight(0xff1808,0,6.5,2);root.add(l);return l;});
  const lampLevels={head:{value:0},tail:{value:0},reverse:{value:0}};let lights=true;
  function update(pose,input){root.position.copy(pose.p);root.quaternion.copy(pose.q);for(let i=0;i<4;i++){const w=vehicle.wheels[i],a=wheels[i];a.steer.position.copy(w.mount);a.steer.position.y-=pose.lengths[i];a.steer.rotation.y=w.angle;a.spin.rotation.x=pose.rotations[i];if(custom?.wheels[i]){custom.wheels[i].position.copy(a.steer.position);custom.wheels[i].rotation.y=w.angle;custom.wheels[i].children[0].rotation.x=pose.rotations[i];}}
-  shadow.position.set(pose.p.x,vehicle.track.height(pose.p.x,pose.p.z)+.074,pose.p.z);shadow.rotation.z=-new T.Euler().setFromQuaternion(pose.q,'YXZ').y;
+  const yaw=new T.Euler().setFromQuaternion(pose.q,'YXZ').y,cs=Math.cos(yaw),sn=Math.sin(yaw),sp=shadowGeo.attributes.position;for(let i=0;i<sp.count;i++){const a=shadowLocal[i*3]*shadowWidth,b=shadowLocal[i*3+2]*shadowLength,x=pose.p.x+a*cs+b*sn,z=pose.p.z-a*sn+b*cs;sp.setXYZ(i,x,vehicle.track.height(x,z)+.085,z);}sp.needsUpdate=true;shadow.material.opacity=vehicle.wheels.some(w=>w.contact)?1:.35;
   const vel=vehicle.body.linvel(),forward=V(0,0,1).applyQuaternion(pose.q);const speed=vel.x*forward.x+vel.y*forward.y+vel.z*forward.z;const braking=!!(input.hand||(input.reverse&&speed>1.2)||(input.gas&&speed< -1.2));const reversing=vehicle.gear<0;tail.emissiveIntensity=braking?3.5:1.4;reverse.emissiveIntensity=reversing?1.8:.02;const impalaActive=custom?.model==='1979 Chevrolet Impala';brakeLight.intensity=impalaActive?0:(braking?26:7);for(const l of rearLamps)l.intensity=impalaActive?(braking?7.5:lights?2.1:0):0;for(const l of lamps)l.intensity=lights?145:0;head.emissiveIntensity=lights?2.1:.04;lampLevels.head.value=lights?3.2:0;lampLevels.tail.value=braking?3.5:lights?1.35:0;lampLevels.reverse.value=reversing?1.8:0;}
  async function loadModel(files){
   const fbx=files.find(f=>/\.fbx$/i.test(f.name));if(!fbx)throw Error('Choose an FBX and optionally its color texture.');
@@ -74,7 +74,7 @@ export function createCar(scene,vehicle){
   if(impala){for(const m of newBody.children){if(m.name!=='Paint')continue;for(const mat of Array.isArray(m.material)?m.material:[m.material])if(mat.map)impalaLampMaterial(mat,lampLevels);}}
   lamps.forEach((l,i)=>{const s=i===0?-1:1,p=lens?.head[i];l.position.copy(p||V(s*width*.36,.12,lampZ));l.position.z+=.12;l.target.position.copy(l.position).add(V(s*.22,-.72,17));});
   rearLamps.forEach((l,i)=>{const p=lens?.tail[i];l.position.copy(p||V((i===0?-1:1)*width*.36,.12,-lampZ));l.position.z-=.18;});brakeLight.position.set(0,.12,-lampZ);
-  shadow.scale.set(width/1.75,length/4.2,1);
+  shadowWidth=width/1.75;shadowLength=length/4.2;
 
   if(custom){root.remove(custom.body,...custom.wheels);}
   vehicle.radius=radius;custom={body:newBody,wheels:newWheels,texture:tex,emissive:emit,lens,model:impala?'1979 Chevrolet Impala':fbx.name};root.add(newBody,...newWheels);shellGroup.visible=false;for(const w of wheels)w.steer.visible=false;
