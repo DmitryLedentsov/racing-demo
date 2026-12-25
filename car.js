@@ -1,0 +1,65 @@
+import * as T from 'three';
+import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
+import {pixelMaterial} from './graphics.js';
+const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+const M=(color,roughness=.5,metalness=.2)=>pixelMaterial(new T.MeshStandardMaterial({color,roughness,metalness}));
+const emissive=(c,i)=>new T.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:i,roughness:.5});
+function box(parent,m,w,h,d,x,y,z){const a=new T.Mesh(new T.BoxGeometry(w,h,d),m);a.position.set(x,y,z);a.castShadow=true;a.receiveShadow=true;parent.add(a);return a;}
+function shell(parent,m,sections){
+ const p=[],indices=[];for(const [z,y,w] of sections){for(const [x,h] of [[-w,y-.25],[-w,y],[-w*.84,y+.13],[w*.84,y+.13],[w,y],[w,y-.25]])p.push(x,h,z);}
+ for(let k=0;k<sections.length-1;k++)for(let j=0;j<6;j++){const a=k*6+j,b=k*6+(j+1)%6;indices.push(a,b,a+6,b,b+6,a+6);}
+ for(let i=1;i<5;i++){indices.push(0,i+1,i);const e=(sections.length-1)*6;indices.push(e,e+i,e+i+1);}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(indices);g.computeVertexNormals();m.side=T.DoubleSide;const mesh=new T.Mesh(g,m);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
+}
+function glassCabin(parent,paint,glass){
+ const coords=[[-.84,.30,-1.15],[.84,.30,-1.15],[.84,.30,.86],[-.84,.30,.86],[-.66,.92,-.77],[.66,.92,-.77],[.62,.92,.19],[-.62,.92,.19]];
+ function face(ids,mat){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(ids.flatMap(i=>coords[i]),3));g.setIndex([0,1,2,0,2,3]);g.computeVertexNormals();mat.side=T.DoubleSide;const m=new T.Mesh(g,mat);parent.add(m);}
+ face([0,1,5,4],glass);face([3,7,6,2],glass);face([0,4,7,3],glass);face([1,2,6,5],glass);face([4,5,6,7],paint);
+ for(const [a,b] of [[0,4],[1,5],[2,6],[3,7],[4,5],[5,6],[6,7],[7,4]]){const p=V(...coords[a]),q=V(...coords[b]),d=q.clone().sub(p);const mesh=box(parent,paint,.07,d.length(),.07,...p.clone().add(q).multiplyScalar(.5).toArray());mesh.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());}
+ for(const s of [-1,1])box(parent,paint,.07,.63,.07,s*.73,.62,-.3).rotation.z=s*.16;
+}
+export function createCar(scene,vehicle){
+ const root=new T.Group();scene.add(root);const shellGroup=new T.Group();root.add(shellGroup);let custom=null;
+ const paint=M(0x9d322d,.38,.35), trim=M(0x252229,.8,.15), chrome=M(0x8e8b81,.36,.66), glass=M(0x152328,.23,.55),head=emissive(0xffe6bc,2.1),tail=emissive(0xda1b10,2.3),reverse=emissive(0xffd7ab,1.3);
+ shell(shellGroup,paint,[[-2.06,.12,.76],[-1.88,.27,.87],[-1.20,.34,.92],[.7,.32,.91],[1.68,.22,.85],[2.04,.12,.77]]);
+ glassCabin(shellGroup,paint,glass);
+ box(shellGroup,trim,1.78,.17,4.0,0,-.17,0);box(shellGroup,chrome,1.81,.12,.17,0,-.07,-2.07);box(shellGroup,chrome,1.74,.12,.15,0,-.07,2.07);
+ for(const s of [-1,1]){
+  box(shellGroup,head,.47,.18,.09,s*.56,.16,2.066);box(shellGroup,tail,.47,.19,.09,s*.57,.17,-2.085);box(shellGroup,reverse,.13,.14,.10,s*.22,.16,-2.085);
+  box(shellGroup,trim,.08,.07,2.4,s*.92,.05,-.10);box(shellGroup,trim,.055,.05,.22,s*.92,.24,-.26);
+  box(shellGroup,paint,.26,.12,.21,s*1.01,.48,.56);box(shellGroup,glass,.09,.08,.17,s*1.14,.48,.56);
+ }
+ for(let i=0;i<5;i++)box(shellGroup,trim,.74,.018,.05,0,.14+i*.03,2.10);
+ box(shellGroup,trim,.65,.16,.03,0,.09,-2.11);box(shellGroup,chrome,.53,.105,.04,0,.09,-2.14);
+ const wheels=[],wheelGeo=new T.CylinderGeometry(.34,.34,.22,28,2);wheelGeo.rotateZ(Math.PI/2);const tire=M(0x15141a,.95,.03),rim=M(0x908b80,.42,.8),hub=M(0x38383c,.45,.6);
+ for(let i=0;i<4;i++){const steer=new T.Group();root.add(steer);const spin=new T.Group();steer.add(spin);const mesh=new T.Mesh(wheelGeo,tire);mesh.castShadow=true;spin.add(mesh);const r=new T.Mesh(new T.CylinderGeometry(.218,.218,.231,24),rim);r.rotation.z=Math.PI/2;spin.add(r);
+  for(const s of [-1,1]){const rr=new T.Mesh(new T.CylinderGeometry(.165,.165,.016,24),hub);rr.rotation.z=Math.PI/2;rr.position.x=s*.125;spin.add(rr);for(let n=0;n<6;n++){const a=n*Math.PI/3,sp=box(spin,rim,.018,.145,.034,s*.135,Math.cos(a)*.078,Math.sin(a)*.078);sp.rotation.x=a;}const center=new T.Mesh(new T.CylinderGeometry(.061,.061,.018,12),rim);center.rotation.z=Math.PI/2;center.position.x=s*.145;spin.add(center);}
+  wheels.push({steer,spin});
+ }
+ // Contact shadow independent of the global shadow map.
+ const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),d=g.createRadialGradient(32,32,1,32,32,30);d.addColorStop(0,'rgba(0,0,0,.70)');d.addColorStop(.55,'rgba(0,0,0,.5)');d.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=d;g.fillRect(0,0,64,64);const shadow=new T.Mesh(new T.PlaneGeometry(3.1,5.4),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false}));shadow.rotation.x=-Math.PI/2;scene.add(shadow);
+ const lamps=[];for(const s of [-1,1]){const l=new T.SpotLight(0xffe5b6,145,44,.30,.68,1.65);l.position.set(s*.58,.19,2.02);l.target.position.set(s*.85,-.65,19);root.add(l,l.target);lamps.push(l);}
+ const brakeLight=new T.PointLight(0xff200c,14,7,2);brakeLight.position.set(0,.15,-2.0);root.add(brakeLight);
+ let lights=true;
+ function update(pose,input){root.position.copy(pose.p);root.quaternion.copy(pose.q);for(let i=0;i<4;i++){const w=vehicle.wheels[i],a=wheels[i];a.steer.position.copy(w.mount);a.steer.position.y-=pose.lengths[i];a.steer.rotation.y=w.angle;a.spin.rotation.x=pose.rotations[i];if(custom?.wheels[i]){custom.wheels[i].position.copy(a.steer.position);custom.wheels[i].rotation.y=w.angle;custom.wheels[i].children[0].rotation.x=pose.rotations[i];}}
+  shadow.position.set(pose.p.x,vehicle.track.height(pose.p.x,pose.p.z)+.074,pose.p.z);shadow.rotation.z=-new T.Euler().setFromQuaternion(pose.q,'YXZ').y;
+  const braking=input.hand||input.reverse;tail.emissiveIntensity=braking?5:1.75;brakeLight.intensity=braking?34:9;for(const l of lamps)l.intensity=lights?145:0;head.emissiveIntensity=lights?2.1:.04;}
+ async function loadModel(files){
+  const fbx=files.find(f=>/\.fbx$/i.test(f.name));if(!fbx)throw Error('Choose an FBX and optionally its color texture.');
+  const texture=files.find(f=>/\.(png|jpe?g)$/i.test(f.name)&&!/emiss/i.test(f.name)),em=files.find(f=>/emiss/i.test(f.name));
+  const manager=new T.LoadingManager();manager.setURLModifier(u=>{const f=files.find(f=>u.toLowerCase().endsWith(f.name.toLowerCase()));return f?URL.createObjectURL(f):u;});
+  const obj=new FBXLoader(manager).parse(await fbx.arrayBuffer(),'');obj.updateMatrixWorld(true);
+  const aabb=new T.Box3().setFromObject(obj),size=aabb.getSize(V()),center=aabb.getCenter(V());
+  if(!Number.isFinite(size.length())||size.length()<.001)throw Error('Invalid FBX bounds');
+  const scale=4.2/Math.max(size.x,size.z),rotate=size.x>size.z?Math.PI/2:0,turn=new T.Quaternion().setFromAxisAngle(V(0,1,0),rotate);
+  const tex=texture?await new T.TextureLoader().loadAsync(URL.createObjectURL(texture)):null,emit=em?await new T.TextureLoader().loadAsync(URL.createObjectURL(em)):null;
+  if(tex){tex.colorSpace=T.SRGBColorSpace;tex.magFilter=T.NearestFilter;}if(emit)emit.colorSpace=T.SRGBColorSpace;
+  const newBody=new T.Group(),newWheels=[],wheelMeshes=[];
+  obj.traverse(o=>{if(!o.isMesh)return;const geometry=o.geometry.clone().applyMatrix4(o.matrixWorld);geometry.translate(-center.x,-aabb.min.y,-center.z);geometry.scale(scale,scale,scale);geometry.applyQuaternion(turn);geometry.translate(0,-.69,0);const materials=(Array.isArray(o.material)?o.material:[o.material]).map(old=>new T.MeshStandardMaterial({color:tex?0xffffff:old?.color||0x999999,map:tex||old?.map||null,roughness:.65,metalness:.15,emissive:emit?0xffffff:0x000000,emissiveMap:emit,emissiveIntensity:1}));const m=new T.Mesh(geometry,Array.isArray(o.material)?materials:materials[0]);m.castShadow=true;m.receiveShadow=true;geometry.computeBoundingBox();if(/wheel|tire|tyre/i.test(o.name))wheelMeshes.push(m);else newBody.add(m);});
+  if(wheelMeshes.length!==4)throw Error('FBX must expose four independently named wheel meshes.');
+  for(let i=0;i<4;i++){const mount=vehicle.wheels[i].mount;let nearest=Infinity,index=0;wheelMeshes.forEach((m,j)=>{const c=m.geometry.boundingBox.getCenter(V()),d=(c.x-mount.x)**2+(c.z-mount.z)**2;if(d<nearest){nearest=d;index=j;}});const m=wheelMeshes.splice(index,1)[0],c=m.geometry.boundingBox.getCenter(V());m.geometry.translate(-c.x,-c.y,-c.z);const pivot=new T.Group(),spin=new T.Group();spin.add(m);pivot.add(spin);newWheels.push(pivot);}
+  if(custom){root.remove(custom.body,...custom.wheels);}
+  custom={body:newBody,wheels:newWheels};root.add(newBody,...newWheels);shellGroup.visible=false;for(const w of wheels)w.steer.visible=false;
+ }
+ return {root,update,loadModel,toggleLights(){lights=!lights;}};
+}
