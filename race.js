@@ -1,7 +1,7 @@
 import * as T from 'three';
 import R from 'rapier';
-import {Vehicle,steeringLimit} from './vehicle.js?v=20261225s';
-import {START_Z,COUNTDOWN,ROUND_LIMIT,zoneAt,clearance,decideRound,spawnGrid,botCommand} from './race-core.js?v=20261225s';
+import {Vehicle,steeringLimit} from './vehicle.js?v=20261225t';
+import {START_Z,COUNTDOWN,ROUND_LIMIT,zoneAt,clearance,decideRound,spawnGrid,botCommand} from './race-core.js?v=20261225t';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),ZERO={gas:0,reverse:0,steer:0,hand:false};
 const COLORS=[0xf1dfb8,0x93aeb5,0xb79579,0xa5ad7f,0x9990a9,0xc0a67e];
 const NAMES=['YOU','BORIS','NIKITA','SANYA','MISHKA','VASYA'];
@@ -30,12 +30,12 @@ export function createRace({world,track,scene,player,car,district,ui,initialFree
  const entries=[{id:0,name:NAMES[0],vehicle:player,active:true,input:ZERO,view:null,route:'main',pace:.25,maxSpeed:25.5,aggression:.62,aiClock:0,stuck:0,recover:0,fallen:0}];
  for(let id=1;id<=5;id++){const vehicle=new Vehicle(world,track),view=car.createRival(vehicle,COLORS[id]);entries.push({id,name:NAMES[id],vehicle,view,active:true,input:ZERO,route:'main',pace:[0,.9,.45,0,-.55,-.9][id],maxSpeed:[0,26.5,25.9,25.2,24.5,23.8][id],aggression:[0,.90,.48,.83,.68,.39][id],aiClock:0,stuck:0,recover:0,fallen:0});}
  const boundary=makeBoundary(scene,track);
- let mode='race',phase='ready',time=0,countdown=COUNTDOWN,zone=zoneAt(null,track),uiClock=0,reason='',finishOrder=[],lastBoundary=null;
+ let mode='race',phase='ready',time=0,countdown=COUNTDOWN,zone=zoneAt(null,track),uiClock=0,reason='',finishOrder=[],lastBoundary=null,contacts=0,pressureDecisions=0,passDecisions=0,contactClock=0;
  const show=(e,on)=>{e.active=on;e.vehicle.body.setEnabled(on);e.view?.visible(on);};
  function reset(){
-  time=0;countdown=COUNTDOWN;zone=zoneAt(null,track);phase='ready';reason='';finishOrder=[];lastBoundary=null;uiClock=1;
+  time=0;countdown=COUNTDOWN;zone=zoneAt(null,track);phase='ready';reason='';finishOrder=[];lastBoundary=null;contacts=pressureDecisions=passDecisions=contactClock=0;uiClock=1;
   district.stream(START_Z,track.center(START_Z));
-  for(const e of entries){show(e,true);e.input=ZERO;e.vehicle.reset(spawnGrid(track,e.id));e.route='main';e.routeSegment=null;e.lane=undefined;e.aiClock=0;e.stuck=e.recover=e.fallen=0;e.view?.update(e.vehicle.pose(1),ZERO);}
+  for(const e of entries){show(e,true);e.input=ZERO;e.vehicle.reset(spawnGrid(track,e.id));e.route='main';e.routeSegment=null;e.lane=undefined;e.tactic='racing';e.aiClock=0;e.stuck=e.recover=e.fallen=0;e.view?.update(e.vehicle.pose(1),ZERO);}
   boundary.group.visible=true;boundary.update(zone,time);
   updateUI();
  }
@@ -76,6 +76,7 @@ export function createRace({world,track,scene,player,car,district,ui,initialFree
   const wb=Math.max(1.9,Math.abs((v.wheels[0].mount.z+v.wheels[1].mount.z-v.wheels[2].mount.z-v.wheels[3].mount.z)*.5));
   const neighbors=entries.filter(n=>n!==e&&n.active).map(n=>{const p=n.vehicle.body.translation(),v=n.vehicle.body.linvel();return {x:p.x,z:p.z,vx:v.x,vz:v.z,speed:Math.hypot(v.x,v.z),id:n.id};});
   e.input=botCommand({track,zone,bot:e,pose:{p,velocity:vel,heading,yawRate:v.body.angvel().y,wheelbase:wb,lock:steeringLimit(speed,wb,v.tune.steer)},neighbors,obstacle:detectObstacle(e,p,heading,speed)});
+  if(e.id!==0){if(e.tactic==='pressure')pressureDecisions++;else if(e.tactic==='passing')passDecisions++;}
   return e.input;
  }
  function beforeStep(dt,input){
@@ -95,7 +96,7 @@ export function createRace({world,track,scene,player,car,district,ui,initialFree
    if(upright<.27||p.y<track.height(p.x,p.z)-3)e.fallen+=dt;else e.fallen=0;
    if(clearance(zone,p)<0)eliminate(e,'OUTSIDE ZONE');else if(e.fallen>1.6)eliminate(e,'ROLLED OVER');
   }
-  if(phase==='running')checkOutcome();
+  if(phase==='running'){contactClock+=dt;if(contactClock>.08){contactClock=0;const active=entries.filter(e=>e.active);for(let i=0;i<active.length;i++)for(let j=i+1;j<active.length;j++){const a=active[i].vehicle,b=active[j].vehicle,p=a.body.translation(),q=b.body.translation();if(Math.hypot(p.x-q.x,p.z-q.z)>6)continue;world.contactPair(a.collider,b.collider,manifold=>{if(manifold.numContacts()>0)contacts++;});}}checkOutcome();}
  }
  function updateUI(){
   if(mode==='free')return;
@@ -115,5 +116,5 @@ export function createRace({world,track,scene,player,car,district,ui,initialFree
  }
  ui.start.onclick=()=>{ui.start.blur();if(phase==='won'||phase==='lost')reset();start();};
  setMode(initialFree?'free':'race');
- return {entries,reset,start,setMode,beforeStep,afterStep,update,reviewPilot(dt){return phase==='running'?ai(entries[0],dt):ZERO;},eliminatePlayer(why){eliminate(entries[0],why);},get mode(){return mode;},get phase(){return phase;},get zone(){return zone;},get streamFocus(){const active=entries.filter(e=>e.active);if(!active.length)return player.body.translation();const p=active.map(e=>e.vehicle.body.translation());return {x:(Math.min(...p.map(v=>v.x))+Math.max(...p.map(v=>v.x)))/2,z:(Math.min(...p.map(v=>v.z))+Math.max(...p.map(v=>v.z)))/2};},get time(){return time;},get state(){return {mode,phase,time,zone:{...zone},active:entries.filter(e=>e.active).map(e=>e.id),positions:entries.map(e=>({id:e.id,active:e.active,p:e.vehicle.body.translation(),speed:e.vehicle.speed,route:e.route,targetSpeed:e.targetSpeed,lane:e.lane})),finishOrder:finishOrder.slice()};}};
+ return {entries,reset,start,setMode,beforeStep,afterStep,update,reviewPilot(dt){return phase==='running'?ai(entries[0],dt):ZERO;},eliminatePlayer(why){eliminate(entries[0],why);},get mode(){return mode;},get phase(){return phase;},get zone(){return zone;},get streamFocus(){const active=entries.filter(e=>e.active);if(!active.length)return player.body.translation();const p=active.map(e=>e.vehicle.body.translation());return {x:(Math.min(...p.map(v=>v.x))+Math.max(...p.map(v=>v.x)))/2,z:(Math.min(...p.map(v=>v.z))+Math.max(...p.map(v=>v.z)))/2};},get time(){return time;},get state(){return {mode,phase,time,zone:{...zone},active:entries.filter(e=>e.active).map(e=>e.id),positions:entries.map(e=>({id:e.id,active:e.active,p:e.vehicle.body.translation(),speed:e.vehicle.speed,route:e.route,targetSpeed:e.targetSpeed,lane:e.lane,tactic:e.tactic})),finishOrder:finishOrder.slice(),combat:{contacts,pressureDecisions,passDecisions}};}};
 }

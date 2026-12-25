@@ -23,17 +23,17 @@ function routeCost(fn,z,neighbors,preferred){
  let length=0,lastX=fn(z),traffic=0,turn=0,lastAngle=null;
  for(let i=1;i<=8;i++){const nz=z+i*7,x=fn(nz),a=Math.atan2(x-lastX,7);length+=Math.hypot(x-lastX,7);if(lastAngle!==null)turn+=Math.abs(a-lastAngle);lastAngle=a;lastX=x;}
  for(const n of neighbors){if(n.z>z&&n.z<z+50&&Math.abs(n.x-fn(n.z))<3.8)traffic+=2.9;}
- return length+turn*11+traffic+(preferred?0:4);
+ return length+turn*11+traffic+(preferred?0:8);
 }
 export function botRoute(track,p,bot,neighbors){
  const main=track.center(p.z),alt=track.branch(p.z),sep=Math.abs(alt-main),ahead=p.z+24;
  const segment=Math.floor((p.z-12)/track.period);
- if(sep>9){if(Math.abs(p.x-main)+5<Math.abs(p.x-alt))return 'main';if(Math.abs(p.x-alt)+5<Math.abs(p.x-main))return 'branch';return bot.route||'main';}
+ if(sep>9){if(bot.routeSegment===segment){const chosen=bot.route==='branch'?alt:main,other=bot.route==='branch'?main:alt;if(Math.abs(p.x-chosen)<Math.max(11,sep*.72)||Math.abs(p.x-other)>5)return bot.route||'main';}if(Math.abs(p.x-main)+5<Math.abs(p.x-alt))return 'main';if(Math.abs(p.x-alt)+5<Math.abs(p.x-main))return 'branch';return bot.route||'main';}
  if(bot.routeSegment===segment)return bot.route||'main';
  if(Math.abs(track.branch(ahead)-track.center(ahead))<4)return bot.route||'main';
  bot.routeSegment=segment;
  const prefers=(bot.id+segment)%3===0;
- return routeCost(track.branch,p.z,neighbors,prefers)+2<routeCost(track.center,p.z,neighbors,!prefers)?'branch':'main';
+ return routeCost(track.branch,p.z,neighbors,prefers)<routeCost(track.center,p.z,neighbors,!prefers)?'branch':'main';
 }
 function curvature(fn,z){
  const d=4,a=fn(z-d),b=fn(z),c=fn(z+d),s=(c-a)/(2*d);
@@ -71,11 +71,24 @@ export function botCommand({track,zone,bot,pose,neighbors=[],obstacle=null}){
  }
  bot.lane=(bot.lane??preferred)+(best-(bot.lane??preferred))*.38;
  let targetX=base+bot.lane;
+ bot.tactic=nearby.some(n=>n.forward>0&&n.forward<18&&Math.abs(n.side)<3.6)?'passing':'racing';
  // A slower car directly ahead only forces braking when the chosen passing
  // corridor is genuinely blocked. Close racing and real bumper contact remain.
  for(const n of nearby){const gap=Math.abs(n.x-(route(n.z)+bot.lane)),safe=3.0+speed*.16;
   if(n.forward>0&&n.forward<safe&&gap<1.8){targetSpeed=Math.min(targetSpeed,Math.max(4,(n.speed||0)+(aggression>.7?1.8:.35)+(n.forward-3)*.65));}}
- if(obstacle){targetX+=obstacle.side*clamp((15-obstacle.distance)*.29,1.0,3.8);targetSpeed=Math.min(targetSpeed,Math.sqrt(4+2*6.5*Math.max(0,obstacle.distance-2)));}
+ if(obstacle){bot.tactic='avoid';targetX+=obstacle.side*clamp((15-obstacle.distance)*.29,1.0,3.8);targetSpeed=Math.min(targetSpeed,Math.sqrt(4+2*6.5*Math.max(0,obstacle.distance-2)));}
+ else if(aggression>.72&&speed>7&&speed<27&&clearance(zone,p)>17){
+  // Brief tactical side pressure against a nearby parallel rival. Use the same
+  // steering and acceleration controller; the contact impulse comes solely from
+  // Rapier. Avoid head-on rams, tight bends and fighting on the rear line.
+  const opponent=nearby.filter(n=>Math.abs(n.forward)<4.1&&Math.abs(n.side)>1.65&&Math.abs(n.side)<3.8&&Math.abs(speed-(n.speed||0))<4.2&&Math.abs(n.x-route(n.z))<routeWidth+1.25).sort((a,b)=>Math.abs(a.forward)-Math.abs(b.forward))[0];
+  if(opponent&&curvature(route,p.z+look*.5)<.013){const offset=opponent.x-route(opponent.z)-Math.sign(opponent.side)*1.58;
+   const pressureLane=clamp(offset,-routeWidth-.3,routeWidth+.3);
+   const localLane=p.x-route(p.z);
+   // Only initiate pressure if this moves towards the opponent, never across its nose.
+   if((pressureLane-localLane)*opponent.side>0){targetX=base+clamp(localLane+clamp(pressureLane-localLane,-1.2,1.2),-routeWidth-.3,routeWidth+.3);bot.tactic='pressure';targetSpeed=Math.max(targetSpeed,Math.min(maxSpeed,(opponent.speed||0)+.7));}
+  }
+ }
  // Preview path from the actual position and compensate for lateral velocity.
  const targetHeading=Math.atan2(targetX-p.x,targetZ-p.z),error=Math.atan2(Math.sin(targetHeading-heading),Math.cos(targetHeading-heading));
  const courseYaw=speed>3?Math.atan2(velocity.x,velocity.z):heading,slip=Math.atan2(Math.sin(courseYaw-heading),Math.cos(courseYaw-heading));

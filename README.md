@@ -57,3 +57,5 @@ The browser regression also runs a 20-second real-physics AI-controlled race, ve
 
 ### Leader race / pass 07
 No pace matching: AI target speeds 86–95 km/h, with a predictive corner braking envelope, alternative route cost, persistent passing lanes, varied aggression and static obstacle raycasts. Cars can make real side and bumper contact, and aggressive AI accepts close parallel lines. No fake collision impulses or speed boosts. Streaming follows the center of the active pack in race mode. The rear wall is fixed 95 m behind the race high-water mark; progress is world Z, not route distance.
+
+Aggressive rivals can also initiate brief side pressure on nearby parallel cars, constrained by available road, curvature and distance from the elimination wall. Contact counts use actual Rapier chassis contact manifolds. Review state reports passing and pressure decisions separately from confirmed contacts.

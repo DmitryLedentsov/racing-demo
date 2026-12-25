@@ -1,12 +1,12 @@
 import * as T from 'three';
 import R from 'rapier';
-import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=20261225s';
-import {Vehicle,defaults,steeringLimit} from './vehicle.js?v=20261225s';
-import {createCar} from './car.js?v=20261225s';
-import {createTireEffects} from './tire-effects.js?v=20261225s';
-import {ChaseRig} from './chase-rig.js?v=20261225s';
-import {createRace} from './race.js?v=20261225s';
-import {createGraphics} from './graphics.js?v=20261225s';
+import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=20261225t';
+import {Vehicle,defaults,steeringLimit} from './vehicle.js?v=20261225t';
+import {createCar} from './car.js?v=20261225t';
+import {createTireEffects} from './tire-effects.js?v=20261225t';
+import {ChaseRig} from './chase-rig.js?v=20261225t';
+import {createRace} from './race.js?v=20261225t';
+import {createGraphics} from './graphics.js?v=20261225t';
 import {impalaFbx} from './assets/impala-fbx-v1.js';
 import {impalaAtlas} from './assets/impala-atlas-v1.js';
 const el=id=>document.getElementById(id),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -68,7 +68,7 @@ let reviewPaused=false;function loop(now){requestAnimationFrame(loop);if(reviewP
 const bundled=[impalaFbx(),impalaAtlas()];el('loadText').textContent='Loading 1979 Chevrolet Impala…';await car.loadModel(bundled);vehicle.reset();el('modelStatus').textContent='1979 Chevrolet Impala / Civil 1024²';
 const reviewMode=new URLSearchParams(location.search).has('review');
 race=createRace({world,track,scene,player:vehicle,car,district,initialFree:reviewMode,ui:{root:el('raceHUD'),count:el('raceCount'),speed:el('zoneSpeed'),margin:el('zoneMargin'),phase:el('racePhase'),message:el('raceMessage'),start:el('raceStart'),feed:el('raceFeed'),map:el('raceMap')}});el('raceMode').value=race.mode;el('modeLabel').textContent=race.mode==='race'?'ELIMINATION':'FREE DRIVE';
-district.updateLights(vehicle.current.p);window.nightshift={vehicle,track,world,renderer,car,district,tireFX,camera,graphics,chaseRig,race,readInput,steeringLimit,build:'20261225s'};// Deterministic browser-only review harness, enabled by ?review=1.
+district.updateLights(vehicle.current.p);window.nightshift={vehicle,track,world,renderer,car,district,tireFX,camera,graphics,chaseRig,race,readInput,steeringLimit,build:'20261225t'};// Deterministic browser-only review harness, enabled by ?review=1.
 if(new URLSearchParams(location.search).has('review'))window.nightshift.review={
  pause(){reviewPaused=true;keys.clear();},
  resume(){reviewPaused=false;last=performance.now();acc=0;},
