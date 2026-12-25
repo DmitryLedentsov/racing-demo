@@ -1,0 +1,49 @@
+import * as T from 'three';
+import {Pass,FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
+// Adapted from space-demo/src/optics.js: true depth, bilateral blur, grade
+// in linear space before bloom and the final PSX display pass.
+export const LOOKS=[
+ {name:'PSX',blur:0,radius:0,grade:0,fog:1,bloom:.25},
+ {name:'PSX + Diorama',blur:.60,radius:2.8,grade:.30,fog:.92,bloom:.30,miniature:true},
+ {name:'PSX + Macro',blur:.80,radius:4.2,grade:.43,fog:.83,bloom:.32,miniature:true},
+ {name:'PSX + Twilight',blur:.50,radius:3.3,grade:.18,fog:1.24,bloom:.40}
+];
+const vertex='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
+const fragment=`
+ varying vec2 vUv;uniform sampler2D beauty,depthMap;uniform vec2 pixel;
+ uniform float nearPlane,farPlane,focus,amount,radius,grade,miniature;
+ float zAt(vec2 uv){float d=texture2D(depthMap,uv).r;return nearPlane*farPlane/max(.00001,farPlane-d*(farPlane-nearPlane));}
+ float coc(float z){
+  if(z>farPlane*.40)return 0.;
+  // Keep the entire length of the car sharp, including its rear bumper.
+  float nearBlur=1.-smoothstep(max(.25,focus*.22),max(.5,focus-3.4),z);
+  float farBlur=smoothstep(focus+3.7,focus*2.35+5.,z);
+  if(miniature>.5){float farReturn=1.-smoothstep(max(28.,focus*2.8),max(70.,focus*5.4),z);farBlur*=farReturn;}
+  return max(nearBlur,farBlur)*amount;
+ }
+ void tap(vec2 offset,float z,float b,inout vec3 sum,inout float total){
+  vec2 uv=clamp(vUv+offset,pixel*.5,vec2(1.)-pixel*.5);float sz=zAt(uv);
+  float similar=1.-smoothstep(max(.25,z*.045),max(1.,z*.17),abs(sz-z));
+  float w=similar*smoothstep(0.,max(.001,b*.6),coc(sz));sum+=texture2D(beauty,uv).rgb*w;total+=w;
+ }
+ void main(){float z=zAt(vUv),b=coc(z);vec3 sharp=texture2D(beauty,vUv).rgb,col=sharp;
+  if(b>.005){vec2 r=pixel*radius*sqrt(b);vec3 sum=sharp;float total=1.;
+   tap(r*vec2(1.,0.),z,b,sum,total);tap(r*vec2(-1.,0.),z,b,sum,total);tap(r*vec2(0.,1.),z,b,sum,total);tap(r*vec2(0.,-1.),z,b,sum,total);
+   tap(r*vec2(.707,.707),z,b,sum,total);tap(r*vec2(-.707,.707),z,b,sum,total);tap(r*vec2(.707,-.707),z,b,sum,total);tap(r*vec2(-.707,-.707),z,b,sum,total);
+   col=mix(sharp,sum/total,b*.9);
+  }
+  float lum=dot(col,vec3(.2126,.7152,.0722));col=mix(col,mix(vec3(lum),col,1.10)*vec3(1.045,1.025,.96),grade);
+  gl_FragColor=vec4(max(col,vec3(0.)),1.);
+ }`;
+export class RoadOptics extends Pass{
+ constructor(renderer,scene,camera){super();this.scene=scene;this.camera=camera;this.look=LOOKS[0];this.focus=9;this.focusReady=false;
+  this.beauty=new T.WebGLRenderTarget(1,1,{type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,minFilter:T.NearestFilter,magFilter:T.NearestFilter,depthBuffer:true});
+  this.beauty.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);this.beauty.depthTexture.minFilter=this.beauty.depthTexture.magFilter=T.NearestFilter;
+  this.u={beauty:{value:this.beauty.texture},depthMap:{value:this.beauty.depthTexture},pixel:{value:new T.Vector2(1,1)},nearPlane:{value:camera.near},farPlane:{value:camera.far},focus:{value:9},amount:{value:0},radius:{value:0},grade:{value:0},miniature:{value:0}};
+  this.material=new T.ShaderMaterial({uniforms:this.u,vertexShader:vertex,fragmentShader:fragment,depthTest:false,depthWrite:false,toneMapped:false});this.quad=new FullScreenQuad(this.material);
+ }
+ setSize(w,h){w=Math.max(1,Math.floor(w));h=Math.max(1,Math.floor(h));this.beauty.setSize(w,h);this.u.pixel.value.set(1/w,1/h);}
+ setFocus(point,dt){this.camera.updateMatrixWorld();const view=point.clone().applyMatrix4(this.camera.matrixWorldInverse),distance=Math.max(2,-view.z);this.focus=this.focusReady?T.MathUtils.lerp(this.focus,distance,1-Math.exp(-dt*5)):distance;this.focusReady=true;}
+ render(renderer,writeBuffer){const l=this.look,u=this.u;renderer.setRenderTarget(this.beauty);const gl=renderer.getContext();if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Optics depth framebuffer incomplete');renderer.clear();renderer.render(this.scene,this.camera);u.focus.value=this.focus;u.amount.value=l.blur;u.radius.value=l.radius;u.grade.value=l.grade;u.miniature.value=l.miniature?1:0;renderer.setRenderTarget(this.renderToScreen?null:writeBuffer);this.quad.render(renderer);}
+ dispose(){this.beauty.dispose();this.material.dispose();this.quad.dispose();}
+}

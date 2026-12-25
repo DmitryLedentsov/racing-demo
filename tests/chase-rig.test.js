@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {ChaseRig} from '../chase-rig.js';
+test('chase rig does not snap to yaw or reverse',()=>{const r=new ChaseRig();r.step(1/60,0,0,15,true);let peak=0,acc=0,last=0;for(let i=0;i<180;i++){const yaw=i<90?1.5:-1.5;r.step(1/60,yaw,yaw*.7,15,true);peak=Math.max(peak,Math.abs(r.rate));acc=Math.max(acc,Math.abs(r.rate-last)*60);last=r.rate;if(i===0)assert.ok(Math.abs(r.yaw)<.01);}console.log('Camera bounds',{peak,acc});assert.ok(peak<=1.22001);assert.ok(acc<=3.60001);assert.ok(r.yaw<0);});
+test('camera crosses angle seam without full rotation',()=>{const r=new ChaseRig();r.step(1/60,3.13,3.13,10,true);r.step(1/60,-3.13,-3.13,10,true);assert.ok(Math.abs(r.rate)<.1);});

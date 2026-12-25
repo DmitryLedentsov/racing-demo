@@ -41,3 +41,6 @@ Deterministic split/rejoin country roads and a 2D streamed rolling landscape. No
 
 ### Driving and countryside pass 04
 Independent chase-camera orbit follows a blend of velocity and body heading, closer framing, damped impact response. Course correction uses bounded perpendicular impulses, enabled only for grounded steering. Terrain has sampled micro-relief, wheel compression creates extra dust, terrain-conforming contact shadow. Added denser clustered vegetation, farmstead landmarks, hay and utility poles; split/rejoin route layout retained. Arcade steering assistance intentionally exceeds a strict tire-only model.
+
+### Handling / optics pass 05
+Removed the previous feed-forward course acceleration, increased yaw/roll inertia, filtered steering and tire slip, and reduced the yaw-assist torque. Independent acceleration-limited chase orbit follows body and travel direction. Four depth-aware looks adapted from space-demo/src/optics.js: PSX, Diorama, Macro and Twilight; V cycles looks, Workshop also selects them. The optical pass preserves distant terrain and car detail, operates on a depth texture before bloom, and falls back to baseline PSX if the framebuffer is unsupported.

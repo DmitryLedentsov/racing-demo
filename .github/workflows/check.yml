@@ -22,4 +22,5 @@ jobs:
           path: |
             nightshift-smoke.png
             nightshift-car-inspect.png
+            nightshift-look-*.png
           if-no-files-found: ignore

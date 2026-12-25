@@ -1,6 +1,6 @@
 import * as T from 'three';
 import R from 'rapier';
-import {pixelMaterial} from './graphics.js?v=20261225n';
+import {pixelMaterial} from './graphics.js?v=20261225o';
 import {meshData,images} from './assets/rural-environment-v1.js';
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), TAU=Math.PI*2;
@@ -24,7 +24,7 @@ export function makeTrack(){
  function height(x,z){
   const ri=roadInfo(x,z),g=smooth(.2,12,ri.distance),open=field(x,z);
   const rut=-.035*Math.exp(-Math.pow((Math.abs(ri.offset)-.91)/.45,2));
-  const rough=.035*Math.sin(z*.87+x*.19)+.029*Math.sin(z*1.17-x*.31)+.032*Math.sin(z*.57+x*.52);
+  const rough=.023*Math.sin(z*.87+x*.19)+.018*Math.sin(z*1.17-x*.31)+.025*Math.sin(z*.57+x*.52);
   const road=elevation(z)+rough+.047*Math.sin(z*.44)+.040*Math.sin(z*.17)*Math.cos(ri.offset*.48)+.065*Math.sin(z*.11)+rut-.0035*Math.min(Math.abs(ri.offset),4)**2;
   const hills=2.4*Math.sin(x*.033+z*.037)+2.1*Math.sin(z*.026-x*.038)+.55*Math.sin(x*.13+z*.105)+.42*open+.10*Math.sin(x*.74+z*.63)+.08*Math.sin(z*.97-x*.41);
   return road+g*hills;
