@@ -1,7 +1,7 @@
 import * as T from 'three';
 import R from 'rapier';
 // Road-car tuning in SI units; not a measured model of the supplied FBX.
-export const defaults={spring:21000,damper:2300,grip:1.32,power:6200,steer:.70,assist:.22,weightShift:1.0};
+export const defaults={spring:21000,damper:2300,grip:1.32,power:7600,steer:.70,assist:.22,weightShift:1.0,launch:1.0};
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=T.MathUtils.clamp;
 const approach=(a,b,dt,t)=>b+(a-b)*Math.exp(-dt/t);
 export function steeringLimit(speed,wheelbase,lock=.70){const km=Math.abs(speed)*3.6;const curve=[[0,1],[18,1],[35,.78],[50,.57],[65,.37],[80,.22],[100,.12],[130,.065],[170,.045]];for(let i=1;i<curve.length;i++)if(km<=curve[i][0])return lock*T.MathUtils.lerp(curve[i-1][1],curve[i][1],(km-curve[i-1][0])/(curve[i][0]-curve[i-1][0]));return lock*.045;}
@@ -26,10 +26,18 @@ export class Vehicle{
   const lock=steeringLimit(Math.hypot(linear.x,linear.z),wheelbase,this.tune.steer);
   this.steer=approach(this.steer,clamp(input.steer,-1,1)*lock,dt,Math.abs(input.steer)<.01?.105:.065);
   let drive=input.gas-input.reverse,brake=(input.reverse&&speed>1.2)||(input.gas&&speed< -1.2);
-  if(brake)drive=0;this.throttle=brake?0:approach(this.throttle,drive,dt,.09);
+  if(brake)drive=0;// Fast clutch/throttle take-up when pulling away, progressive at speed.
+  const launchSpeed=1-T.MathUtils.smoothstep(km,8,35);
+  const engaging=Math.abs(drive)>Math.abs(this.throttle);
+  const throttleTau=engaging?T.MathUtils.lerp(.075,.022,launchSpeed):.055;
+  this.throttle=brake?0:approach(this.throttle,drive,dt,throttleTau);
   this.gear=speed<-.5||drive<0&&speed<.5?-1:Math.min(5,1+Math.floor(km/35));
   this.rpm=clamp(900+Math.abs(speed)*[0,240,143,108,82,69][Math.max(1,this.gear)]+Math.abs(this.throttle)*450,900,7400);
-  const governor=1-T.MathUtils.smoothstep(km,78,100);const engine=governor*this.tune.power*(.78+.22*Math.sin(clamp(this.rpm/7400,0,1)*Math.PI))*this.throttle/(1+.18*(Math.max(1,this.gear)-1));
+  const governor=1-T.MathUtils.smoothstep(km,78,100);
+  // Short gearing / arcade torque curve. Full low-speed pull fades by 35 km/h.
+  // This is a force demand, never a velocity boost; rear tire friction limits still apply.
+  const launchGain=1+.38*launchSpeed*this.tune.launch*(drive>0?1:0);
+  const engine=governor*this.tune.power*launchGain*(.78+.22*Math.sin(clamp(this.rpm/7400,0,1)*Math.PI))*this.throttle/(1+.18*(Math.max(1,this.gear)-1));
   const planar=V(linear.x,0,linear.z);b.applyImpulse(planar.clone().multiplyScalar(-(.39*planar.length()+12)*dt),true);
   const com=b.worldCom?.()||p,center=V(com.x,com.y,com.z),down=up.clone().negate();
   // Phase 1: sample all contacts and loads from the same state, before applying impulses.
@@ -51,7 +59,7 @@ export class Vehicle{
   // Phase 2: tire forces retain their grip limits, but pitch and roll use separate
   // effective lever arms. This is a deliberate game-tuning exaggeration of squat
   // and dive on a soft American sedan, not an actual change in center of mass.
-  const lowSpeed=1-T.MathUtils.smoothstep(km,45,95),pitchArm=.37+(.70*lowSpeed)*this.tune.weightShift,rollArm=.31+.08*lowSpeed;
+  const lowSpeed=1-T.MathUtils.smoothstep(km,45,95),pitchArm=.37+(.70*lowSpeed+.12*launchSpeed*Math.max(0,this.throttle)*this.tune.launch)*this.tune.weightShift,rollArm=.31+.08*lowSpeed;
   let longitudinalForce=0,drivenForce=0;
   for(const w of this.wheels){
    if(!w.contact)continue;

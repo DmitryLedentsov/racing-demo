@@ -1,10 +1,10 @@
 import * as T from 'three';
 import R from 'rapier';
-import {makeTrack,buildDistrict} from './road.js?v=20261225i';
-import {Vehicle,defaults,steeringLimit} from './vehicle.js?v=20261225i';
-import {createCar} from './car.js?v=20261225i';
-import {createTireEffects} from './tire-effects.js?v=20261225i';
-import {createGraphics} from './graphics.js?v=20261225i';
+import {makeTrack,buildDistrict} from './road.js?v=20261225j';
+import {Vehicle,defaults,steeringLimit} from './vehicle.js?v=20261225j';
+import {createCar} from './car.js?v=20261225j';
+import {createTireEffects} from './tire-effects.js?v=20261225j';
+import {createGraphics} from './graphics.js?v=20261225j';
 import {impalaFbx} from './assets/impala-fbx-v1.js';
 import {impalaAtlas} from './assets/impala-atlas-v1.js';
 const el=id=>document.getElementById(id),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -24,7 +24,7 @@ window.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener(
 for(const button of document.querySelectorAll('[data-key]')){const k=button.dataset.key;button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);keys.add(k);});for(const event of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(event,()=>keys.delete(k));}
 const has=(...k)=>k.some(x=>keys.has(x));
 function readInput(){const pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean),axis=pad?.axes[0]||0;const steer=(has('KeyA','ArrowLeft')?1:0)-(has('KeyD','ArrowRight')?1:0);return {steer:steer||(Math.abs(axis)>.10?-axis:0),gas:Math.max(Number(has('KeyW','ArrowUp')),pad?.buttons[7]?.value||0),reverse:Math.max(Number(has('KeyS','ArrowDown')),pad?.buttons[6]?.value||0),hand:has('Space')||!!pad?.buttons[0]?.pressed};}
-const sliders=[['spring','Spring rate',15000,46000,500],['damper','Damping',1800,7000,100],['grip','Tire grip',.65,1.65,.025],['power','Engine force',3500,12000,250],['steer','Steering lock',.32,.85,.01],['assist','Yaw stability',0,1,.05],['weightShift','Squat / weight transfer',0,1.5,.05]];
+const sliders=[['spring','Spring rate',15000,46000,500],['damper','Damping',1800,7000,100],['grip','Tire grip',.65,1.65,.025],['power','Engine force',3500,12000,250],['steer','Steering lock',.32,.85,.01],['assist','Yaw stability',0,1,.05],['weightShift','Squat / weight transfer',0,1.5,.05],['launch','Launch punch',0,1.5,.05]];
 for(const [k,name,min,max,step] of sliders){const label=document.createElement('label'),o=document.createElement('output'),input=document.createElement('input');label.textContent=name;label.append(o,input);input.type='range';input.min=min;input.max=max;input.step=step;input.value=vehicle.tune[k];o.value=input.value;input.dataset.param=k;input.addEventListener('input',()=>{vehicle.tune[k]=Number(input.value);o.value=input.value;});el('sliders').append(label);}
 el('defaults').onclick=()=>{Object.assign(vehicle.tune,defaults);for(const input of el('sliders').querySelectorAll('input')){input.value=defaults[input.dataset.param];input.previousElementSibling.value=input.value;}};
 el('style').onchange=e=>graphics.setStyle(e.target.value);el('camera').onchange=e=>setCamera(Number(e.target.value));el('settings').onclick=togglePanel;el('close').onclick=togglePanel;
@@ -41,4 +41,4 @@ function hud(now,pose){frames++;if(now-fpsAt>500){fps=Math.round(frames*1000/(no
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.10,Math.max(0,(now-last)/1000));last=now;acc+=dt;const input=readInput();let steps=0;while(acc>=STEP&&steps++<12){vehicle.step(STEP,input);world.step();vehicle.afterStep();acc-=STEP;}if(steps>=12)acc=0;const pose=vehicle.pose(acc/STEP);const up=V(0,1,0).applyQuaternion(pose.q);if(up.y<.22||pose.p.y<track.height(pose.p.x,pose.p.z)-4)fallen+=dt;else fallen=0;if(fallen>2||Math.abs(track.edge(pose.p.x,pose.p.z))>90){reset();return;}
  car.update(pose,input);cameraStep(dt,pose);tireFX.update(dt);lightTick+=dt;if(lightTick>.1){district.updateLights(pose.p);lightTick=0;}hud(now,pose);graphics.render(dt);}
 const bundled=[impalaFbx(),impalaAtlas()];el('loadText').textContent='Loading 1979 Chevrolet Impala…';await car.loadModel(bundled);vehicle.reset();el('modelStatus').textContent='1979 Chevrolet Impala / Civil 1024²';
-district.updateLights(vehicle.current.p);window.nightshift={vehicle,track,world,renderer,car,district,readInput,steeringLimit,build:'20261225i'};el('loading').hidden=true;requestAnimationFrame(loop);
+district.updateLights(vehicle.current.p);window.nightshift={vehicle,track,world,renderer,car,district,readInput,steeringLimit,build:'20261225j'};el('loading').hidden=true;requestAnimationFrame(loop);

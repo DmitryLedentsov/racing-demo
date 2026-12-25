@@ -26,3 +26,6 @@ References: [Bullet raycast vehicle](https://github.com/bulletphysics/bullet3/bl
 
 ### Suspension feel
 Soft-sedan tuning: compliant springs, asymmetric compression/rebound damping and speed-dependent effective pitch moment based on the actual tire forces. Squat / weight transfer in Workshop controls the deliberately exaggerated low-speed pitch response; no change to steering, tire grip or engine power. Camera has a small acceleration-based chase offset.
+
+### Short-geared arcade launch
+Fast throttle take-up at low speeds, 7600 N nominal drive force and a launch torque multiplier fading out by 35 km/h. Adjustable Launch punch in Workshop. Tire friction still limits transmitted force; no direct velocity injection, no top-speed increase.
