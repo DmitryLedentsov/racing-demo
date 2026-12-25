@@ -4,7 +4,7 @@ import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
-import {RoadOptics,LOOKS} from './optics.js?v=20261225o';
+import {RoadOptics,LOOKS} from './optics.js?v=20261225p';
 // Inspired by TLS retro_studies: alter diffuse illumination and output palette,
 // but preserve shadow attenuation, specular lighting and geometric detail.
 export function pixelMaterial(m,strength=.19){
@@ -28,7 +28,7 @@ export function createGraphics(renderer,scene,camera){
  vec2 p=(vUv-.5)*vec2(1.,.8);float vignette=1.-.24*smoothstep(.22,.72,length(p));
  gl_FragColor=vec4(mix(c,quant,amount*.78)*mix(1.,vignette,amount),1.);}`});
  palette.material.toneMapped=false;composer.addPass(palette);
- let style=1,lookIndex=0,fallback=false;const fogDensity=scene.fog?.density||.006;function setLook(i){lookIndex=Number.isInteger(i)&&i>=0&&i<LOOKS.length?i:0;const l=LOOKS[lookIndex];optics.look=l;optics.enabled=lookIndex!==0;basePass.enabled=!optics.enabled;bloom.strength=l.bloom;if(scene.fog)scene.fog.density=fogDensity*l.fog;fallback=false;}
+ let style=1,lookIndex=0,fallback=false;const fogDensity=scene.fog?.density||.006;function setLook(i){lookIndex=Number.isInteger(i)&&i>=0&&i<LOOKS.length?i:0;const l=LOOKS[lookIndex];optics.look=l;optics.enabled=lookIndex!==0;basePass.enabled=!optics.enabled;bloom.strength=l.bloom;renderer.toneMappingExposure=l.exposure;if(scene.fog)scene.fog.density=fogDensity*l.fog;fallback=false;}
  function resize(){const w=innerWidth,h=innerHeight;const target=style===0?Math.min(h,1000):style===2?900:650;const ratio=Math.min(1,target/h);renderer.setPixelRatio(1);renderer.setSize(Math.max(1,Math.floor(w*ratio)),Math.max(1,Math.floor(h*ratio)),false);renderer.domElement.style.width='100%';renderer.domElement.style.height='100%';composer.setPixelRatio(1);composer.setSize(Math.floor(w*ratio),Math.floor(h*ratio));camera.aspect=w/h;camera.updateProjectionMatrix();renderer.domElement.style.imageRendering=style===0?'auto':'pixelated';}
  return {resize,setStyle(s){style=Number(s);palette.uniforms.amount.value=style===0?0:style===2?.55:1;resize();},setLook,cycleLook(){setLook((lookIndex+1)%LOOKS.length);},setFocus(p,dt){optics.setFocus(p,dt);},get lookIndex(){return lookIndex;},get info(){return {look:LOOKS[lookIndex].name,focus:optics.focus,depth:optics.enabled,fallback,hdr};},render(dt){try{composer.render(dt);}catch(e){if(!optics.enabled)throw e;console.warn('Optical preset fallback',e);setLook(0);fallback=true;renderer.setRenderTarget(null);composer.render(dt);}}};
 }

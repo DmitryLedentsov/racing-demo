@@ -44,3 +44,5 @@ Independent chase-camera orbit follows a blend of velocity and body heading, clo
 
 ### Handling / optics pass 05
 Removed the previous feed-forward course acceleration, increased yaw/roll inertia, filtered steering and tire slip, and reduced the yaw-assist torque. Independent acceleration-limited chase orbit follows body and travel direction. Four depth-aware looks adapted from space-demo/src/optics.js: PSX, Diorama, Macro and Twilight; V cycles looks, Workshop also selects them. The optical pass preserves distant terrain and car detail, operates on a depth texture before bloom, and falls back to baseline PSX if the framebuffer is unsupported.
+
+Optical review refined after inspecting CI screenshots: stronger near/mid-depth lens differences and distinct twilight exposure/haze, keeping the far landscape and vehicle sharp. Browser review captures deterministic turn/countersteer frames and all four looks at an identical pose; the live review harness is opt-in via ?review=1.

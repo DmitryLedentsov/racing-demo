@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
-import {impalaLampMaterial,findImpalaLampPositions} from './impala-lamps.js?v=20261225o';
-import {pixelMaterial} from './graphics.js?v=20261225o';
+import {impalaLampMaterial,findImpalaLampPositions} from './impala-lamps.js?v=20261225p';
+import {pixelMaterial} from './graphics.js?v=20261225p';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const M=(color,roughness=.5,metalness=.2)=>pixelMaterial(new T.MeshStandardMaterial({color,roughness,metalness}));
 const emissive=(c,i)=>new T.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:i,roughness:.5});

@@ -23,4 +23,5 @@ jobs:
             nightshift-smoke.png
             nightshift-car-inspect.png
             nightshift-look-*.png
+            nightshift-drive-*.png
           if-no-files-found: ignore
