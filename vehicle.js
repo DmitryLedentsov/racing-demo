@@ -1,7 +1,7 @@
 import * as T from 'three';
 import R from 'rapier';
 // Road-car tuning in SI units; not a measured model of the supplied FBX.
-export const defaults={spring:21000,damper:2300,grip:1.32,power:7600,steer:.83,assist:.22,weightShift:1.0,launch:1.0};
+export const defaults={spring:21000,damper:2300,grip:1.32,power:7600,steer:.83,assist:.22,weightShift:1.0,launch:1.0,turnAssist:1.0};
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=T.MathUtils.clamp;
 const approach=(a,b,dt,t)=>b+(a-b)*Math.exp(-dt/t);
 export function steeringLimit(speed,wheelbase,lock=.83){const km=Math.abs(speed)*3.6;const curve=[[0,1],[25,1],[35,.94],[50,.76],[65,.53],[80,.31],[100,.12],[130,.055],[170,.038]];for(let i=1;i<curve.length;i++)if(km<=curve[i][0])return lock*T.MathUtils.lerp(curve[i-1][1],curve[i][1],(km-curve[i-1][0])/(curve[i][0]-curve[i-1][0]));return lock*.038;}
@@ -12,19 +12,20 @@ export class Vehicle{
   // and a realistic roll moment, rather than the very thin box's tiny inertia.
   this.body=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0,2,0).setLinearDamping(.025).setAngularDamping(.14).setCcdEnabled(true).setCanSleep(false).setAdditionalMassProperties(this.mass,V(0,-.12,0),V(1650,1500,490),new T.Quaternion()));
   this.collider=world.createCollider(R.ColliderDesc.cuboid(.82,.31,1.91).setTranslation(0,.15,0).setDensity(0).setFriction(.35).setRestitution(.04),this.body);
-  this.wheels=[[-.80,1.35],[.80,1.35],[-.80,-1.34],[.80,-1.34]].map(([x,z],i)=>({mount:V(x,.08,z),front:i<2,length:this.rest,prevLength:this.rest,load:0,omega:0,rotation:0,slip:0,slipFiltered:0,contact:false,point:V(),normal:V(0,1,0),angle:0,origin:V(),compression:0}));
+  this.wheels=[[-.80,1.35],[.80,1.35],[-.80,-1.34],[.80,-1.34]].map(([x,z],i)=>({mount:V(x,.08,z),front:i<2,length:this.rest,prevLength:this.rest,load:0,omega:0,rotation:0,slip:0,slipFiltered:0,launchSmoke:0,contact:false,point:V(),normal:V(0,1,0),angle:0,origin:V(),compression:0}));
   this.previous={p:V(),q:new T.Quaternion(),lengths:[],rotations:[]};this.current={p:V(),q:new T.Quaternion(),lengths:[],rotations:[]};this.reset();
  }
  configureBody(width,length){this.collider.setShape(new R.Cuboid(Math.max(.65,width*.45),.31,Math.max(1.5,length*.46)));}
  read(dest){const p=this.body.translation(),q=this.body.rotation();dest.p.set(p.x,p.y,p.z);dest.q.set(q.x,q.y,q.z,q.w);dest.lengths=this.wheels.map(w=>w.length);dest.rotations=this.wheels.map(w=>w.rotation);}
- reset(){const s=this.track.spawn;this.body.setTranslation({x:s.x,y:this.track.height(s.x,s.z)+this.radius+this.rest-.08-this.mass*9.81/(4*this.tune.spring),z:s.z},true);const q=new T.Quaternion().setFromAxisAngle(V(0,1,0),s.yaw);this.body.setRotation(q,true);this.body.setLinvel(V(),true);this.body.setAngvel(V(),true);this.steer=this.throttle=0;this.longitudinalAccel=0;this.gear=1;for(const w of this.wheels){Object.assign(w,{length:this.rest-this.mass*9.81/(4*this.tune.spring),prevLength:this.rest-this.mass*9.81/(4*this.tune.spring),omega:0,rotation:0,slip:0,slipFiltered:0,contact:false,load:0,angle:0,compression:0});}this.read(this.previous);this.read(this.current);}
+ reset(){const s=this.track.spawn;this.body.setTranslation({x:s.x,y:this.track.height(s.x,s.z)+this.radius+this.rest-.08-this.mass*9.81/(4*this.tune.spring),z:s.z},true);const q=new T.Quaternion().setFromAxisAngle(V(0,1,0),s.yaw);this.body.setRotation(q,true);this.body.setLinvel(V(),true);this.body.setAngvel(V(),true);this.steer=this.throttle=0;this.longitudinalAccel=0;this.gear=1;for(const w of this.wheels){Object.assign(w,{length:this.rest-this.mass*9.81/(4*this.tune.spring),prevLength:this.rest-this.mass*9.81/(4*this.tune.spring),omega:0,rotation:0,slip:0,slipFiltered:0,launchSmoke:0,contact:false,load:0,angle:0,compression:0});}this.read(this.previous);this.read(this.current);}
  step(dt,input){
   this.read(this.previous);
   const b=this.body,p=this.previous.p,q=this.previous.q,vel=b.linvel(),ang=b.angvel(),linear=V(vel.x,vel.y,vel.z),angular=V(ang.x,ang.y,ang.z),up=V(0,1,0).applyQuaternion(q),forward=V(0,0,1).applyQuaternion(q),right=V(1,0,0).applyQuaternion(q),speed=linear.dot(forward),km=Math.abs(speed)*3.6;
   this.speed=Math.hypot(linear.x,linear.z)*3.6;
   const wheelbase=Math.max(1.9,Math.abs((this.wheels[0].mount.z+this.wheels[1].mount.z-this.wheels[2].mount.z-this.wheels[3].mount.z)*.5));
-  const lock=steeringLimit(Math.hypot(linear.x,linear.z),wheelbase,this.tune.steer);
-  this.steer=approach(this.steer,clamp(input.steer,-1,1)*lock,dt,Math.abs(input.steer)<.01?.065:.030);
+  const roadSpeed=Math.hypot(linear.x,linear.z),roadKmh=roadSpeed*3.6;
+  const lock=steeringLimit(roadSpeed,wheelbase,this.tune.steer);
+  this.steer=approach(this.steer,clamp(input.steer,-1,1)*lock,dt,Math.abs(input.steer)<.01?.045:.024);
   let drive=input.gas-input.reverse,brake=(input.reverse&&speed>1.2)||(input.gas&&speed< -1.2);
   if(brake)drive=0;// Fast clutch/throttle take-up when pulling away, progressive at speed.
   const launchSpeed=1-T.MathUtils.smoothstep(km,8,35);
@@ -40,10 +41,14 @@ export class Vehicle{
   const engine=governor*this.tune.power*launchGain*(.78+.22*Math.sin(clamp(this.rpm/7400,0,1)*Math.PI))*this.throttle/(1+.18*(Math.max(1,this.gear)-1));
   const planar=V(linear.x,0,linear.z);b.applyImpulse(planar.clone().multiplyScalar(-(.39*planar.length()+12)*dt),true);
   const com=b.worldCom?.()||p,center=V(com.x,com.y,com.z),down=up.clone().negate();
+  // At speed a large wheel angle scrubs forward momentum instead of turning.
+  // Retain full parking lock, then blend to a rolling angle based on lateral acceleration.
+  const rollingLock=Math.atan(wheelbase*13.8/Math.max(1,roadSpeed*roadSpeed))+.045;
+  const effectiveSteer=Math.sign(this.steer)*T.MathUtils.lerp(Math.abs(this.steer),Math.min(Math.abs(this.steer),rollingLock),T.MathUtils.smoothstep(roadKmh,27,64));
   // Phase 1: sample all contacts and loads from the same state, before applying impulses.
   for(const w of this.wheels){
    const origin=w.origin.copy(w.mount).applyQuaternion(q).add(p);const ray=new R.Ray(origin,down),hit=this.world.castRayAndGetNormal(ray,this.rest+this.radius+.14,true,undefined,undefined,undefined,b);
-   w.prevLength=w.length;w.contact=!!hit;w.angle=0;if(w.front&&Math.abs(this.steer)>.001){const radius=wheelbase/Math.tan(Math.abs(this.steer));w.angle=Math.sign(this.steer)*Math.atan(wheelbase/Math.max(.4,radius-w.mount.x*Math.sign(this.steer)));}w.load=0;w.compression=0;
+   w.prevLength=w.length;w.contact=!!hit;w.angle=0;if(w.front&&Math.abs(effectiveSteer)>.001){const radius=wheelbase/Math.tan(Math.abs(effectiveSteer));w.angle=Math.sign(effectiveSteer)*Math.atan(wheelbase/Math.max(.4,radius-w.mount.x*Math.sign(effectiveSteer)));}w.load=0;w.compression=0;
    if(hit){const toi=hit.timeOfImpact??hit.toi;w.normal.set(hit.normal.x,hit.normal.y,hit.normal.z);const cos=w.normal.dot(up);if(cos>.5&&w.normal.y>.48){
      w.point.copy(origin).addScaledVector(down,toi);const raw=toi-this.radius;w.length=clamp(raw,.055,this.rest+.14);w.compression=this.rest-w.length;
      // Velocity projected onto contact normal, with suspension-axis correction (Bullet).
@@ -52,7 +57,7 @@ export class Vehicle{
      const c=this.tune.damper*(rate<0?.76:1.24);
      const bump=Math.max(0,.15-raw);w.load=clamp(this.tune.spring*w.compression*inv-c*rate+56000*bump*bump,0,10500);
     }else w.contact=false;}
-   if(!w.contact){w.length=approach(w.length,this.rest+.14,dt,.065);w.omega*=Math.exp(-dt*.4);w.rotation+=w.omega*dt;w.slip=w.slipFiltered=0;}
+   if(!w.contact){w.length=approach(w.length,this.rest+.14,dt,.065);w.omega*=Math.exp(-dt*.4);w.rotation+=w.omega*dt;w.slip=w.slipFiltered=0;w.launchSmoke=0;}
   }
   // Anti-roll bars transfer load within each axle without creating vertical lift.
   for(const [li,ri,k] of [[0,1,4550],[2,3,3650]]){const l=this.wheels[li],r=this.wheels[ri];if(!l.contact||!r.contact)continue;const transfer=clamp((l.compression-r.compression)*k,-l.load,r.load);l.load+=transfer;r.load-=transfer;}
@@ -60,13 +65,14 @@ export class Vehicle{
   // effective lever arms. This is a deliberate game-tuning exaggeration of squat
   // and dive on a soft American sedan, not an actual change in center of mass.
   const lowSpeed=1-T.MathUtils.smoothstep(km,45,95),turnLoad=T.MathUtils.smoothstep(Math.abs(this.steer),.06,.40),pitchArm=.37+(.70*lowSpeed+.12*launchSpeed*Math.max(0,this.throttle)*this.tune.launch)*this.tune.weightShift*(1-.42*turnLoad),rollArm=.31+.08*lowSpeed;
-  let longitudinalForce=0,drivenForce=0;
+  let longitudinalForce=0,drivenForce=0,gripSum=0,contactLoad=0;
   for(const w of this.wheels){
    if(!w.contact)continue;
    b.applyImpulseAtPoint(w.normal.clone().multiplyScalar(w.load*dt),w.point,true);
    const vPoint=angular.clone().cross(w.point.clone().sub(center)).add(linear);
    const fwd=V(Math.sin(w.angle),0,Math.cos(w.angle)).applyQuaternion(q);fwd.addScaledVector(w.normal,-fwd.dot(w.normal)).normalize();const side=w.normal.clone().cross(fwd).normalize(),vf=vPoint.dot(fwd),vs=vPoint.dot(side);
    const surface=this.track.surface(w.point.x,w.point.z),hand=input.hand&&!w.front;
+   gripSum+=surface.grip*w.load;contactLoad+=w.load;
    const mu=this.tune.grip*surface.grip*(w.front?1.10:1.075)*(hand?.48:1);
    const staticLoad=this.mass*9.81/4;
    const capacity=mu*w.load*Math.pow(Math.max(.30,w.load/staticLoad),-.10);
@@ -85,6 +91,10 @@ export class Vehicle{
    // Combined grip: reserve cornering authority before engine torque. Braking
    // and the handbrake instead consume their own share of the friction circle.
    const demand=Math.hypot(fx,fy)/Math.max(capacity,1);
+   const spinDemand=(!w.front&&!hand&&!brake&&drive>0)?clamp((fx/Math.max(1,capacity)-.68)*1.5,0,1):0;
+   // Short arcade burnout cue, derived from rear tire torque demand. No extra drive force.
+   const launchSmoke=(!w.front&&!hand&&!brake&&drive>0&&w.load>500)?launchSpeed*clamp((this.throttle-.38)*1.6,0,1)*(.45+.55*spinDemand):0;
+   w.launchSmoke=approach(w.launchSmoke||0,launchSmoke,dt,launchSmoke>0?.035:.10);
    if(hand||brake){fx=clamp(fx,-capacity,capacity);const left=Math.sqrt(Math.max(0,capacity*capacity-fx*fx));fy=clamp(fy,-left,left);}
    else{fy=clamp(fy,-capacity,capacity);const left=Math.sqrt(Math.max(0,capacity*capacity-fy*fy));fx=clamp(fx,-left,left);}
    // Apply the same longitudinal/lateral tire forces as before. Only their
@@ -98,7 +108,7 @@ export class Vehicle{
    longitudinalForce+=longitudinal.dot(forward)+lateral.dot(forward);
    if(!w.front&&!brake&&!hand)drivenForce+=fx;
    w.slipFiltered=alpha;w.slip=clamp(Math.abs(alpha)*2.1+(hand?.65:0)+Math.max(0,demand-1)*.25,0,1);
-   w.omega=approach(w.omega,(input.hand&&!w.front?0:vf)/this.radius,dt,.04);w.rotation+=w.omega*dt;
+   w.omega=approach(w.omega,(input.hand&&!w.front?0:vf+4.0*w.launchSmoke)/this.radius,dt,.04);w.rotation+=w.omega*dt;
   }
   this.longitudinalAccel=approach(this.longitudinalAccel||0,longitudinalForce/this.mass,dt,.085);
   const grounded=this.wheels.filter(w=>w.contact).length;
@@ -106,10 +116,27 @@ export class Vehicle{
   // force, so a standing start also gives a subtle asymmetric chassis twist.
   // No torque in the air or when the wheels cannot transmit traction.
   if(grounded>=3&&lowSpeed>0&&!input.hand)b.applyTorqueImpulse(forward.clone().multiplyScalar(-drivenForce*.045*lowSpeed*this.tune.weightShift*dt),true);
+  // Arcade turn-in: bounded physical yaw torque plus dissipative lateral alignment.
+  // Only with loaded tires, normal driving and forward motion. No forced pose,
+  // no steering in the air, no extra longitudinal acceleration or handbrake assist.
+  if(grounded>=3&&speed>1.5&&!input.hand){
+   const traction=clamp(gripSum/Math.max(1,contactLoad),0,1);
+   const authority=T.MathUtils.smoothstep(roadKmh,12,30)*(1-T.MathUtils.smoothstep(roadKmh,84,108))*traction*this.tune.turnAssist;
+   const steerCmd=clamp(this.steer/Math.max(.015,lock),-1,1);
+   const loadFactor=clamp(contactLoad/(this.mass*9.81),0,1);
+   const desiredYaw=steerCmd*Math.min(1.65,16.0/Math.max(3,roadSpeed));
+   const yawRate=angular.dot(up),error=desiredYaw-yawRate;
+   if(Math.abs(steerCmd)>.015&&error*steerCmd>0){
+    b.applyTorqueImpulse(up.clone().multiplyScalar(clamp(error*6900,-4400,4400)*authority*loadFactor*dt),true);
+   }
+   const sideSpeed=linear.dot(right);
+   const align=clamp(-sideSpeed*2.7,-4.2,4.2)*authority*loadFactor*Math.min(1,Math.abs(steerCmd)*2.5);
+   b.applyImpulse(right.clone().multiplyScalar(align*this.mass*dt),true);
+  }
   // Stability assist is dissipative, acts on excess yaw only, and leaves handbrake
   // slides/jumps alone. No forced upright orientation or locked angular axes.
   if(grounded>=3&&!input.hand){
-   const yawRate=angular.dot(up),target=speed*Math.tan(this.steer)/wheelbase,excess=yawRate-target;
+   const yawRate=angular.dot(up),target=speed*Math.tan(effectiveSteer)/wheelbase,excess=yawRate-target;
    if(Math.abs(yawRate)>Math.abs(target)+.18&&Math.sign(excess)===Math.sign(yawRate))b.applyTorqueImpulse(up.clone().multiplyScalar(-clamp(excess*1250,-1800,1800)*this.tune.assist*dt),true);
   }
   // Passive roll/pitch damping, proportional to sprung chassis angular velocity.

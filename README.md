@@ -32,3 +32,6 @@ Fast throttle take-up at low speeds, 7600 N nominal drive force and a launch tor
 
 ### Technical steering
 Faster steering take-up and return, more lock at 20–80 km/h, more front tire cornering authority and slightly reduced yaw inertia. Exaggerated launch squat is progressively reduced when turning to avoid unloading the front axle. The chase camera follows heading more promptly. Straight-line launch, spring and damping tuning are unchanged.
+
+### Arcade turn-in and launch smoke
+At road speed, excess front wheel lock is progressively limited to reduce tire scrub. Adjustable Arcade turn-in applies bounded yaw torque and lateral alignment impulses only when grounded, steering and moving forward; fades above 84 km/h and on loose surfaces, disabled with handbrake. Rear-wheel launch smoke responds to throttle and torque demand below 35 km/h, starting from rest; wheelspin is a presentation cue and does not add engine force.
