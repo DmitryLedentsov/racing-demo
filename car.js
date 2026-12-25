@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
-import {pixelMaterial} from './graphics.js';
+import {pixelMaterial} from './graphics.js?v=20261225b';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const M=(color,roughness=.5,metalness=.2)=>pixelMaterial(new T.MeshStandardMaterial({color,roughness,metalness}));
 const emissive=(c,i)=>new T.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:i,roughness:.5});

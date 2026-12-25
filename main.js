@@ -1,11 +1,11 @@
 import * as T from 'three';
 import R from 'rapier';
-import {makeTrack,buildDistrict} from './road.js';
-import {Vehicle,defaults} from './vehicle.js';
-import {createCar} from './car.js';
-import {createTireEffects} from './tire-effects.js';
-import {createGraphics} from './graphics.js';
-import {retroCarFiles} from './retro-car-assets.js';
+import {makeTrack,buildDistrict} from './road.js?v=20261225b';
+import {Vehicle,defaults} from './vehicle.js?v=20261225b';
+import {createCar} from './car.js?v=20261225b';
+import {createTireEffects} from './tire-effects.js?v=20261225b';
+import {createGraphics} from './graphics.js?v=20261225b';
+import {retroCarFiles} from './assets/retro-car-bundle-v2.js';
 const el=id=>document.getElementById(id),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 await R.init();
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(63,innerWidth/innerHeight,.1,850),renderer=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
@@ -39,5 +39,5 @@ function cameraStep(dt,pose){const f=V(0,0,1).applyQuaternion(pose.q);f.y=0;f.no
 function hud(now,pose){frames++;if(now-fpsAt>500){fps=Math.round(frames*1000/(now-fpsAt));frames=0;fpsAt=now;}el('speed').textContent=String(Math.round(vehicle.speed||0)).padStart(3,'0');el('gear').textContent=vehicle.gear<0?'R':vehicle.gear;el('rpm').style.width=(vehicle.rpm/7400*100)+'%';el('surface').textContent=track.surface(pose.p.x,pose.p.z).name;el('status').textContent=fps+' FPS  /  '+vehicle.wheels.filter(w=>w.contact).length+' CONTACTS';Array.from(el('wheels').children).forEach((e,i)=>{const w=vehicle.wheels[i];e.style.background=w.contact?'#eb8b50':'#5c4c48';e.style.transform='scaleX('+T.MathUtils.clamp(w.load/5000,.13,1)+')';});}
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;acc+=dt;const input=readInput();let steps=0;while(acc>=STEP&&steps++<8){vehicle.step(STEP,input);world.step();vehicle.afterStep();acc-=STEP;}if(steps>=8)acc=0;const pose=vehicle.pose(acc/STEP);const up=V(0,1,0).applyQuaternion(pose.q);if(up.y<.22||pose.p.y<track.height(pose.p.x,pose.p.z)-4)fallen+=dt;else fallen=0;if(fallen>2||Math.abs(track.edge(pose.p.x,pose.p.z))>90){reset();return;}
  car.update(pose,input);cameraStep(dt,pose);tireFX.update(dt);lightTick+=dt;if(lightTick>.1){district.updateLights(pose.p);lightTick=0;}hud(now,pose);graphics.render(dt);}
-const bundled=retroCarFiles();el('loadText').textContent='Loading original Retro Car…';await car.loadModel(bundled);vehicle.reset();el('modelStatus').textContent='Original Retro Car / red';
+const bundled=retroCarFiles();if(!bundled.some(f=>/\.fbx$/i.test(f.name)))throw Error('Missing bundled Retro Car asset; refresh the page to update the game.');el('loadText').textContent='Loading original Retro Car…';await car.loadModel(bundled);vehicle.reset();el('modelStatus').textContent='Original Retro Car / red';
 district.updateLights(vehicle.current.p);window.nightshift={vehicle,track,world,renderer,car,district};el('loading').hidden=true;requestAnimationFrame(loop);
