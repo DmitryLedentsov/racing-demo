@@ -65,3 +65,5 @@ Rear wall distance 160 m. Chassis contacts use Rapier contact manifold impulses 
 
 ### Sound and radio / pass 09
 Web Audio: independent RPM/load engine voices for six cars, stereo distance panning, gear-shift dip, ground/skid noise and force-triggered collision transients. Uses one CC0 engine recording from domasx2 (OpenGameArt) and one CC0 plate impact from Kenney, layered with original synthesis. Radio uses the three user-supplied recordings, normalized and transcoded to mono Opus; N/B switches next/previous, P pauses, M mutes all. On-screen controls and separate SFX/radio volume in Workshop. Audio unlocks on driving or a click, as required by browser autoplay policy. See AUDIO-CREDITS.md for source and music rights notes.
+
+Audio and radio are enabled by default, starting with the Funtik song on the first permitted user interaction.

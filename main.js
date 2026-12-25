@@ -6,7 +6,7 @@ import {createCar} from './car.js?v=20261225w';
 import {createTireEffects} from './tire-effects.js?v=20261225w';
 import {ChaseRig} from './chase-rig.js?v=20261225w';
 import {createRace} from './race.js?v=20261225w';
-import {createGameAudio} from './audio.js?v=20261225x';
+import {createGameAudio} from './audio.js?v=20261225y';
 import {createGraphics} from './graphics.js?v=20261225w';
 import {impalaFbx} from './assets/impala-fbx-v1.js';
 import {impalaAtlas} from './assets/impala-atlas-v1.js';
@@ -37,7 +37,7 @@ for(let i=0;i<4;i++)el('wheels').appendChild(document.createElement('i'));
 const tireFX=createTireEffects(scene,track,vehicle,renderer);
 const audio=createGameAudio({title:el('radioTitle'),artist:el('radioArtist'),index:el('radioIndex'),play:el('radioPlay'),prev:el('radioPrev'),next:el('radioNext'),mute:el('audioMute'),status:el('radioStatus'),sfx:el('sfxVolume'),music:el('radioVolume')});
 // Browser autoplay policies require a real user gesture. Never block startup.
-const unlockSound=e=>{if(e.type==='keydown'&&!['KeyW','ArrowUp','KeyA','KeyD','KeyS','Space'].includes(e.code))return;if(e.target?.closest?.('#radioHUD'))return;audio.unlock();};window.addEventListener('pointerdown',unlockSound,{passive:true});window.addEventListener('keydown',unlockSound);
+const unlockSound=e=>{if(e.type==='keydown'&&!['KeyW','ArrowUp','KeyA','KeyD','KeyS','Space'].includes(e.code))return;if(e.target?.closest?.('#radioHUD'))return;if(!audio.info.enabled)audio.unlock();};window.addEventListener('pointerdown',unlockSound,{passive:true});window.addEventListener('keydown',unlockSound);
 function cameraStep(dt,pose){
  const p=pose.p,f=V(0,0,1).applyQuaternion(pose.q);f.y=0;f.normalize();if(f.lengthSq()<.1)f.set(0,0,1);
  const velocity=vehicle.body.linvel(),v=V(velocity.x,0,velocity.z),speed=v.length(),bodyYaw=Math.atan2(f.x,f.z),courseYaw=speed>1?Math.atan2(v.x,v.z):bodyYaw;
