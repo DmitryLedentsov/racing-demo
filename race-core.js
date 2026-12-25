@@ -2,7 +2,7 @@
 // A broad, one-way rear boundary follows the furthest active racer. No front cap,
 // no pace car, and no reason for the leader to slow down.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-export const START_Z=4,COUNTDOWN=3,ROUND_LIMIT=145,GAP=95;
+export const START_Z=4,COUNTDOWN=3,ROUND_LIMIT=145,GAP=160;
 export function zoneAt(leader,track,previous=null){
  const progress=Math.max(START_Z,previous?.progress??START_Z,leader?.z??START_Z);
  return {x:track.center(progress),z:progress,progress,rear:progress-GAP,length:GAP,leaderId:leader?.id??0,speed:Math.max(0,leader?.speed??0)};

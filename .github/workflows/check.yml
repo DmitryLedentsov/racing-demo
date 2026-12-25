@@ -25,4 +25,5 @@ jobs:
             nightshift-look-*.png
             nightshift-drive-*.png
             nightshift-race-*.png
+            nightshift-jump.png
           if-no-files-found: ignore

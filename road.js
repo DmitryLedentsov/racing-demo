@@ -1,6 +1,6 @@
 import * as T from 'three';
 import R from 'rapier';
-import {pixelMaterial} from './graphics.js?v=20261225u';
+import {pixelMaterial} from './graphics.js?v=20261225v';
 import {meshData,images} from './assets/rural-environment-v1.js';
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), TAU=Math.PI*2;
@@ -19,20 +19,25 @@ export function makeTrack(){
  function branchSlope(z){return (branch(z+.2)-branch(z-.2))/.4;}
  function edge(x,z){return (x-center(z))/Math.sqrt(1+slope(z)**2);}
  function branchEdge(x,z){return (x-branch(z))/Math.sqrt(1+branchSlope(z)**2);}
- function profile(z){return {center:center(z),branch:branch(z),invMain:1/Math.sqrt(1+slope(z)**2),invBranch:1/Math.sqrt(1+branchSlope(z)**2),width:ROAD+.42*Math.sin(z*.041)+.25*Math.sin(z*.015),branchWidth:2.65+.28*Math.sin(z*.027),elev:elevation(z)};}
+ function profile(z){return {center:center(z),branch:branch(z),invMain:1/Math.sqrt(1+slope(z)**2),invBranch:1/Math.sqrt(1+branchSlope(z)**2),width:ROAD+.42*Math.sin(z*.041)+.25*Math.sin(z*.015),branchWidth:2.65+.28*Math.sin(z*.027),elev:elevation(z),feature:feature(z)};}
  function roadInfo(x,z,p=profile(z)){const e=(x-p.center)*p.invMain,be=(x-p.branch)*p.invBranch,a=Math.abs(e)-p.width,b=Math.abs(be)-p.branchWidth;return {distance:Math.min(a,b),branch:b<a,offset:b<a?be:e};}
- function elevation(z){return 2.8*Math.sin(z*.006)+1.2*Math.sin(z*.019)+.55*Math.sin(z*.036);}
+ function bump(z,c,w){const t=(z-c)/w;return Math.abs(t)<1?Math.pow(Math.cos(t*Math.PI*.5),2):0;}
+ // Long hills and broad dips cross the route network. Local compact ramps
+ // alternate between the two roads, allowing a smoother detour at the split.
+ function elevation(z){const id=Math.floor(z/205),u=z-id*205;return 2.8*Math.sin(z*.006)+1.2*Math.sin(z*.019)+.55*Math.sin(z*.036)+(3.1+hash(id+113)*1.8)*bump(u,62,43)-(1.45+hash(id+19)*.9)*bump(u,174,25);}
+ function feature(z){const id=Math.floor(z/205),u=z-id*205,c=130+hash(id+227)*9,t=u-c;const width=t<0?13:7.5;return {ramp:(1.25+hash(id+57)*.48)*bump(t,0,width),branch:id%2!==0};}
  function height(x,z,p=profile(z),ri=roadInfo(x,z,p)){
   const g=smooth(.2,12,ri.distance),open=field(x,z);
   const rut=-.035*Math.exp(-Math.pow((Math.abs(ri.offset)-.91)/.45,2));
   const rough=.023*Math.sin(z*.87+x*.19)+.018*Math.sin(z*1.17-x*.31)+.025*Math.sin(z*.57+x*.52);
-  const road=p.elev+rough+.047*Math.sin(z*.44)+.040*Math.sin(z*.17)*Math.cos(ri.offset*.48)+.065*Math.sin(z*.11)+rut-.0035*Math.min(Math.abs(ri.offset),4)**2;
-  const hills=2.4*Math.sin(x*.033+z*.037)+2.1*Math.sin(z*.026-x*.038)+.55*Math.sin(x*.13+z*.105)+.42*open+.10*Math.sin(x*.74+z*.63)+.08*Math.sin(z*.97-x*.41);
+  const rampX=p.feature.branch?p.branch:p.center,localRamp=p.feature.ramp*Math.exp(-Math.pow((x-rampX)/5.5,4));
+  const road=p.elev+localRamp+rough+.047*Math.sin(z*.44)+.040*Math.sin(z*.17)*Math.cos(ri.offset*.48)+.065*Math.sin(z*.11)+rut-.0035*Math.min(Math.abs(ri.offset),4)**2;
+  const hills=2.4*Math.sin(x*.033+z*.037)+2.1*Math.sin(z*.026-x*.038)+.55*Math.sin(x*.13+z*.105)+.42*open+.10*Math.sin(x*.74+z*.63)+.08*Math.sin(z*.97-x*.41)+2.5*Math.sin(x*.019+z*.024)*Math.sin(z*.017-x*.014)-2.4*Math.exp(-Math.pow((x-p.center-24*Math.sin(z*.011))/8.5,2))*Math.pow(Math.sin(z*.028),2);
   return road+g*hills;
  }
  function surface(x,z){const r=roadInfo(x,z);if(r.distance<.6)return {name:r.branch?'GRAVEL TRACK':'COUNTRY ROAD',grip:r.branch?.91:1,loose:true};return {name:'MEADOW',grip:.70+.05*field(x,z),loose:true};}
  function spawnAt(z,x){const useBranch=Number.isFinite(x)&&Math.abs(branchEdge(x,z))<Math.abs(edge(x,z));return {x:useBranch?branch(z):center(z),z,yaw:Math.atan2(useBranch?branchSlope(z):slope(z),1)};}
- return {center,slope,branch,branchSlope,profile,roadInfo,edge,height,surface,spawnAt,spawn:spawnAt(4),period:PERIOD};
+ return {center,slope,branch,branchSlope,profile,feature,roadInfo,edge,height,surface,spawnAt,spawn:spawnAt(4),period:PERIOD};
 }
 function loadTexture(key){return new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>{const t=new T.Texture(image);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.magFilter=T.NearestFilter;t.minFilter=T.LinearMipmapLinearFilter;t.anisotropy=4;t.needsUpdate=true;resolve(t);};image.onerror=()=>reject(Error('Missing rural asset '+key));image.src='data:image/webp;base64,'+images[key];});}
 export async function loadRuralAssets(){const entries=await Promise.all(Object.keys(images).map(async k=>[k,await loadTexture(k)]));return Object.fromEntries(entries);}
