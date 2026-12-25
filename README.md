@@ -13,7 +13,7 @@ WASD / arrows — steer, accelerate and brake/reverse. Space — handbrake. C �
 - Three camera modes, headlights, brake lights, skid marks and pooled tire particles.
 
 ## Car asset
-Original FBX with independent wheels and authored UVs, red and black source-resolution 1024x1024 atlases (lossless WebP). Original separate glass material is translucent. Switch paint in Workshop; C cycles through chase, high chase, hood and inspection view. Physics is tuned for technical racing rather than maximum speed: larger steering at low speed, lateral traction priority, compliant suspension and progressive engine cutoff from 78 to 100 km/h.
+Default vehicle: supplied 1979 Chevrolet Impala FBX with original 1024x1024 Civil atlas (lossless WebP), full-size model, independently animated wheels and matched chassis collider. The previous Retro Car assets remain in the repository. Workshop supports manual FBX import. Current technical-racing tire and suspension tuning is preserved.
 
 ## Development
 Serve the repository via any HTTP static server (e.g. `python -m http.server 8000`). No file:// support. Physics constants are in vehicle.js, streamed track and materials in road.js, post effects in graphics.js, presentation in car.js.
