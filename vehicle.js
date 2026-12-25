@@ -4,7 +4,7 @@ import R from 'rapier';
 export const defaults={spring:32000,damper:4400,grip:1.04,power:8400,steer:.54,assist:.30};
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=T.MathUtils.clamp;
 const approach=(a,b,dt,t)=>b+(a-b)*Math.exp(-dt/t);
-export function steeringLimit(speed,wheelbase,lock=.54){return Math.min(lock,Math.atan(wheelbase*10.4/Math.max(1,speed*speed)));}
+export function steeringLimit(speed,wheelbase,lock=.54){const v2=speed*speed;return Math.min(lock,Math.atan(wheelbase*10.4/Math.max(1,v2))+.042*v2/(v2+100));}
 export class Vehicle{
  constructor(world,track){
   this.world=world;this.track=track;this.tune={...defaults};this.radius=.34;this.rest=.44;this.mass=1280;this.steer=0;this.throttle=0;this.gear=1;this.rpm=900;

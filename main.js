@@ -1,10 +1,10 @@
 import * as T from 'three';
 import R from 'rapier';
-import {makeTrack,buildDistrict} from './road.js?v=20261225c';
-import {Vehicle,defaults} from './vehicle.js?v=20261225c';
-import {createCar} from './car.js?v=20261225c';
-import {createTireEffects} from './tire-effects.js?v=20261225c';
-import {createGraphics} from './graphics.js?v=20261225c';
+import {makeTrack,buildDistrict} from './road.js?v=20261225e';
+import {Vehicle,defaults} from './vehicle.js?v=20261225e';
+import {createCar} from './car.js?v=20261225e';
+import {createTireEffects} from './tire-effects.js?v=20261225e';
+import {createGraphics} from './graphics.js?v=20261225e';
 import {retroCarFiles} from './assets/retro-car-bundle-v2.js';
 const el=id=>document.getElementById(id),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 await R.init();

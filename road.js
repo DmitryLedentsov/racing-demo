@@ -1,6 +1,6 @@
 import * as T from 'three';
 import R from 'rapier';
-import {pixelMaterial} from './graphics.js?v=20261225c';
+import {pixelMaterial} from './graphics.js?v=20261225e';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), TAU=Math.PI*2;
 const CHUNK=80,HALF=95,ROAD=4.8;
 const smooth=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
@@ -9,7 +9,7 @@ function hash(n){return seeded(n*7919+9431)();}
 const mix=T.MathUtils.lerp;
 function noise(x){const i=Math.floor(x),f=x-i;return mix(hash(i)*2-1,hash(i+1)*2-1,f*f*(3-2*f));}
 export function makeTrack(){
- function center(z){return 28*Math.sin(z*.009)+17*Math.sin(z*.018+1.4)+7*Math.sin(z*.031)+noise(z/145)*13;}
+ function center(z){return 34*Math.sin(z*.0075)+16*Math.sin(z*.015+1.4)+4*Math.sin(z*.022)+noise(z/180)*11;}
  function slope(z){return (center(z+.2)-center(z-.2))/.4;}
  function edge(x,z){return (x-center(z))/Math.sqrt(1+slope(z)**2);}
  function elevation(z){return 2.8*Math.sin(z*.006)+1.2*Math.sin(z*.019)+.55*Math.sin(z*.036);}
