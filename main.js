@@ -1,10 +1,10 @@
 import * as T from 'three';
 import R from 'rapier';
-import {makeTrack,buildDistrict} from './road.js?v=20261225l';
-import {Vehicle,defaults,steeringLimit} from './vehicle.js?v=20261225l';
-import {createCar} from './car.js?v=20261225l';
-import {createTireEffects} from './tire-effects.js?v=20261225l';
-import {createGraphics} from './graphics.js?v=20261225l';
+import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=20261225m';
+import {Vehicle,defaults,steeringLimit} from './vehicle.js?v=20261225m';
+import {createCar} from './car.js?v=20261225m';
+import {createTireEffects} from './tire-effects.js?v=20261225m';
+import {createGraphics} from './graphics.js?v=20261225m';
 import {impalaFbx} from './assets/impala-fbx-v1.js';
 import {impalaAtlas} from './assets/impala-atlas-v1.js';
 const el=id=>document.getElementById(id),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -12,11 +12,12 @@ await R.init();
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(63,innerWidth/innerHeight,.1,850),renderer=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
 el('stage').appendChild(renderer.domElement);
 const world=new R.World({x:0,y:-9.81,z:0});const STEP=1/120;world.timestep=STEP;
-const track=makeTrack(),district=buildDistrict(scene,world,track),vehicle=new Vehicle(world,track),car=createCar(scene,vehicle),graphics=createGraphics(renderer,scene,camera);const inspectLight=new T.DirectionalLight(0xffeddb,0);scene.add(inspectLight,inspectLight.target);
+el('loadText').textContent='Loading rural landscape…';const ruralAssets=await loadRuralAssets();
+const track=makeTrack(),district=buildDistrict(scene,world,track,ruralAssets),vehicle=new Vehicle(world,track),car=createCar(scene,vehicle),graphics=createGraphics(renderer,scene,camera);const inspectLight=new T.DirectionalLight(0xffeddb,0);scene.add(inspectLight,inspectLight.target);
 world.step();vehicle.reset();graphics.resize();window.addEventListener('resize',()=>graphics.resize());
 const keys=new Set(),controlKeys=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','Space']);
 let camMode=0,camReady=false,focus=V(),last=performance.now(),acc=0,frames=0,fps=60,fpsAt=last,fallen=0,lightTick=0,camWeight=0;
-function reset(){const z=vehicle.body.translation().z;track.spawn=track.spawnAt(Number.isFinite(z)?z:4);district.stream(track.spawn.z);world.step();vehicle.reset();camReady=false;fallen=0;camWeight=0;}
+function reset(){const pos=vehicle.body.translation(),z=pos.z;track.spawn=track.spawnAt(Number.isFinite(z)?z:4,pos.x);district.stream(track.spawn.z,track.spawn.x);world.step();vehicle.reset();camReady=false;fallen=0;camWeight=0;}
 function setCamera(n){camMode=n;camWeight=0;inspectLight.intensity=n===3?2.3:0;el('camera').value=String(n);camReady=false;}
 function togglePanel(){el('panel').hidden=!el('panel').hidden;keys.clear();}
 window.addEventListener('keydown',e=>{if(['INPUT','SELECT','BUTTON'].includes(e.target.tagName)&&e.target!==document.body)return;if(controlKeys.has(e.code)){keys.add(e.code);e.preventDefault();}if(e.repeat)return;if(e.code==='KeyR')reset();if(e.code==='KeyC')setCamera((camMode+1)%4);if(e.code==='KeyT')togglePanel();if(e.code==='KeyH')car.toggleLights();});
@@ -38,7 +39,7 @@ function cameraStep(dt,pose){if(camMode===3){inspectLight.position.copy(pose.p).
  const blend=1-Math.exp(-dt*(camMode===2?18:12));if(!camReady){camera.position.copy(desired);focus.copy(look);camReady=true;}else{camera.position.lerp(desired,blend);focus.lerp(look,1-Math.exp(-dt*15));}camera.lookAt(focus);const fov=(camMode===1?61:64)+Math.min(11,speed*.32);camera.fov=T.MathUtils.lerp(camera.fov,fov,1-Math.exp(-dt*3));camera.updateProjectionMatrix();car.root.visible=true;
 }
 function hud(now,pose){frames++;if(now-fpsAt>500){fps=Math.round(frames*1000/(now-fpsAt));frames=0;fpsAt=now;}el('speed').textContent=String(Math.round(vehicle.speed||0)).padStart(3,'0');el('gear').textContent=vehicle.gear<0?'R':vehicle.gear;el('rpm').style.width=(vehicle.rpm/7400*100)+'%';el('surface').textContent=track.surface(pose.p.x,pose.p.z).name;el('status').textContent=fps+' FPS  /  '+vehicle.wheels.filter(w=>w.contact).length+' CONTACTS';Array.from(el('wheels').children).forEach((e,i)=>{const w=vehicle.wheels[i];e.style.background=w.contact?'#eb8b50':'#5c4c48';e.style.transform='scaleX('+T.MathUtils.clamp(w.load/5000,.13,1)+')';});}
-function loop(now){requestAnimationFrame(loop);const dt=Math.min(.10,Math.max(0,(now-last)/1000));last=now;acc+=dt;const input=readInput();let steps=0;while(acc>=STEP&&steps++<12){vehicle.step(STEP,input);world.step();vehicle.afterStep();acc-=STEP;}if(steps>=12)acc=0;const pose=vehicle.pose(acc/STEP);const up=V(0,1,0).applyQuaternion(pose.q);if(up.y<.22||pose.p.y<track.height(pose.p.x,pose.p.z)-4)fallen+=dt;else fallen=0;if(fallen>2||Math.abs(track.edge(pose.p.x,pose.p.z))>90){reset();return;}
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(.10,Math.max(0,(now-last)/1000));last=now;acc+=dt;const input=readInput();let steps=0;while(acc>=STEP&&steps++<12){vehicle.step(STEP,input);world.step();vehicle.afterStep();acc-=STEP;}if(steps>=12)acc=0;const pose=vehicle.pose(acc/STEP);const up=V(0,1,0).applyQuaternion(pose.q);if(up.y<.22||pose.p.y<track.height(pose.p.x,pose.p.z)-4)fallen+=dt;else fallen=0;if(fallen>2){reset();return;}
  car.update(pose,input);cameraStep(dt,pose);tireFX.update(dt);lightTick+=dt;if(lightTick>.1){district.updateLights(pose.p);lightTick=0;}hud(now,pose);graphics.render(dt);}
 const bundled=[impalaFbx(),impalaAtlas()];el('loadText').textContent='Loading 1979 Chevrolet Impala…';await car.loadModel(bundled);vehicle.reset();el('modelStatus').textContent='1979 Chevrolet Impala / Civil 1024²';
-district.updateLights(vehicle.current.p);window.nightshift={vehicle,track,world,renderer,car,district,tireFX,readInput,steeringLimit,build:'20261225l'};el('loading').hidden=true;requestAnimationFrame(loop);
+district.updateLights(vehicle.current.p);window.nightshift={vehicle,track,world,renderer,car,district,tireFX,readInput,steeringLimit,build:'20261225m'};el('loading').hidden=true;requestAnimationFrame(loop);

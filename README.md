@@ -35,3 +35,6 @@ Faster steering take-up and return, more lock at 20–80 km/h, more front tire c
 
 ### Arcade turn-in and launch smoke
 At road speed, excess front wheel lock is progressively limited to reduce tire scrub. Adjustable Arcade turn-in applies bounded yaw torque and lateral alignment impulses only when grounded, steering and moving forward; fades above 84 km/h and on loose surfaces, disabled with handbrake. Rear-wheel launch smoke responds to throttle and torque demand below 35 km/h, starting from rest; wheelspin is a presentation cue and does not add engine force.
+
+### Backroads world
+Deterministic split/rejoin country roads and a 2D streamed rolling landscape. No corridor reset; players can cross fields, take alternate gravel tracks or rejoin further ahead. Terrain texture blending uses the supplied StarkCrafts forest ground textures; four tree models, rock and fallen trunk are converted from the supplied FBX with original UVs. Grass and flowers use selected cutout art from PSX Grass and Grass packs, optimized for web delivery. Only the integrated selection is included, not the source asset packs. Road, gravel and meadow have distinct grip; trunks, rocks and fences have colliders. Multiplayer/race rules are not implemented yet.
