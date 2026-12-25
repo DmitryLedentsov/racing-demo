@@ -52,3 +52,5 @@ Six cars including the player, with five independent AI drivers using the same r
 
 ### Streaming
 Terrain rows share cached profiles and normals use the expanded grid instead of redundant height queries. Runtime generation and disposal are resumable with a nominal 2.2 ms work budget per frame; initial loading and explicit restart may preload synchronously. Far grass batches are hidden beyond 175 m. Streaming statistics are exposed in district.streaming.
+
+The browser regression also runs a 20-second real-physics AI-controlled race, verifies survival and actual elimination, and captures the chase view. The AI review driver is only invoked by the opt-in test harness.

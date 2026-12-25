@@ -1,6 +1,6 @@
 import * as T from 'three';
 import R from 'rapier';
-import {pixelMaterial} from './graphics.js?v=20261225q';
+import {pixelMaterial} from './graphics.js?v=20261225r';
 import {meshData,images} from './assets/rural-environment-v1.js';
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), TAU=Math.PI*2;

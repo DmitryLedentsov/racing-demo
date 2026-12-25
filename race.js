@@ -1,7 +1,7 @@
 import * as T from 'three';
 import R from 'rapier';
-import {Vehicle,steeringLimit} from './vehicle.js?v=20261225q';
-import {START_Z,COUNTDOWN,ROUND_LIMIT,zoneAt,clearance,decideRound,spawnGrid,botCommand} from './race-core.js?v=20261225q';
+import {Vehicle,steeringLimit} from './vehicle.js?v=20261225r';
+import {START_Z,COUNTDOWN,ROUND_LIMIT,zoneAt,clearance,decideRound,spawnGrid,botCommand} from './race-core.js?v=20261225r';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),ZERO={gas:0,reverse:0,steer:0,hand:false};
 const COLORS=[0xf1dfb8,0x93aeb5,0xb79579,0xa5ad7f,0x9990a9,0xc0a67e];
 const NAMES=['YOU','BORIS','NIKITA','SANYA','MISHKA','VASYA'];
@@ -26,7 +26,7 @@ function drawMap(canvas,zone,entries,track){
  for(const e of entries){if(!e.active&&e.id!==0)continue;const p=e.vehicle.body.translation(),x=clamp(px(p.x),5,W-5),y=clamp(py(p.z),5,H-5);c.fillStyle=e.id===0?'#fff1c8':'#'+COLORS[e.id].toString(16).padStart(6,'0');c.beginPath();c.arc(x,y,e.id===0?4:3,0,Math.PI*2);c.fill();if(e.id===0){c.strokeStyle='#252025';c.lineWidth=1;c.stroke();}}
 }
 export function createRace({world,track,scene,player,car,district,ui,initialFree=false}){
- const entries=[{id:0,name:NAMES[0],vehicle:player,active:true,input:ZERO,view:null}];
+ const entries=[{id:0,name:NAMES[0],vehicle:player,active:true,input:ZERO,view:null,route:'main',pace:.25,maxSpeed:19.8,aiClock:0,stuck:0,recover:0,fallen:0}];
  for(let id=1;id<=5;id++){const vehicle=new Vehicle(world,track),view=car.createRival(vehicle,COLORS[id]);entries.push({id,name:NAMES[id],vehicle,view,active:true,input:ZERO,route:'main',pace:[0,.9,.45,0,-.55,-.9][id],maxSpeed:[0,20.2,19.5,18.7,17.8,16.9][id],aiClock:0,stuck:0,recover:0,fallen:0});}
  const boundary=makeBoundary(scene,track);
  let mode='race',phase='ready',time=0,countdown=COUNTDOWN,zone=zoneAt(0,track),uiClock=0,reason='',finishOrder=[],lastBoundary=null;
@@ -112,7 +112,7 @@ export function createRace({world,track,scene,player,car,district,ui,initialFree
   for(const e of entries){if(e.id&&e.active)e.view.update(e.vehicle.pose(alpha),e.input);}
   uiClock+=dt;if(uiClock>.10){uiClock=0;boundary.update(zone,time);updateUI();}
  }
- ui.start.onclick=()=>{if(phase==='won'||phase==='lost')reset();start();};
+ ui.start.onclick=()=>{ui.start.blur();if(phase==='won'||phase==='lost')reset();start();};
  setMode(initialFree?'free':'race');
- return {entries,reset,start,setMode,beforeStep,afterStep,update,eliminatePlayer(why){eliminate(entries[0],why);},get mode(){return mode;},get phase(){return phase;},get zone(){return zone;},get time(){return time;},get state(){return {mode,phase,time,zone:{...zone},active:entries.filter(e=>e.active).map(e=>e.id),positions:entries.map(e=>({id:e.id,active:e.active,p:e.vehicle.body.translation(),speed:e.vehicle.speed,route:e.route})),finishOrder:finishOrder.slice()};}};
+ return {entries,reset,start,setMode,beforeStep,afterStep,update,reviewPilot(dt){return phase==='running'?ai(entries[0],dt):ZERO;},eliminatePlayer(why){eliminate(entries[0],why);},get mode(){return mode;},get phase(){return phase;},get zone(){return zone;},get time(){return time;},get state(){return {mode,phase,time,zone:{...zone},active:entries.filter(e=>e.active).map(e=>e.id),positions:entries.map(e=>({id:e.id,active:e.active,p:e.vehicle.body.translation(),speed:e.vehicle.speed,route:e.route})),finishOrder:finishOrder.slice()};}};
 }
