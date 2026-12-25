@@ -6,7 +6,7 @@ import {createCar} from './car.js?v=20261225w';
 import {createTireEffects} from './tire-effects.js?v=20261225w';
 import {ChaseRig} from './chase-rig.js?v=20261225w';
 import {createRace} from './race.js?v=20261225w';
-import {createGameAudio} from './audio.js?v=20261225w';
+import {createGameAudio} from './audio.js?v=20261225x';
 import {createGraphics} from './graphics.js?v=20261225w';
 import {impalaFbx} from './assets/impala-fbx-v1.js';
 import {impalaAtlas} from './assets/impala-atlas-v1.js';
