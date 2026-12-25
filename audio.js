@@ -14,14 +14,14 @@ function enginePulse(ctx){return synthBuffer(ctx,2,(t)=>{const a=t*60*Math.PI*2,
 function textureNoise(ctx){let lo=0;return synthBuffer(ctx,2,(t,r)=>{const n=r()*2-1;lo+=.18*(n-lo);return lo*.65+(n-lo)*.20;});}
 export function createGameAudio(ui){
  let ctx=null,master,sfx,music,compressor,mediaNode,engine=null,plate=null,voices=[],road=null,skid=null,crashes=[],enabled=false,loading=null;
- let lastError='',playError='',assetErrors=[];let selected=0,wantsRadio=true,muted=false,sfxVolume=.80,radioVolume=.45,listener={x:0,z:0,rightX:1,rightZ:0},hits=0,activeHits=0,lastHit=-10,updateAt=-1,readyAssets=false,engineLoaded=false,plateLoaded=false;
- const media=new Audio();media.preload='metadata';media.src=path(TRACKS[0].file);
+ let lastError='',playError='',assetErrors=[];let selected=1,wantsRadio=true,muted=false,sfxVolume=.80,radioVolume=.45,listener={x:0,z:0,rightX:1,rightZ:0},hits=0,activeHits=0,lastHit=-10,updateAt=-1,readyAssets=false,engineLoaded=false,plateLoaded=false;
+ const media=new Audio();media.preload='metadata';media.src=path(TRACKS[selected].file);
  function uiUpdate(){const tr=TRACKS[selected];ui.title.textContent=tr.title;ui.artist.textContent=tr.artist;ui.index.textContent=String(selected+1).padStart(2,'0')+' / '+String(TRACKS.length).padStart(2,'0');ui.play.textContent=wantsRadio?'Ⅱ':'▶';ui.play.setAttribute('aria-label',wantsRadio?'Pause radio':'Play radio');ui.mute.textContent=muted?'SOUND OFF':'SOUND ON';ui.mute.setAttribute('aria-pressed',String(muted));ui.status.textContent=enabled?(wantsRadio?'ON AIR':'PAUSED'):'CLICK / DRIVE TO ENABLE';}
  function gain(value,destination){const g=ctx.createGain();g.gain.value=value;g.connect(destination);return g;}
  function filter(type,f,q=0.7){const x=ctx.createBiquadFilter();x.type=type;x.frequency.value=f;x.Q.value=q;return x;}
  function smooth(param,value,t=.065){param.setTargetAtTime(value,ctx.currentTime,t);}
  function setVolumes(){if(!ctx)return;smooth(master.gain,muted?0:.78,.035);smooth(sfx.gain,sfxVolume,.045);smooth(music.gain,radioVolume,.045);}
- function play(){if(!enabled||!wantsRadio)return;media.play().then(()=>{playError='';}).catch(e=>{playError=e.message;ui.status.textContent='TAP PLAY';});}
+ function play(){if(!ctx||!wantsRadio)return;media.play().then(()=>{playError='';}).catch(e=>{playError=e.message;ui.status.textContent='TAP PLAY';});}
  async function fetchBuffer(name){const r=await fetch(path(name));if(!r.ok)throw Error('Missing audio '+name);return ctx.decodeAudioData(await r.arrayBuffer());}
  function loopBuffer(buf,target,rate=1){const s=ctx.createBufferSource();s.buffer=buf;s.loop=true;s.playbackRate.value=rate;s.connect(target);s.start();return s;}
  function voice(pulse,noise){const out=gain(0,sfx),pan=ctx.createStereoPanner();pan.connect(out);const lp=filter('lowpass',1700);lp.connect(pan);
@@ -34,7 +34,7 @@ export function createGameAudio(ui){
   // If the sample fails, synthesized voices remain functional.
   loading=Promise.allSettled([fetchBuffer('engine.wav').then(b=>{engine=b;engineLoaded=true;for(const v of voices)v.sample=loopBuffer(b,v.sampleGain,.85);}),fetchBuffer('metal.ogg').then(b=>{plate=b;plateLoaded=true;})]).then(results=>{assetErrors=results.filter(r=>r.status==='rejected').map(r=>String(r.reason));readyAssets=true;});
  }
- async function unlock(){try{if(!ctx)setup();await ctx.resume();enabled=ctx.state==='running';setVolumes();uiUpdate();play();return enabled;}catch(e){lastError=String(e);ui.status.textContent='AUDIO UNAVAILABLE';return false;}}
+ async function unlock(){try{if(enabled&&ctx?.state==='running')return true;if(!ctx)setup();const resume=ctx.resume();play();await resume;enabled=ctx.state==='running';setVolumes();uiUpdate();return enabled;}catch(e){lastError=String(e);ui.status.textContent='AUDIO UNAVAILABLE';return false;}}
  function select(n){selected=(n+TRACKS.length)%TRACKS.length;media.src=path(TRACKS[selected].file);media.load();uiUpdate();play();}
  function toggleRadio(){wantsRadio=!wantsRadio;uiUpdate();if(!wantsRadio)media.pause();else if(!enabled)unlock();else play();}
  function toggleMute(){muted=!muted;setVolumes();uiUpdate();}

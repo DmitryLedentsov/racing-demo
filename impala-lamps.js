@@ -5,10 +5,11 @@ export function impalaLampMaterial(material,levels){
  const previous=material.onBeforeCompile,key=material.customProgramCacheKey?.();
  material.onBeforeCompile=function(shader,renderer){
   previous.call(this,shader,renderer);
-  shader.uniforms.nsHead=levels.head;shader.uniforms.nsTail=levels.tail;shader.uniforms.nsReverse=levels.reverse;
+  shader.uniforms.nsLamps=levels.health;shader.uniforms.nsHead=levels.head;shader.uniforms.nsTail=levels.tail;shader.uniforms.nsReverse=levels.reverse;
   shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 nsLampPos;').replace('#include <begin_vertex>','#include <begin_vertex>\nnsLampPos=position;');
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
   varying vec3 nsLampPos;
+  uniform vec4 nsLamps;
   uniform float nsHead,nsTail,nsReverse;
   float nsRect(vec2 p,vec2 a,vec2 b){vec2 q=step(a,p)*step(p,b);return q.x*q.y;}
   `).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
@@ -21,12 +22,16 @@ export function impalaLampMaterial(material,levels){
    float headMask=max(lensA,lensB)*step(1.7,nsLampPos.z);
    float tailMask=max(redA,redB)*step(nsLampPos.z,-1.7);
    float reverseMask=lensA*step(nsLampPos.z,-1.7);
+   vec2 health=nsLampPos.x<0.?nsLamps.xz:nsLamps.yw;
+   float failed=headMask*(1.-health.x)+max(tailMask,reverseMask)*(1.-health.y);
+   diffuseColor.rgb*=1.-.88*failed;
+   headMask*=health.x;tailMask*=health.y;reverseMask*=health.y;
    float glassDetail=.66+.34*sqrt(clamp(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)),0.,1.));
    totalEmissiveRadiance+=glassDetail*(headMask*nsHead*vec3(1.,.79,.49)+tailMask*nsTail*vec3(1.,.025,.008)+reverseMask*nsReverse*vec3(1.,.85,.61));
   #endif
   `);
  };
- material.customProgramCacheKey=()=>String(key)+'|impala-civil-lamps-v1';
+ material.customProgramCacheKey=()=>String(key)+'|impala-civil-lamps-v2';
  return material;
 }
 // Find lamp lens geometry directly from the source UVs. Coordinates remain in

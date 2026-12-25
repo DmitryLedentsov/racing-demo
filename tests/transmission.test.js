@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createTransmission,stepTransmission} from '../transmission.js';
+const step=(s,opts={})=>stepTransmission(s,{dt:1/120,throttle:1,direction:1,speed:0,wheelOmega:0,...opts});
+test('launch builds engine RPM and positive axle torque',()=>{const s=createTransmission();let r;for(let i=0;i<120;i++)r=step(s);assert.ok(r.rpm>900);assert.ok(r.torque>0);});
+test('upshift uses driven wheel RPM and interrupts torque',()=>{const s=createTransmission();const r=step(s,{wheelOmega:55});assert.equal(r.gear,2);assert.equal(r.torque,0);});
+test('kickdown uses shaft speed and pedal',()=>{const s=createTransmission();s.gear=3;assert.equal(step(s,{wheelOmega:30}).gear,2);});
+test('reverse is interlocked while moving forward',()=>{const s=createTransmission();assert.equal(step(s,{direction:-1,speed:10,wheelOmega:30}).gear,1);assert.equal(step(s,{direction:-1}).gear,-1);let r;for(let i=0;i<120;i++)r=step(s,{direction:-1,throttle:-1});assert.ok(r.torque<0);});
+test('disabled engine delivers no torque',()=>{const s=createTransmission();assert.equal(step(s,{disabled:true}).torque,0);assert.equal(s.omega,0);});
+test('closed throttle produces engine braking at road speed',()=>{const s=createTransmission();assert.ok(step(s,{throttle:0,direction:0,wheelOmega:20}).torque<0);});

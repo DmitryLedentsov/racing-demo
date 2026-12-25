@@ -4,3 +4,40 @@
 @media(max-height:500px){#raceHUD{top:83px;left:20px;width:170px}#raceMap{width:112px;height:112px}.race-top{margin-bottom:5px}.race-top b{font-size:9px}.race-top span{font-size:11px}.race-metrics{margin:5px 0;gap:12px}#raceMessage{margin:6px 0;font-size:10px}#raceFeed{font-size:8px;min-height:8px}#raceStart{padding:5px 10px}#telemetry{right:22px;bottom:33px;width:162px}.speed b{font-size:54px}.hint{left:20px;bottom:7px;max-width:65%;font-size:9px;line-height:1.45}header{padding:20px}}
 
 #radioHUD{position:absolute;right:32px;top:88px;width:232px;text-align:right;font:10px monospace;color:#e4c9a9;text-shadow:0 2px 6px #000;pointer-events:none}#radioHUD .radio-top{display:flex;justify-content:space-between;color:#ef965c;letter-spacing:1px;margin-bottom:6px}#radioTitle{display:block;font:600 13px/1.35 system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#radioArtist{display:block;font:10px/1.6 system-ui,sans-serif;color:#c5b3a5}.radio-controls{display:flex;justify-content:flex-end;gap:4px;margin-top:6px}.radio-controls button{pointer-events:auto;font:10px monospace;padding:4px 8px;min-width:28px;background:#1a1419a8;border:1px solid #795241;color:#f0d7b8;border-radius:3px}#radioStatus{color:#aa9380;display:block;margin-top:5px;font:9px monospace}@media(max-height:500px){#radioHUD{top:58px;right:18px;width:198px}#radioTitle{font-size:11px}.radio-controls button{padding:3px 6px}}@media(pointer:coarse){#radioHUD{top:65px;right:15px;width:155px}#radioTitle{font-size:11px}.radio-controls button{padding:5px 5px}#radioStatus{font-size:8px}}
+
+#perfHUD{position:absolute;top:17px;left:50%;transform:translateX(-50%);width:258px;padding:10px 12px;border:1px solid #cb976b66;border-radius:4px;background:#120f12eb;font:11px/1.45 monospace;font-variant-numeric:tabular-nums;color:#f1ddc2;pointer-events:none}
+#perfHUD[hidden]{display:none}
+#perfHUD strong{color:#ffac72;font:700 21px/1 monospace}
+#perfHUD b{color:#ffac72;font-size:10px}
+#perfHUD small{float:right;letter-spacing:1px;color:#c5a58b}
+#perfGraph{width:100%;height:30px;margin:6px 0 4px;image-rendering:auto}
+#perfDraw{color:#c5a58b}
+#panel .perfToggle{display:flex;align-items:center;gap:7px;cursor:pointer}
+.perfToggle input{margin:0;accent-color:#f18a50}
+body:has(#perfHUD:not([hidden])) .tag{visibility:hidden}
+@media(max-width:870px),(max-height:520px){
+ #perfHUD{width:216px;top:9px;padding:6px 9px;font-size:10px}
+ #perfHUD strong{font-size:16px}
+ #perfGraph{height:16px;margin:3px 0}
+ #perfDraw{display:none}
+}
+@media(max-width:660px){
+ body:has(#perfHUD:not([hidden])) .brand{visibility:hidden}
+ #perfHUD{left:15px;transform:none;width:min(233px,calc(100vw - 83px));top:7px}
+ #perfGraph{height:13px;margin:2px 0}
+}
+.garage{border-block:1px solid #79524180;padding:10px 0}
+#panel .garage label[for=carList]{margin:4px 0 10px}
+.garage button{float:right;padding:2px 8px;font-size:11px}
+.garage small{display:block;margin:6px 0;color:#ccad90;overflow-wrap:anywhere}
+.garage summary{font:11px monospace;color:#f18a50;cursor:pointer;margin-top:8px}
+#panel label:has(#damageScale:disabled){opacity:.55}
+
+/* Driving controls must not trigger native text selection or iOS callouts. */
+#touch, #touch * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+}

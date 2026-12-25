@@ -1,0 +1,189 @@
+import * as T from 'three';
+
+// A shared, static dusk environment. Narrow, bright horizon bands survive the
+// roughness prefilter on polished trim, without six live cubemap renders.
+function duskReflections(){
+ const w=512,h=256,data=new Uint16Array(w*h*4);
+ const half=T.DataUtils.toHalfFloat;
+ for(let x=0;x<w;x++){
+  const angle=(x/w-.5)*Math.PI*2;
+  const horizon=.046+.036*Math.sin(angle*7)+.018*Math.cos(angle*21)+.012*Math.sin(angle*61);
+  const gold=Math.pow(Math.max(0,Math.cos(angle-.6)),12);
+  const blue=Math.pow(Math.max(0,Math.cos(angle+1.6)),9);
+  for(let y=0;y<h;y++){
+   const altitude=(y/h-.5)*Math.PI;
+   const sky=Math.exp(-Math.abs(altitude-.28)*1.8);
+   const band=Math.exp(-Math.pow((altitude-.22)/.17,2));
+   const strip=Math.exp(-Math.pow((altitude-.35)/.035,2));
+   const warm=gold*(band*1.1+strip*4),cool=blue*(band*1.8+strip*5);
+   const visible=altitude>horizon?1:.05;
+   const k=(y*w+x)*4;
+   data[k]=half(.016+visible*(sky*.18+band*.32+warm+cool*.52));
+   data[k+1]=half(.014+visible*(sky*.24+band*.29+warm*.54+cool*.76));
+   data[k+2]=half(.022+visible*(sky*.45+band*.26+warm*.22+cool));
+   data[k+3]=half(1);
+  }
+ }
+ const map=new T.DataTexture(data,w,h,T.RGBAFormat,T.HalfFloatType);
+ map.mapping=T.EquirectangularReflectionMapping;
+ map.minFilter=map.magFilter=T.LinearFilter;
+ map.needsUpdate=true;
+ return map;
+}
+
+// The original Impala uses a single Civil atlas across paint, rubber, lenses,
+// trim and interior. Keep the lamp shader and the individual rival tints.
+const civilFinish=`
+ vec2 atlas=vec2(vMapUv.x,1.-vMapUv.y)*1024.;
+ float coat=0.;
+ if(atlas.y>396.&&atlas.x>85.){
+  roughnessFactor=.32;
+  metalnessFactor=.12;
+  coat=1.;
+ }else if((atlas.y>329.&&atlas.y<391.&&atlas.x<835.)||
+          (atlas.x>841.&&atlas.y<153.)||
+          (atlas.x>686.&&atlas.y<150.)){
+  roughnessFactor=.21;
+  metalnessFactor=.78;
+ }else{
+  roughnessFactor=.78;
+  metalnessFactor=.02;
+ }
+`;
+const wheelFinish=`
+ vec2 atlas=vec2(vMapUv.x,1.-vMapUv.y)*1024.;
+ bool rim=atlas.x>680.&&atlas.y>935.;
+ roughnessFactor=rim?.24:.87;
+ metalnessFactor=rim?.82:0.;
+`;
+
+export function upgradeFinish(base,meshName,environment){
+ if(!base.isMeshStandardMaterial)return base;
+ const physical=new T.MeshPhysicalMaterial();
+ T.MeshStandardMaterial.prototype.copy.call(physical,base);
+ physical.defines.PHYSICAL='';
+ physical.envMap=environment;
+ physical.envMapIntensity=1.05;
+ const wheel=/wheel|tyre|tire/i.test(meshName)&&!/steer/i.test(meshName);
+ const civil=base.name.startsWith('Impala Civil /')&&!!base.map;
+ const imported=base.name.startsWith('Original FBX /');
+ const name=meshName+' '+base.name;
+ const trim=/interior|seat|trim|rubber|bottom|suspension|inner|steer|numberplate|bumper/i.test(name);
+ const metal=/badge|caliper|chrome|rim/i.test(name);
+ const lens=/headlight|taillight|brakelight|blinker|reverse/i.test(meshName);
+ const paint=!wheel&&!base.transparent&&!trim&&!metal&&!lens;
+ physical.clearcoat=paint?.95:lens?.55:0;
+ physical.clearcoatRoughness=.075;
+ physical.roughness=base.transparent?.09:wheel?.72:metal?.23:lens?.16:paint?.24:.75;
+ physical.metalness=base.transparent?.0:metal?.8:paint?.32:.02;
+ if(base.transparent)physical.envMapIntensity=1.45;
+ else if(imported&&paint)physical.envMapIntensity=1.35;
+ const finish=civil?(wheel?'wheel':paint?'body':'interior'):'generic';
+ physical.customProgramCacheKey=()=>base.customProgramCacheKey()+'|finish-'+finish;
+ physical.onBeforeCompile=function(shader,renderer){
+  base.onBeforeCompile.call(this,shader,renderer);
+  if(finish==='wheel'||finish==='body'){
+   const chunk='#include <metalnessmap_fragment>';
+   shader.fragmentShader=shader.fragmentShader.replace(chunk,chunk+'\n'+(wheel?wheelFinish:civilFinish));
+   if(!wheel)shader.fragmentShader=shader.fragmentShader.replace('#include <lights_physical_fragment>',
+    '#include <lights_physical_fragment>\nmaterial.clearcoat*=coat;');
+  }
+  // Restrict ambient fill under the body and inside the lower door recesses.
+  // Local coordinates keep the shading attached to the chassis on hills.
+  if(paint&&!imported){
+   shader.vertexShader='varying float panelHeight;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\npanelHeight=position.y;');
+   shader.fragmentShader='varying float panelHeight;\n'+shader.fragmentShader.replace('#include <aomap_fragment>',`
+    #include <aomap_fragment>
+    float fill=mix(.32,.86,smoothstep(-.46,.56,panelHeight));
+    reflectedLight.indirectDiffuse*=fill;
+    reflectedLight.indirectSpecular*=mix(.68,1.,fill);
+   `);
+  }
+ };
+ return physical;
+}
+
+export function createVehicleLighting(renderer,scene,keyLight){
+ const shadow=keyLight.shadow,cam=shadow.camera;
+ const direction=keyLight.position.clone(),oldColor=new T.Color();
+ const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide,blending:T.NoBlending});
+ let mode='original',environment=null,roots=[];
+ const variants=new WeakMap();
+ scene.add(keyLight.target);
+ shadow.autoUpdate=false;
+ shadow.mapSize.set(1024,1024);
+ shadow.bias=-.00032;shadow.normalBias=.023;shadow.intensity=.93;
+ Object.assign(cam,{left:-11,right:11,top:11,bottom:-11,near:1,far:65});
+ cam.updateProjectionMatrix();
+ cam.layers.set(1); // Same car-only layer used by SceneAA.
+ function apply(){
+  if(mode!=='original')environment??=duskReflections();
+  for(const root of roots)root.traverse(o=>{
+   if(!o.isMesh||!o.castShadow)return;
+   let pair=variants.get(o);
+   if(!pair){pair={original:o.material};variants.set(o,pair);}
+   if(mode==='original'){o.material=pair.original;return;}
+   if(!pair.enhanced){
+    const upgrade=m=>upgradeFinish(m,o.name,environment);
+    pair.enhanced=Array.isArray(pair.original)?pair.original.map(upgrade):upgrade(pair.original);
+   }
+   o.material=pair.enhanced;
+  });
+ }
+ function setMode(next){
+  if(!['original','pbr','shadows'].includes(next))throw new RangeError('Unknown lighting mode');
+  // Legacy PBR selection now enables the complete lighting package.
+  mode=next==='pbr'?'shadows':next;
+  apply();
+  renderer.shadowMap.enabled=keyLight.castShadow=mode==='shadows';
+  if(keyLight.castShadow){
+   renderer.shadowMap.type=T.PCFSoftShadowMap;
+   if(!shadow.map)shadow.map=new T.WebGLRenderTarget(1024,1024,{minFilter:T.NearestFilter,magFilter:T.NearestFilter});
+  }else if(shadow.map){
+   shadow.map.dispose();shadow.map=null;
+   keyLight.position.copy(direction);keyLight.target.position.set(0,0,0);
+  }
+ }
+ function update(){
+  if(mode!=='shadows'||!roots.length)return;
+  // Render once before the layer split. The first AA pass can see only the
+  // world, so letting it update shadows automatically would omit cars.
+  const centre=roots[0].position;
+  keyLight.target.position.copy(centre);
+  keyLight.position.copy(direction).setLength(32).add(centre);
+  keyLight.updateMatrixWorld();keyLight.target.updateMatrixWorld();
+  shadow.updateMatrices(keyLight);
+  const target=renderer.getRenderTarget(),auto=renderer.autoClear,alpha=renderer.getClearAlpha(),override=scene.overrideMaterial;
+  renderer.getClearColor(oldColor);
+  try{
+   renderer.setRenderTarget(shadow.map);
+   renderer.autoClear=true;
+   renderer.setClearColor(0xffffff,1);
+   scene.overrideMaterial=depth;
+   renderer.render(scene,cam);
+  }finally{
+   scene.overrideMaterial=override;
+   renderer.setClearColor(oldColor,alpha);
+   renderer.autoClear=auto;
+   renderer.setRenderTarget(target);
+  }
+ }
+ function releaseModel(parts){
+  const textures=new Set();
+  for(const node of [parts.body,...parts.wheels])node.traverse(mesh=>{
+   if(!mesh.isMesh)return;
+   const pair=variants.get(mesh);
+   for(const material of [pair?.original||mesh.material,pair?.enhanced].flat()){
+    if(!material)continue;
+    textures.add(material.map);textures.add(material.emissiveMap);
+    material.dispose();
+   }
+   variants.delete(mesh);
+   if(!parts.shared)mesh.geometry.dispose();
+  });
+  // The starting Impala's geometry and atlas are still used by the rivals.
+  if(!parts.shared)for(const texture of textures)texture?.dispose();
+ }
+ return {setMode,update,releaseModel,setVehicles(list){roots=list;apply();},get mode(){return mode;}};
+}

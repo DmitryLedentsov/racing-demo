@@ -1,0 +1,243 @@
+diff --git a/district.js b/district.js
+index 45e76f5..48a5582 100644
+--- a/district.js
++++ b/district.js
+@@ -1,3 +1,4 @@
++import {surfaces,resolveSurface,createSurfaceWeather} from './surface-physics.js';
+ import * as T from 'three';
+ import R from 'rapier';
+ import {pixelMaterial} from './graphics.js';
+@@ -19,8 +20,9 @@ export function makeTrack(){
+  const spawn=points[18], tangent=points[19].clone().sub(points[17]).normalize();
+  function nearest(x,z){let best=1e10,index=0;for(let i=0;i<N;i++){const p=points[i],d=(p.x-x)**2+(p.z-z)**2;if(d<best){best=d;index=i;}}return {distance:Math.sqrt(best),index};}
+  function height(x,z){const bump=(cx,cz,sx,sz,h)=>h*Math.exp(-(((x-cx)/sx)**2+((z-cz)/sz)**2));return .045*Math.sin(x*.29)*Math.sin(z*.27)+bump(53,18,8,2.4,.22)+bump(53,9,8,2.5,.32)+bump(52,-1,8,3,.43)+bump(-25,66,9,12,.32);}
+- function surface(x,z){const n=nearest(x,z);if(n.distance>5.6)return {name:'GRAVEL',grip:.66};if(x>32&&z>27)return {name:'DAMP ASPHALT',grip:.82};return {name:'ASPHALT',grip:1};}
+- return {curve,points,normals,nearest,height,surface,spawn:{x:spawn.x,z:spawn.z,yaw:Math.atan2(tangent.x,tangent.z)}};
++ const weather=createSurfaceWeather();
++ function surface(x,z,speed=0){const n=nearest(x,z);return resolveSurface(n.distance>6.7?surfaces.gravel:n.distance>5.65?surfaces.concrete:x>32&&z>27?surfaces.damp:surfaces.asphalt,weather.wetness,weather.override,speed);}
++ return {curve,points,normals,nearest,height,surface,weather,spawn:{x:spawn.x,z:spawn.z,yaw:Math.atan2(tangent.x,tangent.z)}};
+ }
+ export function buildDistrict(scene,world,track){
+  const roadTex=asphalt(),brickTex=brick();const roadBump=roadTex.clone(),brickBump=brickTex.clone();roadBump.colorSpace=T.NoColorSpace;brickBump.colorSpace=T.NoColorSpace;roadBump.needsUpdate=brickBump.needsUpdate=true;
+diff --git a/index.html b/index.html
+index ee99c0d..3d48234 100644
+--- a/index.html
++++ b/index.html
+@@ -6,4 +6,4 @@
+ <small id="carCount">assets/cars/</small>
+ <small id="modelStatus" role="status"></small>
+ <details><summary>Import local files</summary><label>Car model (FBX + optional PNG, JPEG or WebP)<input id="model" type="file" multiple accept=".fbx,.png,.jpg,.jpeg,.webp"></label></details>
+-</div><label class="perfToggle"><input id="showPerf" type="checkbox"> Performance panel · F3</label><label>Vehicle lighting<select id="vehicleLighting"><option value="original">Original</option><option value="shadows">PBR + Lighting + Reflections + Shadows</option></select></label><label>Vehicle damage<select id="vehicleDamage"><option value="off">Off</option><option value="visual">Visual · Dents &amp; lights</option><option value="full" selected>Full · Mechanical failure &amp; wheel loss</option></select></label><label>Damage strength <output id="damageAmount" for="damageScale">1.75×</output><input id="damageScale" type="range" min="0.5" max="4" step="0.25" value="1.75"></label><label class="perfToggle"><input id="artificialWeightTransfer" type="checkbox"> Artificial weight transfer</label><label>Tire model<select id="tireModel"><option value="brush" selected>Brush Tire</option><option value="pacejka">Pacejka</option><option value="legacy">Legacy</option></select></label><div id="sliders"></div><label>Engine & effects volume<input id="sfxVolume" type="range" min="0" max="1" step=".05" value=".80"></label><label>Radio volume<input id="radioVolume" type="range" min="0" max="1" step=".05" value=".45"></label><label>Optical preset <select id="look"><option value="0">PSX</option><option value="1">PSX + Diorama</option><option value="2">PSX + Macro</option><option value="3">PSX + Twilight</option></select></label><label>Image quality <select id="style"><option value="1">Pixel cinema</option><option value="2">Fine grain</option><option value="0" selected>Clean 3D</option></select></label><label>Anti-aliasing · Cars<select id="aaCars"></select></label><label>Anti-aliasing · Environment<select id="aaWorld"></select></label><small id="aaStatus" role="status"></small><label>Camera <select id="camera"><option value="0">Chase</option><option value="1">High chase</option><option value="2">Hood</option><option value="3">Front three-quarter / inspect</option></select></label><button id="defaults">Restore tuning</button></section><div id="touch"><div><button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button></div><div><button data-key="Space">HB</button><button data-key="ArrowDown">▼</button><button data-key="ArrowUp">▲</button></div></div></div><script type="module">import('./main.js?v=20261226tires1').catch(e=>{console.error(e);document.querySelector('#loadText').textContent='Startup failed: '+e.message;});</script></body></html>
+\ No newline at end of file
++</div><label class="perfToggle"><input id="showPerf" type="checkbox"> Performance panel · F3</label><label>Vehicle lighting<select id="vehicleLighting"><option value="original">Original</option><option value="shadows">PBR + Lighting + Reflections + Shadows</option></select></label><label>Vehicle damage<select id="vehicleDamage"><option value="off">Off</option><option value="visual">Visual · Dents &amp; lights</option><option value="full" selected>Full · Mechanical failure &amp; wheel loss</option></select></label><label>Damage strength <output id="damageAmount" for="damageScale">1.75×</output><input id="damageScale" type="range" min="0.5" max="4" step="0.25" value="1.75"></label><label class="perfToggle"><input id="artificialWeightTransfer" type="checkbox"> Artificial weight transfer</label><label>Tire model<select id="tireModel"><option value="brush" selected>Brush Tire</option><option value="pacejka">Pacejka</option><option value="legacy">Legacy</option></select></label><label>Surface override (physics only)<select id="surfaceOverride"><option value="auto">Map surface</option><option value="asphalt">Asphalt</option><option value="concrete">Concrete</option><option value="damp">Damp asphalt</option><option value="wet">Wet asphalt</option><option value="dirt">Dirt</option><option value="gravel">Gravel</option><option value="grass">Grass</option><option value="wetGrass">Wet grass</option><option value="mud">Mud</option><option value="sand">Sand</option><option value="packedSnow">Packed snow</option><option value="snow">Loose snow</option><option value="ice">Ice</option></select></label><label>Rain / road wetness target<input id="rain" type="range" min="0" max="1" step=".05" value="0"></label><div id="sliders"></div><label>Engine & effects volume<input id="sfxVolume" type="range" min="0" max="1" step=".05" value=".80"></label><label>Radio volume<input id="radioVolume" type="range" min="0" max="1" step=".05" value=".45"></label><label>Optical preset <select id="look"><option value="0">PSX</option><option value="1">PSX + Diorama</option><option value="2">PSX + Macro</option><option value="3">PSX + Twilight</option></select></label><label>Image quality <select id="style"><option value="1">Pixel cinema</option><option value="2">Fine grain</option><option value="0" selected>Clean 3D</option></select></label><label>Anti-aliasing · Cars<select id="aaCars"></select></label><label>Anti-aliasing · Environment<select id="aaWorld"></select></label><small id="aaStatus" role="status"></small><label>Camera <select id="camera"><option value="0">Chase</option><option value="1">High chase</option><option value="2">Hood</option><option value="3">Front three-quarter / inspect</option></select></label><button id="defaults">Restore tuning</button></section><div id="touch"><div><button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button></div><div><button data-key="Space">HB</button><button data-key="ArrowDown">▼</button><button data-key="ArrowUp">▲</button></div></div></div><script type="module">import('./main.js?v=20261226surface1').catch(e=>{console.error(e);document.querySelector('#loadText').textContent='Startup failed: '+e.message;});</script></body></html>
+\ No newline at end of file
+diff --git a/main.js b/main.js
+index ad1f8ec..de251bb 100644
+--- a/main.js
++++ b/main.js
+@@ -3,10 +3,10 @@ import {createPerformanceHUD} from './performance-hud.js?v=20261226c';
+ import {createVehicleLighting} from './vehicle-lighting.js?v=20261226e';
+ import * as T from 'three';
+ import R from 'rapier';
+-import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=20261226c';
+-import {Vehicle,defaults,steeringLimit} from './vehicle.js?v=20261226tires1';
++import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=20261226surface1';
++import {Vehicle,defaults,steeringLimit} from './vehicle.js?v=20261226surface1';
+ import {createCar} from './car.js?v=20261226g';
+-import {createTireEffects} from './tire-effects.js?v=20261226b';
++import {createTireEffects} from './tire-effects.js?v=20261226surface1';
+ import {ChaseRig} from './chase-rig.js?v=20261225w';
+ import {createRace} from './race.js?v=20261226tires1';
+ import {createGameAudio} from './audio.js?v=20261225y';
+@@ -50,6 +50,8 @@ const sliders=[['spring','Spring rate',15000,46000,500],['damper','Damping',1800
+ for(const [k,name,min,max,step] of sliders){const label=document.createElement('label'),o=document.createElement('output'),input=document.createElement('input');label.textContent=name;label.append(o,input);input.type='range';input.min=min;input.max=max;input.step=step;input.value=vehicle.tune[k];o.value=input.value;input.dataset.param=k;input.addEventListener('input',()=>{vehicle.tune[k]=Number(input.value);o.value=input.value;});el('sliders').append(label);}
+ const weightTransfer=el('artificialWeightTransfer'),weightStrength=el('sliders').querySelector('[data-param="weightShift"]');
+ const tireModel=el('tireModel');
++el('surfaceOverride').onchange=e=>{track.weather.override=e.target.value;e.target.blur();};
++el('rain').oninput=e=>{track.weather.target=Number(e.target.value);};
+ function syncTireModel(){
+  tireModel.value=vehicle.tune.tireModel;
+  for(const entry of race?.entries||[])entry.vehicle.tune.tireModel=tireModel.value;
+@@ -139,7 +141,7 @@ function cameraStep(dt,pose){
+ function hud(now,pose){frames++;if(now-fpsAt>500){fps=Math.round(frames*1000/(now-fpsAt));frames=0;fpsAt=now;}el('speed').textContent=String(Math.round(vehicle.speed||0)).padStart(3,'0');el('gear').textContent=vehicle.gear<0?'R':vehicle.gear;el('rpm').style.width=(vehicle.rpm/7400*100)+'%';el('surface').textContent=track.surface(pose.p.x,pose.p.z).name;const lost=vehicle.wheels.filter(w=>w.detached).length;
+  el('status').textContent=(perf.visible||lost?'':fps+' FPS  /  ')+vehicle.wheels.filter(w=>w.contact).length+' CONTACTS'+(lost?' / '+lost+' LOST':'');
+  Array.from(el('wheels').children).forEach((e,i)=>{const w=vehicle.wheels[i];e.style.background=w.detached?'#fb4535':w.wear>.45?'#ffcd58':w.contact?'#eb8b50':'#5c4c48';e.style.transform='scaleX('+T.MathUtils.clamp(w.load/5000,.13,1)+')';});}
+-let reviewPaused=false;function loop(now){requestAnimationFrame(loop);if(reviewPaused){last=now;acc=0;return;}const dt=Math.min(.10,Math.max(0,(now-last)/1000));last=now;acc+=dt;const input=readInput();let applied=input,steps=0;while(acc>=STEP&&steps++<12){applied=race.beforeStep(STEP,input);world.step();race.afterStep(STEP);acc-=STEP;}if(steps>=12)acc=0;const pose=vehicle.pose(acc/STEP);const up=V(0,1,0).applyQuaternion(pose.q);if(up.y<.22||pose.p.y<track.height(pose.p.x,pose.p.z)-4)fallen+=dt;else fallen=0;if(fallen>2&&race.mode==='free'){reset();return;}
++let reviewPaused=false;function loop(now){requestAnimationFrame(loop);if(reviewPaused){last=now;acc=0;return;}const dt=Math.min(.10,Math.max(0,(now-last)/1000));last=now;acc+=dt;const input=readInput();let applied=input,steps=0;while(acc>=STEP&&steps++<12){applied=(track.weather.step(STEP),race.beforeStep(STEP,input));world.step();race.afterStep(STEP);acc-=STEP;}if(steps>=12)acc=0;const pose=vehicle.pose(acc/STEP);const up=V(0,1,0).applyQuaternion(pose.q);if(up.y<.22||pose.p.y<track.height(pose.p.x,pose.p.z)-4)fallen+=dt;else fallen=0;if(fallen>2&&race.mode==='free'){reset();return;}
+  car.update(pose,applied);cameraStep(dt,pose);race.update(dt,acc/STEP);audio.update(camera,vehicle,race.mode==='race'?race.entries:[]);tireFX.update(dt,race.mode==='race'?race.entries.filter(e=>e.id&&e.active).map(e=>e.vehicle):[]);district.updateStreaming(race.mode==='race'?race.streamFocus:pose.p,vehicle.body.linvel());lightTick+=dt;if(lightTick>.1){district.updateLights(pose.p,race.mode!=='race');lightTick=0;}hud(now,pose);perf.render(now,renderScene,dt);}
+ const bundled=[impalaFbx(),impalaAtlas()];el('loadText').textContent='Loading 1979 Chevrolet Impala…';await car.loadModel(bundled);vehicle.reset();el('modelStatus').textContent='1979 Chevrolet Impala / Civil 1024²';
+ const reviewMode=new URLSearchParams(location.search).has('review');
+@@ -164,9 +166,9 @@ if(new URLSearchParams(location.search).has('review'))window.nightshift.review={
+  resume(){reviewPaused=false;last=performance.now();acc=0;},
+  reset(z=4){race.setMode('free');el('raceMode').value='free';track.spawn=track.spawnAt(z);district.stream(z,track.spawn.x);world.step();vehicle.reset();camReady=false;chaseRig.reset();camWeight=0;camShake=0;},
+  setSpeed(kmh){const q=vehicle.body.rotation(),f=V(0,0,1).applyQuaternion(q);f.y=0;f.normalize();vehicle.body.setLinvel(f.multiplyScalar(kmh/3.6),true);},
+- advance(n,input={}){const command={gas:0,reverse:0,steer:0,hand:false,...input};let maxViewRate=0,maxOrbitRate=0;for(let i=0;i<n;i++){race.beforeStep(STEP,command);world.step();race.afterStep(STEP);if(i%2===1){const before=camera.quaternion.clone();const ready=camReady;cameraStep(STEP*2,vehicle.pose(1));if(ready)maxViewRate=Math.max(maxViewRate,before.angleTo(camera.quaternion)/(STEP*2));maxOrbitRate=Math.max(maxOrbitRate,Math.abs(chaseRig.rate));}}
++ advance(n,input={}){const command={gas:0,reverse:0,steer:0,hand:false,...input};let maxViewRate=0,maxOrbitRate=0;for(let i=0;i<n;i++){(track.weather.step(STEP),race.beforeStep(STEP,command));world.step();race.afterStep(STEP);if(i%2===1){const before=camera.quaternion.clone();const ready=camReady;cameraStep(STEP*2,vehicle.pose(1));if(ready)maxViewRate=Math.max(maxViewRate,before.angleTo(camera.quaternion)/(STEP*2));maxOrbitRate=Math.max(maxOrbitRate,Math.abs(chaseRig.rate));}}
+   const pose=vehicle.pose(1);car.update(pose,command);race.update(STEP,1);district.updateLights(pose.p);hud(performance.now(),pose);renderScene(STEP*2);return {maxViewRate,maxOrbitRate,speed:vehicle.speed,position:pose.p.toArray(),quaternion:pose.q.toArray(),camera:camera.position.toArray()};},
+- raceAdvance(n,input={}){let command={gas:0,reverse:0,steer:0,hand:false,...input};for(let i=0;i<n;i++){if(input.auto)command=race.reviewPilot(STEP);race.beforeStep(STEP,command);world.step();race.afterStep(STEP);if(i%4===0)tireFX.update(STEP*4,race.entries.filter(e=>e.id&&e.active).map(e=>e.vehicle));if(i%12===0){const p=vehicle.body.translation();district.updateStreaming(race.mode==='race'?race.streamFocus:p,vehicle.body.linvel());}if(i%4===3)cameraStep(STEP*4,vehicle.pose(1));}const pose=vehicle.pose(1);car.update(pose,command);race.update(.12,1);cameraStep(STEP,pose);district.updateLights(pose.p,false);hud(performance.now(),pose);renderScene(STEP*2);return race.state;},
++ raceAdvance(n,input={}){let command={gas:0,reverse:0,steer:0,hand:false,...input};for(let i=0;i<n;i++){if(input.auto)command=race.reviewPilot(STEP);(track.weather.step(STEP),race.beforeStep(STEP,command));world.step();race.afterStep(STEP);if(i%4===0)tireFX.update(STEP*4,race.entries.filter(e=>e.id&&e.active).map(e=>e.vehicle));if(i%12===0){const p=vehicle.body.translation();district.updateStreaming(race.mode==='race'?race.streamFocus:p,vehicle.body.linvel());}if(i%4===3)cameraStep(STEP*4,vehicle.pose(1));}const pose=vehicle.pose(1);car.update(pose,command);race.update(.12,1);cameraStep(STEP,pose);district.updateLights(pose.p,false);hud(performance.now(),pose);renderScene(STEP*2);return race.state;},
+  cameraMode(n){setCamera(n);},render(){renderScene(STEP*2);}
+ };
+ el('loading').hidden=true;requestAnimationFrame(loop);
+\ No newline at end of file
+diff --git a/race.js b/race.js
+index aa33155..8abc887 100644
+--- a/race.js
++++ b/race.js
+@@ -2,7 +2,7 @@ import * as T from 'three';
+ import R from 'rapier';
+ import {createDamage} from './damage.js?v=20261226tires1';
+ import {createImpacts} from './impacts.js?v=20261226e';
+-import {Vehicle,steeringLimit} from './vehicle.js?v=20261226tires1';
++import {Vehicle,steeringLimit} from './vehicle.js?v=20261226surface1';
+ import {START_Z,COUNTDOWN,ROUND_LIMIT,zoneAt,clearance,decideRound,spawnGrid,botCommand} from './race-core.js?v=20261225v';
+ const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),ZERO={gas:0,reverse:0,steer:0,hand:false};
+ const COLORS=[0xf1dfb8,0x93aeb5,0xb79579,0xa5ad7f,0x9990a9,0xc0a67e];
+diff --git a/road.js b/road.js
+index d2d03dc..1dc57c0 100644
+--- a/road.js
++++ b/road.js
+@@ -1,3 +1,4 @@
++import {surfaces,resolveSurface,createSurfaceWeather} from './surface-physics.js';
+ import * as T from 'three';
+ import R from 'rapier';
+ import {pixelMaterial} from './graphics.js?v=20261226b';
+@@ -36,9 +37,10 @@ export function makeTrack(){
+   const hills=2.4*Math.sin(x*.033+z*.037)+2.1*Math.sin(z*.026-x*.038)+.55*Math.sin(x*.13+z*.105)+.42*open+.10*Math.sin(x*.74+z*.63)+.08*Math.sin(z*.97-x*.41)+2.5*Math.sin(x*.019+z*.024)*Math.sin(z*.017-x*.014)-2.4*Math.exp(-Math.pow((x-p.center-24*Math.sin(z*.011))/8.5,2))*Math.pow(Math.sin(z*.028),2);
+   return road+g*hills;
+  }
+- function surface(x,z){const r=roadInfo(x,z);if(r.distance<.6)return {name:r.branch?'GRAVEL TRACK':'COUNTRY ROAD',grip:r.branch?.91:1,loose:true};return {name:'MEADOW',grip:.70+.05*field(x,z),loose:true};}
++ const weather=createSurfaceWeather();
++ function surface(x,z,speed=0){const r=roadInfo(x,z);return resolveSurface(r.distance<.6?(r.branch?surfaces.gravel:surfaces.dirt):surfaces.grass,weather.wetness,weather.override,speed);}
+  function spawnAt(z,x){const useBranch=Number.isFinite(x)&&Math.abs(branchEdge(x,z))<Math.abs(edge(x,z));return {x:useBranch?branch(z):center(z),z,yaw:Math.atan2(useBranch?branchSlope(z):slope(z),1)};}
+- return {center,slope,branch,branchSlope,profile,feature,roadInfo,edge,height,surface,spawnAt,spawn:spawnAt(4),period:PERIOD};
++ return {center,slope,branch,branchSlope,profile,feature,roadInfo,edge,height,surface,weather,spawnAt,spawn:spawnAt(4),period:PERIOD};
+ }
+ function loadTexture(key){return new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>{const t=new T.Texture(image);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.magFilter=T.NearestFilter;t.minFilter=T.LinearMipmapLinearFilter;t.anisotropy=4;t.needsUpdate=true;resolve(t);};image.onerror=()=>reject(Error('Missing rural asset '+key));image.src='data:image/webp;base64,'+images[key];});}
+ export async function loadRuralAssets(){const entries=await Promise.all(Object.keys(images).map(async k=>[k,await loadTexture(k)]));return Object.fromEntries(entries);}
+diff --git a/surface-physics.js b/surface-physics.js
+new file mode 100644
+index 0000000..a8a4474
+--- /dev/null
++++ b/surface-physics.js
+@@ -0,0 +1,31 @@
++// Gameplay calibration: grip is a multiplier of the existing tire tune.
++const profile=(name,grip,rolling,slipScale,angleScale,softness=0,particle='dust')=>Object.freeze({name,grip,rolling,slipScale,angleScale,softness,particle,loose:softness>0||particle==='dust'});
++export const surfaces=Object.freeze({
++ asphalt:profile('ASPHALT',1,.015,1,1,0,'smoke'),
++ concrete:profile('CONCRETE',.95,.012,1,1,0,'smoke'),
++ damp:profile('DAMP ASPHALT',.75,.017,.9,.95,0,'water'),
++ wet:profile('WET ASPHALT',.55,.020,.85,.9,0,'water'),
++ dirt:profile('COUNTRY ROAD',.70,.035,1.7,1.5,.025),
++ gravel:profile('GRAVEL',.65,.040,2.1,1.8,.035),
++ grass:profile('MEADOW',.50,.045,1.6,1.6,.035),
++ wetGrass:profile('WET GRASS',.30,.060,2,2,.06,'mud'),
++ mud:profile('MUD',.35,.120,3,2.4,.12,'mud'),
++ sand:profile('SAND',.45,.100,2.8,2.3,.10),
++ packedSnow:profile('PACKED SNOW',.25,.045,1.7,1.5,.025,'snow'),
++ snow:profile('SNOW',.30,.090,2.5,2,.10,'snow'),
++ ice:profile('ICE',.08,.008,.55,.65,0,'smoke')
++});
++const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
++export function resolveSurface(base,wetness=0,override='auto',speed=0){
++ const w=clamp(wetness,0,1);
++ if(override!=='auto'&&surfaces[override])base=surfaces[override];
++ const target=base===surfaces.asphalt||base===surfaces.concrete||base===surfaces.damp?surfaces.wet:base===surfaces.dirt||base===surfaces.gravel?surfaces.mud:base===surfaces.grass?surfaces.wetGrass:base;
++ const mix=k=>base[k]+(target[k]-base[k])*w;
++ const water=base===surfaces.wet?1:base===surfaces.damp?.35:target===surfaces.wet?w:0;
++ // Approximate progressive hydroplaning, not a fluid simulation.
++ const hydro=water*clamp((Math.abs(speed)-19)/16,0,1)*.65;
++ return {...base,name:w>.65?target.name:base.name,grip:mix('grip')*(1-hydro),rolling:mix('rolling'),slipScale:mix('slipScale'),angleScale:mix('angleScale'),softness:mix('softness'),particle:w>.35?target.particle:base.particle,hydro};
++}
++export function createSurfaceWeather(){return {wetness:0,target:0,override:'auto',step(dt){const tau=this.target>this.wetness?18:75;this.wetness+=(this.target-this.wetness)*(1-Math.exp(-dt/tau));}};}
++// Soft ground adds load-dependent rolling drag, bounded for stability.
++export function rollingCoefficient(surface,load,staticLoad){return (surface.rolling??.015)+(surface.softness??0)*.35*clamp(load/Math.max(1,staticLoad),0,2);}
+diff --git a/tests/surface-physics.test.js b/tests/surface-physics.test.js
+new file mode 100644
+index 0000000..f5e39d5
+--- /dev/null
++++ b/tests/surface-physics.test.js
+@@ -0,0 +1,9 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {surfaces,resolveSurface,createSurfaceWeather,rollingCoefficient} from '../surface-physics.js';
++import {tireForces} from '../tire-models.js';
++test('dry profiles and override',()=>{assert.equal(resolveSurface(surfaces.dirt).grip,.7);assert.equal(resolveSurface(surfaces.dirt,0,'ice').grip,.08);});
++test('rain and drying are gradual',()=>{const w=createSurfaceWeather();w.target=1;w.step(18);assert.ok(w.wetness>.6&&w.wetness<.7);w.target=0;w.step(75);assert.ok(w.wetness>.2&&w.wetness<.3);});
++test('wet road loses grip at speed',()=>{assert.ok(resolveSurface(surfaces.asphalt,1,'auto',40).grip<resolveSurface(surfaces.asphalt,1).grip);assert.equal(resolveSurface(surfaces.asphalt,0,'auto',40).grip,1);});
++test('soft terrain increases drag',()=>{assert.ok(rollingCoefficient(surfaces.mud,4000,3000)>rollingCoefficient(surfaces.asphalt,4000,3000));});
++for(const model of ['brush','pacejka'])test(`${model} surface compliance and friction limit`,()=>{const a=tireForces(model,.08,.03,3000,true,surfaces.asphalt),b=tireForces(model,.08,.03,3000,true,surfaces.gravel);assert.ok(Math.hypot(b.fx,b.fy)<Math.hypot(a.fx,a.fy));for(const s of Object.values(surfaces)){const f=tireForces(model,2,.8,3000,true,s);assert.ok(Math.hypot(f.fx,f.fy)<=3000+1e-8);}});
+diff --git a/tire-effects.js b/tire-effects.js
+index 6e4ea19..4e64049 100644
+--- a/tire-effects.js
++++ b/tire-effects.js
+@@ -12,7 +12,8 @@ export function createTireEffects(scene,track,vehicle,renderer){
+  const particles=new T.Points(g,material);particles.visible=false;particles.frustumCulled=false;scene.add(particles);let next=0,clock=0;
+  const marks=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0x17141b,transparent:true,opacity:.38,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),MARKS);
+  marks.count=0;marks.frustumCulled=false;marks.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(marks);const dummy=new T.Object3D(),last=Array.from({length:4},()=>null);let mark=0;
+- function emit(w,v,dust,burnout=false){particles.visible=true;const i=next++%N;const lifetime=burnout?1.15+Math.random()*.95:dust?1.1+Math.random()*1.35:.75+Math.random()*1.15;life[i]=total[i]=lifetime;base[i]=burnout?.25+Math.random()*.21:dust?.31+Math.random()*.25:.16+Math.random()*.13;size[i]=base[i];angle[i]=Math.random()*6.28;p.set([w.point.x+(Math.random()-.5)*.11,w.point.y+.17,w.point.z+(Math.random()-.5)*.11],i*3);vel[i].set(-v.x*.035+(Math.random()-.5)*.65,.18+Math.random()*.28,-v.z*.035+(Math.random()-.5)*.65);if(burnout){vel[i].x+=(Math.random()-.5)*.8;vel[i].z+=(Math.random()-.5)*.8;vel[i].y+=.18;}color.set(burnout?[.56,.57,.60]:dust?[.39,.31,.23]:[.30,.31,.36],i*3);opacity[i]=0;}
++ function emit(w,v,dust,burnout=false){particles.visible=true;const i=next++%N;const lifetime=burnout?1.15+Math.random()*.95:dust?1.1+Math.random()*1.35:.75+Math.random()*1.15;life[i]=total[i]=lifetime;base[i]=burnout?.25+Math.random()*.21:dust?.31+Math.random()*.25:.16+Math.random()*.13;size[i]=base[i];angle[i]=Math.random()*6.28;p.set([w.point.x+(Math.random()-.5)*.11,w.point.y+.17,w.point.z+(Math.random()-.5)*.11],i*3);vel[i].set(-v.x*.035+(Math.random()-.5)*.65,.18+Math.random()*.28,-v.z*.035+(Math.random()-.5)*.65);if(burnout){vel[i].x+=(Math.random()-.5)*.8;vel[i].z+=(Math.random()-.5)*.8;vel[i].y+=.18;}const kind=w.contact?track.surface(w.point.x,w.point.z).particle:null;
++ if(kind==='water'||kind==='mud'||kind==='snow'){color.set(kind==='water'?[.62,.70,.76]:kind==='mud'?[.29,.19,.12]:[.86,.90,.96],i*3);life[i]=total[i]=.45+Math.random()*.55;vel[i].y+=.45;}else color.set(burnout?[.56,.57,.60]:dust?[.39,.31,.23]:[.30,.31,.36],i*3);opacity[i]=0;}
+  function markWheel(w,i){const cur=w.point.clone();if(last[i]){const prev=last[i],dx=cur.x-prev.x,dz=cur.z-prev.z,d=Math.hypot(dx,dz);if(d>.13&&d<2.1){const x=(cur.x+prev.x)*.5,z=(cur.z+prev.z)*.5;dummy.position.set(x,track.height(x,z)+.062,z);dummy.scale.set(.18,1,d+.08);dummy.rotation.set(0,Math.atan2(dx,dz),0);dummy.updateMatrix();const slot=mark++%MARKS;marks.setMatrixAt(slot,dummy.matrix);marks.instanceMatrix.addUpdateRange(slot*16,16);marks.count=Math.min(MARKS,mark);marks.instanceMatrix.needsUpdate=true;}if(d>.13)last[i]=cur;}else last[i]=cur;}
+ // Small, short-lived, tapered metal sparks; a single dynamic line buffer.
+  const SN=160,sp=new Float32Array(SN*6),sc=new Float32Array(SN*6),sparkLife=new Float32Array(SN),sparkTotal=new Float32Array(SN),sparkP=Array.from({length:SN},()=>V()),sparkV=Array.from({length:SN},()=>V());let sparkNext=0,impactCount=0;
+@@ -35,7 +36,7 @@ export function createTireEffects(scene,track,vehicle,renderer){
+  const screen=new T.Vector2();
+  return {impact,get impactCount(){return impactCount;},get emittedCount(){return next;},update(dt,rivals=[]){updateSparks(dt);
+   clock+=dt;const v=vehicle.body.linvel(),speed=vehicle.speed||0;renderer.getDrawingBufferSize(screen);material.uniforms.screen.value=screen.y;
+-  while(clock>=.030){clock-=.030;vehicle.wheels.forEach((w,i)=>{const surface=w.contact?track.surface(w.point.x,w.point.z):null,dust=surface?.loose===true||surface?.name==='GRAVEL';const launch=w.contact&&!w.front?(w.launchSmoke||0):0;if(launch>.12){const count=Math.min(4,Math.ceil(launch*4));for(let j=0;j<count;j++)emit(w,v,dust,launch>.45&&surface.name==='COUNTRY ROAD');}else if(w.contact&&speed>7&&(dust||w.slip>.28)){if(Math.random()<Math.min(1,(dust?.65:w.slip)*1.2)){emit(w,v,dust);if(w.slip>.6)emit(w,v,dust);}}if(w.contact&&dust&&(w.bump||0)>.32&&speed>9){emit(w,v,true);if(w.bump>.65)emit(w,v,true);}if(w.contact&&((!dust&&speed>7&&w.slip>.38)||(speed>2&&launch>.55)||(dust&&speed>9&&w.slip>.48)))markWheel(w,i);else last[i]=null;});
++  while(clock>=.030){clock-=.030;vehicle.wheels.forEach((w,i)=>{const surface=w.contact?track.surface(w.point.x,w.point.z):null,dust=surface?.loose===true||['water','mud','snow'].includes(surface?.particle);const launch=w.contact&&!w.front?(w.launchSmoke||0):0;if(launch>.12){const count=Math.min(4,Math.ceil(launch*4));for(let j=0;j<count;j++)emit(w,v,dust,launch>.45&&surface.name==='COUNTRY ROAD');}else if(w.contact&&speed>7&&(dust||w.slip>.28)){if(Math.random()<Math.min(1,(dust?.65:w.slip)*1.2)){emit(w,v,dust);if(w.slip>.6)emit(w,v,dust);}}if(w.contact&&dust&&(w.bump||0)>.32&&speed>9){emit(w,v,true);if(w.bump>.65)emit(w,v,true);}if(w.contact&&((!dust&&speed>7&&w.slip>.38)||(speed>2&&launch>.55)||(dust&&speed>9&&w.slip>.48)))markWheel(w,i);else last[i]=null;});
+    // One shared pool; rivals emit fewer particles than the player. No per-bot GPU buffers.
+    for(const rival of rivals){const rv=rival.body.linvel(),rs=rival.speed||0;if(rs<3&&!rival.wheels.some(w=>w.launchSmoke>.2))continue;for(const w of rival.wheels){if(!w.contact||w.front)continue;const launch=w.launchSmoke||0;if(launch>.25||rs>9&&Math.random()<.30)emit(w,rv,true,launch>.6);}}
+   }
+diff --git a/tire-models.js b/tire-models.js
+index 9acfd53..d8e1958 100644
+--- a/tire-models.js
++++ b/tire-models.js
+@@ -1,8 +1,8 @@
+ // Combined-slip tire models, normalized by the available friction force.
+ // Generic road-tire calibration, not measured tire data.
+-export function tireForces(model, slip, alpha, capacity, front=true) {
++export function tireForces(model, slip, alpha, capacity, front=true, surface={}) {
+  if (!(capacity>0)) return {fx:0,fy:0};
+- const x=slip/.12, y=-Math.tan(alpha)/(front?.043:.052);
++ const x=slip/(.12*(surface.slipScale??1)), y=-Math.tan(alpha)/((front?.043:.052)*(surface.angleScale??1));
+  const r=Math.hypot(x,y);
+  if (!r) return {fx:0,fy:0};
+  let magnitude;
+diff --git a/vehicle.js b/vehicle.js
+index b8f4f38..67979a1 100644
+--- a/vehicle.js
++++ b/vehicle.js
+@@ -2,7 +2,8 @@ import * as T from 'three';
+ import R from 'rapier';
+ import {createCrushBounds,crushFace,crushBox} from './chassis-crush.js';
+ import {stepWheel} from './wheel-dynamics.js?v=20261226tires1';
+-import {tireForces} from './tire-models.js';
++import {tireForces} from './tire-models.js?v=20261226surface1';
++import {rollingCoefficient} from './surface-physics.js';
+ import {createTransmission,stepTransmission} from './transmission.js?v=20261226gear1';
+ // Road-car tuning in SI units; not a measured model of the supplied FBX.
+ export const defaults={spring:22500,damper:2650,grip:1.32,power:7600,steer:.83,tireModel:'brush',artificialWeightTransfer:false,weightShift:1.0,launch:1.0};
+@@ -111,7 +112,7 @@ export class Vehicle{
+    b.applyImpulseAtPoint(w.normal.clone().multiplyScalar(w.load*dt),w.point,true);
+    const vPoint=angular.clone().cross(w.point.clone().sub(center)).add(linear);
+    const fwd=V(Math.sin(w.angle),0,Math.cos(w.angle)).applyQuaternion(q);fwd.addScaledVector(w.normal,-fwd.dot(w.normal)).normalize();const side=w.normal.clone().cross(fwd).normalize(),vf=vPoint.dot(fwd),vs=vPoint.dot(side);
+-   const surface=this.track.surface(w.point.x,w.point.z),hand=input.hand&&!w.front;
++   const surface=this.track.surface(w.point.x,w.point.z,Math.abs(vf)),hand=input.hand&&!w.front;
+    const mu=this.tune.grip*(1-.44*w.wear)*surface.grip*(w.front?1.10:1.075)*(hand?.48:1);
+    const staticLoad=this.mass*9.81/4;
+    const capacity=mu*w.load*Math.pow(Math.max(.30,w.load/staticLoad),-.10);
+@@ -130,10 +131,10 @@ export class Vehicle{
+    // Reserve lateral grip during normal driving; braking gets priority.
+    const driveTorque=w.front?0:axleTorque*.5;
+    const brakeTorque=hand?2200:brake?(w.front?1800:1300):0;
+-   const rollingTorque=w.load*.015*this.radius;
++   const rollingTorque=w.load*rollingCoefficient(surface,w.load,staticLoad)*this.radius;
+    const legacy=this.tune.tireModel==='legacy';
+    const longitudinalCapacity=legacy&&!hand&&!brake?Math.sqrt(Math.max(0,capacity*capacity-fy*fy)):capacity;
+-   const combined=slip=>tireForces(this.tune.tireModel,slip,filtered,capacity,w.front);
++   const combined=slip=>tireForces(this.tune.tireModel,slip,filtered,capacity,w.front,surface);
+    const spin=stepWheel({omega:w.omega,speed:vf,radius:this.radius,driveTorque,
+     brakeTorque:brakeTorque+rollingTorque,capacity:longitudinalCapacity,tireForce:legacy?null:slip=>combined(slip).fx,dt});
+    const fx=spin.force;
