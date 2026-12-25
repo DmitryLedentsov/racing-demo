@@ -1,20 +1,21 @@
 import * as T from 'three';
 import R from 'rapier';
-import {makeTrack,buildDistrict} from './district.js';
+import {makeTrack,buildDistrict} from './road.js';
 import {Vehicle,defaults} from './vehicle.js';
 import {createCar} from './car.js';
+import {createTireEffects} from './tire-effects.js';
 import {createGraphics} from './graphics.js';
 import {retroCarFiles} from './retro-car-assets.js';
 const el=id=>document.getElementById(id),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 await R.init();
-const scene=new T.Scene(),camera=new T.PerspectiveCamera(63,innerWidth/innerHeight,.1,185),renderer=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(63,innerWidth/innerHeight,.1,850),renderer=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
 el('stage').appendChild(renderer.domElement);
 const world=new R.World({x:0,y:-9.81,z:0});const STEP=1/120;world.timestep=STEP;
 const track=makeTrack(),district=buildDistrict(scene,world,track),vehicle=new Vehicle(world,track),car=createCar(scene,vehicle),graphics=createGraphics(renderer,scene,camera);
 world.step();vehicle.reset();graphics.resize();window.addEventListener('resize',()=>graphics.resize());
 const keys=new Set(),controlKeys=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','Space']);
 let camMode=0,camReady=false,focus=V(),last=performance.now(),acc=0,frames=0,fps=60,fpsAt=last,fallen=0,lightTick=0;
-function reset(){vehicle.reset();camReady=false;fallen=0;}
+function reset(){const z=vehicle.body.translation().z;track.spawn=track.spawnAt(Number.isFinite(z)?z:4);district.stream(track.spawn.z);world.step();vehicle.reset();camReady=false;fallen=0;}
 function setCamera(n){camMode=n;el('camera').value=String(n);camReady=false;}
 function togglePanel(){el('panel').hidden=!el('panel').hidden;keys.clear();}
 window.addEventListener('keydown',e=>{if(['INPUT','SELECT','BUTTON'].includes(e.target.tagName)&&e.target!==document.body)return;if(controlKeys.has(e.code)){keys.add(e.code);e.preventDefault();}if(e.repeat)return;if(e.code==='KeyR')reset();if(e.code==='KeyC')setCamera((camMode+1)%3);if(e.code==='KeyT')togglePanel();if(e.code==='KeyH')car.toggleLights();});
@@ -28,21 +29,15 @@ el('defaults').onclick=()=>{Object.assign(vehicle.tune,defaults);for(const input
 el('style').onchange=e=>graphics.setStyle(e.target.value);el('camera').onchange=e=>setCamera(Number(e.target.value));el('settings').onclick=togglePanel;el('close').onclick=togglePanel;
 el('model').onchange=async e=>{try{el('modelStatus').textContent='Loading…';await car.loadModel(Array.from(e.target.files));el('modelStatus').textContent='Custom car loaded';}catch(err){console.error(err);el('modelStatus').textContent=err.message;}};
 for(let i=0;i<4;i++)el('wheels').appendChild(document.createElement('i'));
-// Sparse, pooled tire haze and marks; no per-frame mesh creation.
-const smokeCount=100,smokeP=new Float32Array(smokeCount*3),smokeC=new Float32Array(smokeCount*3),smokeLife=new Float32Array(smokeCount),smokeVel=Array.from({length:smokeCount},()=>V()),smokeG=new T.BufferGeometry();smokeG.setAttribute('position',new T.BufferAttribute(smokeP,3).setUsage(T.DynamicDrawUsage));smokeG.setAttribute('color',new T.BufferAttribute(smokeC,3).setUsage(T.DynamicDrawUsage));smokeP.fill(1e4);
-const smoke=new T.Points(smokeG,new T.PointsMaterial({size:.24,vertexColors:true,transparent:true,opacity:.46,depthWrite:false,sizeAttenuation:true}));smoke.frustumCulled=false;scene.add(smoke);let particleIndex=0,particleClock=0;
-const marks=new T.InstancedMesh(new T.PlaneGeometry(.14,.55).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0x211c23,transparent:true,opacity:.52,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),850);marks.instanceMatrix.setUsage(T.DynamicDrawUsage);marks.frustumCulled=false;marks.count=0;scene.add(marks);const markDummy=new T.Object3D();let markIndex=0;
-function effects(dt,pose){particleClock+=dt;const velocity=vehicle.body.linvel();if(particleClock>.035){particleClock=0;for(const w of vehicle.wheels){if(!w.contact||w.slip<.34||vehicle.speed<9)continue;const i=particleIndex++%smokeCount;smokeP.set([w.point.x,w.point.y+.13,w.point.z],i*3);smokeLife[i]=.6+Math.random()*.6;smokeVel[i].set(-velocity.x*.12+(Math.random()-.5),.45+Math.random()*.25,-velocity.z*.12+(Math.random()-.5));if(w.slip>.48){markDummy.position.set(w.point.x,track.height(w.point.x,w.point.z)+.068,w.point.z);markDummy.rotation.set(0,Math.atan2(velocity.x,velocity.z),0);markDummy.updateMatrix();marks.setMatrixAt(markIndex++%850,markDummy.matrix);marks.count=Math.min(850,markIndex);marks.instanceMatrix.needsUpdate=true;}}}
- for(let i=0;i<smokeCount;i++){if(smokeLife[i]<=0)continue;smokeLife[i]-=dt;if(smokeLife[i]<=0){smokeP[i*3]=1e4;continue;}const l=Math.min(1,smokeLife[i]);for(let j=0;j<3;j++){smokeP[i*3+j]+=smokeVel[i].getComponent(j)*dt;smokeC[i*3+j]=l*[.43,.34,.31][j];}}smokeG.attributes.position.needsUpdate=true;smokeG.attributes.color.needsUpdate=true;
-}
+const tireFX=createTireEffects(scene,track,vehicle,renderer);
 function cameraStep(dt,pose){const f=V(0,0,1).applyQuaternion(pose.q);f.y=0;f.normalize();if(f.lengthSq()<.1)f.set(0,0,1);const p=pose.p,velocity=vehicle.body.linvel(),v=V(velocity.x,0,velocity.z);const speed=v.length();const direction=f.clone();if(speed>4&&v.dot(f)>0)direction.lerp(v.normalize(),Math.min(.36,speed*.012)).normalize();let desired,look;
- if(camMode===2){desired=p.clone().add(V(0,.61,1.53).applyQuaternion(pose.q));look=desired.clone().addScaledVector(f,17);look.y+=.15;}else{const high=camMode===1;desired=p.clone().addScaledVector(direction,-(high?9.5:6.5)-Math.min(speed*.034,1.5));desired.y+=high?6.7:2.55;look=p.clone().addScaledVector(f,high?4.7:5.7);look.y+=.48;}
+ if(camMode===2){desired=p.clone().add(V(0,.61,1.53).applyQuaternion(pose.q));look=desired.clone().addScaledVector(f,17);look.y+=.15;}else{const high=camMode===1;desired=p.clone().addScaledVector(direction,-(high?9.5:6.8)-Math.min(speed*.034,1.5));desired.y+=high?6.7:2.25;look=p.clone().addScaledVector(f,high?4.7:8.5);look.y+=high?.55:1.75;}
  // Raycast the chase camera against scenery to avoid looking through brick walls.
  if(camMode!==2){const pivot=p.clone().add(V(0,.7,0)),dir=desired.clone().sub(pivot),len=dir.length();dir.normalize();const hit=world.castRay(new R.Ray(pivot,dir),len,true,undefined,undefined,undefined,vehicle.body);if(hit){const toi=hit.timeOfImpact??hit.toi;desired.copy(pivot).addScaledVector(dir,Math.max(.7,toi-.32));}}
  const blend=1-Math.exp(-dt*(camMode===2?18:8));if(!camReady){camera.position.copy(desired);focus.copy(look);camReady=true;}else{camera.position.lerp(desired,blend);focus.lerp(look,1-Math.exp(-dt*11));}camera.lookAt(focus);const fov=(camMode===1?61:64)+Math.min(11,speed*.32);camera.fov=T.MathUtils.lerp(camera.fov,fov,1-Math.exp(-dt*3));camera.updateProjectionMatrix();car.root.visible=true;
 }
 function hud(now,pose){frames++;if(now-fpsAt>500){fps=Math.round(frames*1000/(now-fpsAt));frames=0;fpsAt=now;}el('speed').textContent=String(Math.round(vehicle.speed||0)).padStart(3,'0');el('gear').textContent=vehicle.gear<0?'R':vehicle.gear;el('rpm').style.width=(vehicle.rpm/7400*100)+'%';el('surface').textContent=track.surface(pose.p.x,pose.p.z).name;el('status').textContent=fps+' FPS  /  '+vehicle.wheels.filter(w=>w.contact).length+' CONTACTS';Array.from(el('wheels').children).forEach((e,i)=>{const w=vehicle.wheels[i];e.style.background=w.contact?'#eb8b50':'#5c4c48';e.style.transform='scaleX('+T.MathUtils.clamp(w.load/5000,.13,1)+')';});}
-function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;acc+=dt;const input=readInput();let steps=0;while(acc>=STEP&&steps++<8){vehicle.step(STEP,input);world.step();vehicle.afterStep();acc-=STEP;}if(steps>=8)acc=0;const pose=vehicle.pose(acc/STEP);const up=V(0,1,0).applyQuaternion(pose.q);if(up.y<.22||pose.p.y< -4)fallen+=dt;else fallen=0;if(fallen>2||Math.abs(pose.p.x)>133||Math.abs(pose.p.z)>133){reset();return;}
- car.update(pose,input);cameraStep(dt,pose);effects(dt,pose);lightTick+=dt;if(lightTick>.13){district.updateLights(pose.p);lightTick=0;}hud(now,pose);graphics.render(dt);}
-const bundled=retroCarFiles();if(bundled.length){try{el('loadText').textContent='Loading car asset…';await car.loadModel(bundled);vehicle.reset();el('modelStatus').textContent='Bundled Retro Car loaded';}catch(e){console.warn('Bundled car could not load:',e);el('modelStatus').textContent='Using fallback car: '+e.message;}}
-district.updateLights(vehicle.current.p);window.nightshift={vehicle,track,world,renderer,car};el('loading').hidden=true;requestAnimationFrame(loop);
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;acc+=dt;const input=readInput();let steps=0;while(acc>=STEP&&steps++<8){vehicle.step(STEP,input);world.step();vehicle.afterStep();acc-=STEP;}if(steps>=8)acc=0;const pose=vehicle.pose(acc/STEP);const up=V(0,1,0).applyQuaternion(pose.q);if(up.y<.22||pose.p.y<track.height(pose.p.x,pose.p.z)-4)fallen+=dt;else fallen=0;if(fallen>2||Math.abs(track.edge(pose.p.x,pose.p.z))>90){reset();return;}
+ car.update(pose,input);cameraStep(dt,pose);tireFX.update(dt);lightTick+=dt;if(lightTick>.1){district.updateLights(pose.p);lightTick=0;}hud(now,pose);graphics.render(dt);}
+const bundled=retroCarFiles();el('loadText').textContent='Loading original Retro Car…';await car.loadModel(bundled);vehicle.reset();el('modelStatus').textContent='Original Retro Car / red';
+district.updateLights(vehicle.current.p);window.nightshift={vehicle,track,world,renderer,car,district};el('loading').hidden=true;requestAnimationFrame(loop);

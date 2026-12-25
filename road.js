@@ -14,7 +14,7 @@ export function makeTrack(){
  function edge(x,z){return (x-center(z))/Math.sqrt(1+slope(z)**2);}
  function elevation(z){return 2.8*Math.sin(z*.006)+1.2*Math.sin(z*.019)+.55*Math.sin(z*.036);}
  function height(x,z){const d=edge(x,z),off=Math.abs(d),g=smooth(5.2,19,off);
-  const road=elevation(z)+.035*Math.sin(z*.9)+.025*Math.sin(z*.27)*Math.cos(d*.8)-.018*d*d/5;
+  const road=elevation(z)+.035*Math.sin(z*.9)+.025*Math.sin(z*.27)*Math.cos(d*.8)-.0036*Math.min(off,6)**2;
   const hills=1.2*Math.sin(x*.071+z*.037)+1.8*Math.sin(z*.046-x*.038)+.6*Math.sin(x*.19+z*.15);
   return road+g*(hills+smooth(27,95,off)*(6+9*Math.sin(z*.008+d*.025)**2));}
  function surface(x,z){return Math.abs(edge(x,z))<ROAD+.3?{name:'ASPHALT',grip:1}:{name:'GRAVEL',grip:.70};}

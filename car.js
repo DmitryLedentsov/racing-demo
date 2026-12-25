@@ -64,5 +64,5 @@ export function createCar(scene,vehicle){
   if(custom){root.remove(custom.body,...custom.wheels);}
   vehicle.radius=radius;custom={body:newBody,wheels:newWheels};root.add(newBody,...newWheels);shellGroup.visible=false;for(const w of wheels)w.steer.visible=false;
  }
- return {root,update,loadModel,toggleLights(){lights=!lights;}};
+ return {root,update,loadModel,get isOriginal(){return !!custom;},toggleLights(){lights=!lights;}};
 }
