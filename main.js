@@ -1,10 +1,10 @@
 import * as T from 'three';
 import R from 'rapier';
-import {makeTrack,buildDistrict} from './road.js?v=20261225b';
-import {Vehicle,defaults} from './vehicle.js?v=20261225b';
-import {createCar} from './car.js?v=20261225b';
-import {createTireEffects} from './tire-effects.js?v=20261225b';
-import {createGraphics} from './graphics.js?v=20261225b';
+import {makeTrack,buildDistrict} from './road.js?v=20261225c';
+import {Vehicle,defaults} from './vehicle.js?v=20261225c';
+import {createCar} from './car.js?v=20261225c';
+import {createTireEffects} from './tire-effects.js?v=20261225c';
+import {createGraphics} from './graphics.js?v=20261225c';
 import {retroCarFiles} from './assets/retro-car-bundle-v2.js';
 const el=id=>document.getElementById(id),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 await R.init();
@@ -23,7 +23,7 @@ window.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener(
 for(const button of document.querySelectorAll('[data-key]')){const k=button.dataset.key;button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);keys.add(k);});for(const event of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(event,()=>keys.delete(k));}
 const has=(...k)=>k.some(x=>keys.has(x));
 function readInput(){const pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean),axis=pad?.axes[0]||0;const steer=(has('KeyA','ArrowLeft')?1:0)-(has('KeyD','ArrowRight')?1:0);return {steer:steer||(Math.abs(axis)>.10?-axis:0),gas:Math.max(Number(has('KeyW','ArrowUp')),pad?.buttons[7]?.value||0),reverse:Math.max(Number(has('KeyS','ArrowDown')),pad?.buttons[6]?.value||0),hand:has('Space')||!!pad?.buttons[0]?.pressed};}
-const sliders=[['spring','Spring rate',16000,46000,1000],['damper','Damping',1400,6000,100],['grip','Tire grip',.65,1.35,.025],['power','Engine force',3500,12000,250],['steer','Steering lock',.32,.72,.01],['assist','Yaw stability',0,1,.05]];
+const sliders=[['spring','Spring rate',16000,46000,1000],['damper','Damping',1800,7000,100],['grip','Tire grip',.65,1.35,.025],['power','Engine force',3500,12000,250],['steer','Steering lock',.32,.72,.01],['assist','Yaw stability',0,1,.05]];
 for(const [k,name,min,max,step] of sliders){const label=document.createElement('label'),o=document.createElement('output'),input=document.createElement('input');label.textContent=name;label.append(o,input);input.type='range';input.min=min;input.max=max;input.step=step;input.value=vehicle.tune[k];o.value=input.value;input.dataset.param=k;input.addEventListener('input',()=>{vehicle.tune[k]=Number(input.value);o.value=input.value;});el('sliders').append(label);}
 el('defaults').onclick=()=>{Object.assign(vehicle.tune,defaults);for(const input of el('sliders').querySelectorAll('input')){input.value=defaults[input.dataset.param];input.previousElementSibling.value=input.value;}};
 el('style').onchange=e=>graphics.setStyle(e.target.value);el('camera').onchange=e=>setCamera(Number(e.target.value));el('settings').onclick=togglePanel;el('close').onclick=togglePanel;

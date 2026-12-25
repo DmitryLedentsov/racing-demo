@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
-import {pixelMaterial} from './graphics.js?v=20261225b';
+import {pixelMaterial} from './graphics.js?v=20261225c';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const M=(color,roughness=.5,metalness=.2)=>pixelMaterial(new T.MeshStandardMaterial({color,roughness,metalness}));
 const emissive=(c,i)=>new T.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:i,roughness:.5});
@@ -53,9 +53,9 @@ export function createCar(scene,vehicle){
   if(!Number.isFinite(size.length())||size.length()<.001)throw Error('Invalid FBX bounds');
   const scale=4.2/Math.max(size.x,size.z),rotate=size.x>size.z?Math.PI/2:0,turn=new T.Quaternion().setFromAxisAngle(V(0,1,0),rotate);
   const tex=texture?await new T.TextureLoader().loadAsync(texURL):null,emit=em?await new T.TextureLoader().loadAsync(emitURL):null;
-  if(tex){tex.colorSpace=T.SRGBColorSpace;tex.magFilter=T.NearestFilter;}if(emit)emit.colorSpace=T.SRGBColorSpace;
+  if(tex){tex.colorSpace=T.SRGBColorSpace;tex.magFilter=T.NearestFilter;tex.anisotropy=8;}if(emit)emit.colorSpace=T.SRGBColorSpace;
   const newBody=new T.Group(),newWheels=[],wheelMeshes=[];
-  obj.traverse(o=>{if(!o.isMesh)return;const geometry=o.geometry.clone().applyMatrix4(o.matrixWorld);geometry.translate(-center.x,-aabb.min.y,-center.z);geometry.scale(scale,scale,scale);geometry.applyQuaternion(turn);geometry.translate(0,-.69,0);const materials=(Array.isArray(o.material)?o.material:[o.material]).map(old=>/window|glass/i.test(old?.name||'')?new T.MeshStandardMaterial({color:0x202c33,roughness:.28,metalness:.45,side:T.DoubleSide}):pixelMaterial(new T.MeshStandardMaterial({color:tex?0xffffff:old?.color||0x999999,map:tex||old?.map||null,roughness:.62,metalness:.18,emissive:emit?0xffffff:0x000000,emissiveMap:emit,emissiveIntensity:.75})));const m=new T.Mesh(geometry,Array.isArray(o.material)?materials:materials[0]);m.castShadow=true;m.receiveShadow=true;geometry.computeBoundingBox();if(/tire|tyre|(?:^|[_-])wheel/i.test(o.name)&&!/steer/i.test(o.name))wheelMeshes.push(m);else newBody.add(m);});
+  obj.traverse(o=>{if(!o.isMesh)return;const geometry=o.geometry.clone().applyMatrix4(o.matrixWorld);geometry.translate(-center.x,-aabb.min.y,-center.z);geometry.scale(scale,scale,scale);geometry.applyQuaternion(turn);geometry.translate(0,-.69,0);const materials=(Array.isArray(o.material)?o.material:[o.material]).map(old=>/window|glass/i.test(old?.name||'')?new T.MeshStandardMaterial({color:0x202c33,roughness:.28,metalness:.45,side:T.DoubleSide}):pixelMaterial(new T.MeshStandardMaterial({color:tex?0xffffff:old?.color||0x999999,map:tex||old?.map||null,roughness:.48,metalness:.08,emissive:emit?0xffffff:0x000000,emissiveMap:emit,emissiveIntensity:.75})));const m=new T.Mesh(geometry,Array.isArray(o.material)?materials:materials[0]);m.castShadow=true;m.receiveShadow=true;geometry.computeBoundingBox();if(/tire|tyre|(?:^|[_-])wheel/i.test(o.name)&&!/steer/i.test(o.name))wheelMeshes.push(m);else newBody.add(m);});
   if(wheelMeshes.length!==4)throw Error('FBX must expose four independently named wheel meshes.');
   const mean=wheelMeshes.reduce((s,m)=>s+m.geometry.boundingBox.getCenter(V()).y,0)/4,offset=.08-(vehicle.rest-vehicle.mass*9.81/(4*vehicle.tune.spring))-mean;
   const radii=wheelMeshes.map(m=>m.geometry.boundingBox.getSize(V()).y*.5);const radius=radii.reduce((a,b)=>a+b,0)/4;if(radius<.15||radius>.6)throw Error('Wheel size outside supported range');
