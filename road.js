@@ -1,6 +1,6 @@
 import * as T from 'three';
 import R from 'rapier';
-import {pixelMaterial} from './graphics.js?v=20261225j';
+import {pixelMaterial} from './graphics.js?v=20261225k';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), TAU=Math.PI*2;
 const CHUNK=80,HALF=95,ROAD=4.8;
 const smooth=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);

@@ -29,3 +29,6 @@ Soft-sedan tuning: compliant springs, asymmetric compression/rebound damping and
 
 ### Short-geared arcade launch
 Fast throttle take-up at low speeds, 7600 N nominal drive force and a launch torque multiplier fading out by 35 km/h. Adjustable Launch punch in Workshop. Tire friction still limits transmitted force; no direct velocity injection, no top-speed increase.
+
+### Technical steering
+Faster steering take-up and return, more lock at 20–80 km/h, more front tire cornering authority and slightly reduced yaw inertia. Exaggerated launch squat is progressively reduced when turning to avoid unloading the front axle. The chase camera follows heading more promptly. Straight-line launch, spring and damping tuning are unchanged.
