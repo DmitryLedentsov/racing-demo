@@ -2,7 +2,7 @@ import * as T from 'three';
 import R from 'rapier';
 import {createDamage} from './damage.js?v=20261226tires1';
 import {createImpacts} from './impacts.js?v=20261226rap3';
-import {Vehicle,steeringLimit} from './vehicle.js?v=20261226mem2';
+import {Vehicle,steeringLimit} from './vehicle.js?v=20261226collision1';
 import {START_Z,COUNTDOWN,ROUND_LIMIT,zoneAt,clearance,decideRound,spawnGrid,botCommand} from './race-core.js?v=20261225v';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),ZERO={gas:0,reverse:0,steer:0,hand:false};
 const COLORS=[0xf1dfb8,0x93aeb5,0xb79579,0xa5ad7f,0x9990a9,0xc0a67e];

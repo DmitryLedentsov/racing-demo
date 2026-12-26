@@ -16,8 +16,8 @@ export class Vehicle{
   this.world=world;this.track=track;this.tune={...defaults};this.radius=.34;this.rest=.48;this.mass=1280;this.steer=0;this.throttle=0;this.gear=1;this.rpm=900;
   // Decouple chassis collision shape from sprung mass/inertia. Lower center of mass
   // and a realistic roll moment, rather than the very thin box's tiny inertia.
-  this.body=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0,2,0).setLinearDamping(.025).setAngularDamping(.14).setCcdEnabled(true).setCanSleep(false).setAdditionalMassProperties(this.mass,V(0,-.12,0),V(1950,2050,650),new T.Quaternion()));
-  this.collider=world.createCollider(R.ColliderDesc.cuboid(.82,.31,1.91).setTranslation(0,.15,0).setDensity(0).setFriction(.46).setRestitution(.14),this.body);
+  this.body=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0,2,0).setLinearDamping(.025).setAngularDamping(.14).setCcdEnabled(true).setAdditionalSolverIterations(2).setCanSleep(false).setAdditionalMassProperties(this.mass,V(0,-.12,0),V(1950,2050,650),new T.Quaternion()));
+  this.collider=world.createCollider(R.ColliderDesc.cuboid(.82,.31,1.91).setTranslation(0,.15,0).setDensity(0).setContactSkin(.005).setFriction(.46).setRestitution(.14),this.body);
   this.crushBounds=createCrushBounds(.82,.31,1.91);
   this.wheels=[[-.80,1.35],[.80,1.35],[-.80,-1.34],[.80,-1.34]].map(([x,z],i)=>({mount:V(x,.08,z),front:i<2,length:this.rest,prevLength:this.rest,load:0,omega:0,rotation:0,slip:0,slipFiltered:0,launchSmoke:0,bump:0,contact:false,point:V(),normal:V(0,1,0),angle:0,origin:V(),compression:0,velocity:V()}));
   this.tmp=Object.fromEntries(['linear','angular','up','forward','right','planar','center','down','offset','fwd','side','longitudinal','lateral','impulse','pitchPoint','rollPoint'].map(k=>[k,V()]));
@@ -26,7 +26,7 @@ export class Vehicle{
   this.previous={p:V(),q:new T.Quaternion(),lengths:[],rotations:[]};this.current={p:V(),q:new T.Quaternion(),lengths:[],rotations:[]};this.reset();
  }
  configureBody(width,length){
-  this.crushBounds=createCrushBounds(Math.max(.65,width*.45),.31,Math.max(1.5,length*.46));
+  this.crushBounds=createCrushBounds(Math.max(.65,width*.5),.31,Math.max(1.5,length*.5));
   this.updateCrushCollider();
  }
  get originalBodyExtent(){return V(...this.crushBounds.half);}
@@ -86,6 +86,9 @@ export class Vehicle{
   const rollingLock=Math.atan(wheelbase*13.8/Math.max(1,roadSpeed*roadSpeed))+.045;
   const effectiveSteer=this.steerCommand*T.MathUtils.lerp(lock,Math.min(lock,rollingLock),T.MathUtils.smoothstep(roadKmh,23,54));
   const staticLoad=this.mass*9.81/4;
+  // Limit upward travel relative to the model's nominal ride height. The
+  // imported wheel pivots are aligned to that height in car.js.
+  const minLength=Math.max(.055,this.rest-staticLoad/this.tune.spring-.10);
   const steerSign=Math.sign(effectiveSteer),steering=Math.abs(effectiveSteer)>.001;
   const steerRadius=steering?wheelbase/Math.tan(Math.abs(effectiveSteer)):0;
   const bumpDecay=Math.exp(-dt*8);
@@ -106,13 +109,13 @@ export class Vehicle{
       if(surface.softness>0){field??=rutsFor(this.track);w.rutDepth=contactDepth(surface,field.sample(x,z),wasContact?previousLoad/staticLoad:1);}
       w.point.addScaledVector(down,w.rutDepth);
      }
-     const raw=toi+w.rutDepth-this.radius;w.length=clamp(raw,.055,this.rest+.14);w.compression=this.rest-w.length;
+     const raw=toi+w.rutDepth-this.radius;w.length=clamp(raw,minLength,this.rest+.14);w.compression=this.rest-w.length;
      // Velocity projected onto contact normal, with suspension-axis correction (Bullet).
      const velocity=w.velocity.copy(angular).cross(t.offset.copy(w.point).sub(center)).add(linear);
      const inv=1/Math.max(.5,cos),rate=velocity.dot(w.normal)*inv;
      const c=this.tune.damper*(1-.46*w.wear)*(rate<0?.76:1.24);
      const compressionSpeed=Math.max(0,(w.prevLength-w.length)/dt);if(wasContact&&compressionSpeed>.65&&roadSpeed>2)w.bump=Math.max(w.bump,clamp((compressionSpeed-.65)*.55,0,1));if(!wasContact&&rate< -1.15)w.bump=Math.max(w.bump,clamp(-rate*.38,0,1));
-     const bump=Math.max(0,.15-raw);w.load=clamp(this.tune.spring*(1-.36*w.wear)*w.compression*inv-c*rate+56000*bump*bump,0,10500);
+     const bump=Math.max(0,minLength+.04-raw);w.load=clamp(this.tune.spring*(1-.36*w.wear)*w.compression*inv-c*rate+56000*bump*bump,0,10500);
     }else w.contact=false;}
    if(!w.contact){w.length=approach(w.length,this.rest+.14,dt,.065);const spin=stepWheel({omega:w.omega,speed:0,radius:this.radius,driveTorque:w.front?0:axleTorque*.5,brakeTorque:input.hand&&!w.front?2200:brake?1500:0,dt});w.omega=spin.omega;w.rotation+=w.omega*dt;w.slip=w.slipFiltered=0;w.launchSmoke=0;}
   }

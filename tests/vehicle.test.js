@@ -81,3 +81,13 @@ test('artificial weight transfer is opt-in and changes tire impulse points',()=>
   vehicle.step(1/120,input);assert.ok(points.every(atContact));
  }finally{world.free();}
 });
+
+// Imported body collision dimensions must not be smaller than the model.
+test('imported chassis uses full horizontal dimensions',()=>{
+ const {vehicle,world}=sim();try{
+  vehicle.configureBody(2.07,5.57);
+  const half=vehicle.collider.halfExtents();
+  assert.ok(Math.abs(half.x-2.07/2)<1e-5);
+  assert.ok(Math.abs(half.z-5.57/2)<1e-5);
+ }finally{world.free();}
+});
