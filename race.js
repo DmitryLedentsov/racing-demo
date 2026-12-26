@@ -1,8 +1,8 @@
 import * as T from 'three';
 import R from 'rapier';
 import {createDamage} from './damage.js?v=20261226tires1';
-import {createImpacts} from './impacts.js?v=20261226e';
-import {Vehicle,steeringLimit} from './vehicle.js?v=20261226ruts1';
+import {createImpacts} from './impacts.js?v=20261226rap3';
+import {Vehicle,steeringLimit} from './vehicle.js?v=20261226mem2';
 import {START_Z,COUNTDOWN,ROUND_LIMIT,zoneAt,clearance,decideRound,spawnGrid,botCommand} from './race-core.js?v=20261225v';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),ZERO={gas:0,reverse:0,steer:0,hand:false};
 const COLORS=[0xf1dfb8,0x93aeb5,0xb79579,0xa5ad7f,0x9990a9,0xc0a67e];
@@ -63,7 +63,7 @@ export function createRace({world,track,scene,player,car,district,ui,initialFree
   const result=decideRound(entries,time);
   if(result==='finish'){
    // At the time cap, the actual race leader wins.
-   const ranked=entries.filter(e=>e.active).sort((a,b)=>clearance(zone,b.vehicle.body.translation())-clearance(zone,a.vehicle.body.translation()));
+   const ranked=entries.filter(e=>e.active).map(e=>({e,margin:clearance(zone,e.vehicle.current.p)})).sort((a,b)=>b.margin-a.margin).map(v=>v.e);
    for(const e of ranked.slice(1))eliminate(e,'TIME LIMIT');
    phase=ranked[0]?.id===0?'won':'lost';reason='TIME LIMIT';
   }else if(result!=='running')phase=result;
@@ -103,18 +103,20 @@ export function createRace({world,track,scene,player,car,district,ui,initialFree
   if(mode==='free'){impacts.scan([player],dt,record,threshold);damage.step(dt);player.afterStep();return;}
   if(phase==='running')impacts.scan(entries.filter(e=>e.active).map(e=>e.vehicle),dt,record,threshold);
   damage.step(dt);
-  if(phase==='running'){const leader=entries.filter(e=>e.active).sort((a,b)=>b.vehicle.body.translation().z-a.vehicle.body.translation().z)[0];if(leader){const p=leader.vehicle.body.translation();zone=zoneAt({id:leader.id,z:p.z,speed:(leader.vehicle.speed||0)/3.6},track,zone);}}
-  for(const e of entries){if(!e.active)continue;e.vehicle.afterStep();if(phase!=='running')continue;
-   const p=e.vehicle.body.translation(),q=e.vehicle.body.rotation(),upright=1-2*(q.x*q.x+q.z*q.z);
+  // Snapshot after collision/damage processing, before any elimination.
+  for(const e of entries)if(e.active)e.vehicle.afterStep();
+  if(phase==='running'){let leader=null;for(const e of entries)if(e.active&&(!leader||e.vehicle.current.p.z>leader.vehicle.current.p.z))leader=e;if(leader){zone=zoneAt({id:leader.id,z:leader.vehicle.current.p.z,speed:(leader.vehicle.speed||0)/3.6},track,zone);}}
+  for(const e of entries){if(!e.active)continue;if(phase!=='running')continue;
+   const p=e.vehicle.current.p,q=e.vehicle.current.q,upright=1-2*(q.x*q.x+q.z*q.z);
    if(upright<.27||p.y<track.height(p.x,p.z)-3)e.fallen+=dt;else e.fallen=0;
    if(clearance(zone,p)<0)eliminate(e,'OUTSIDE ZONE');else if(e.fallen>1.6)eliminate(e,'ROLLED OVER');
   }
-  if(phase==='running'){contactClock+=dt;if(contactClock>.08){contactClock=0;const active=entries.filter(e=>e.active);for(let i=0;i<active.length;i++)for(let j=i+1;j<active.length;j++){const a=active[i].vehicle,b=active[j].vehicle,p=a.body.translation(),q=b.body.translation();if(Math.hypot(p.x-q.x,p.z-q.z)>6)continue;world.contactPair(a.collider,b.collider,manifold=>{if(manifold.numContacts()>0)contacts++;});}}checkOutcome();}
+  if(phase==='running'){contactClock+=dt;if(contactClock>.08){contactClock=0;const active=entries.filter(e=>e.active);for(let i=0;i<active.length;i++)for(let j=i+1;j<active.length;j++){const a=active[i].vehicle,b=active[j].vehicle,p=a.current.p,q=b.current.p;if(Math.hypot(p.x-q.x,p.z-q.z)>6)continue;world.contactPair(a.collider,b.collider,manifold=>{if(manifold.numContacts()>0)contacts++;});}}checkOutcome();}
  }
  function updateUI(){
   if(mode==='free')return;
-  const alive=entries.filter(e=>e.active).length,m=clearance(zone,player.body.translation());
-  ui.count.textContent=alive+' / '+entries.length;const rank=1+entries.filter(e=>e.active&&e.id!==0&&e.vehicle.body.translation().z>player.body.translation().z).length;ui.speed.textContent=rank+' / '+alive;ui.margin.textContent=Math.max(0,Math.round(m))+' M';ui.margin.style.color=m<15?'#ff8b67':'';
+  const playerPosition=player.body.translation(),alive=entries.filter(e=>e.active).length,m=clearance(zone,playerPosition);
+  ui.count.textContent=alive+' / '+entries.length;const rank=1+entries.filter(e=>e.active&&e.id!==0&&e.vehicle.body.translation().z>playerPosition.z).length;ui.speed.textContent=rank+' / '+alive;ui.margin.textContent=Math.max(0,Math.round(m))+' M';ui.margin.style.color=m<15?'#ff8b67':'';
   ui.phase.textContent=phase==='ready'?'CHASE THE LEADER':phase==='countdown'?String(Math.max(1,Math.ceil(countdown))):phase==='running'?m<15?'FLOOR IT!':'RACE FOR THE LEAD':phase==='won'?'YOU WIN':'ELIMINATED';
   ui.message.hidden=phase==='running';ui.message.textContent=phase==='ready'?'W / START RUN':phase==='countdown'?'GET READY':phase==='won'?'LAST CAR STANDING · R TO RESTART':phase==='lost'?reason+' · R TO RESTART':'';
   ui.start.hidden=phase!=='ready'&&phase!=='won'&&phase!=='lost';ui.start.textContent=phase==='ready'?'START RUN':'RESTART';

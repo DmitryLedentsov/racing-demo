@@ -1,14 +1,14 @@
 import {setupGarage} from './car-catalog.js?v=20261226e';
-import {createPerformanceHUD} from './performance-hud.js?v=20261226c';
+import {createPerformanceHUD,PhysicsTimes} from './performance-hud.js?v=20261226rap3';
 import {createVehicleLighting} from './vehicle-lighting.js?v=20261226e';
 import * as T from 'three';
 import R from 'rapier';
-import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=20261226ruts1';
-import {Vehicle,defaults,steeringLimit} from './vehicle.js?v=20261226ruts1';
+import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=20261226mem2';
+import {Vehicle,defaults,steeringLimit} from './vehicle.js?v=20261226mem2';
 import {createCar} from './car.js?v=20261226g';
 import {createTireEffects} from './tire-effects.js?v=20261226ruts1';
 import {ChaseRig} from './chase-rig.js?v=20261225w';
-import {createRace} from './race.js?v=20261226ruts1';
+import {createRace} from './race.js?v=20261226rap3';
 import {createGameAudio} from './audio.js?v=20261225y';
 import {createGraphics} from './graphics.js?v=20261226b';
 import {impalaFbx} from './assets/impala-fbx-v1.js';
@@ -141,7 +141,14 @@ function cameraStep(dt,pose){
 function hud(now,pose){frames++;if(now-fpsAt>500){fps=Math.round(frames*1000/(now-fpsAt));frames=0;fpsAt=now;}el('speed').textContent=String(Math.round(vehicle.speed||0)).padStart(3,'0');el('gear').textContent=vehicle.gear<0?'R':vehicle.gear;el('rpm').style.width=(vehicle.rpm/7400*100)+'%';el('surface').textContent=track.surface(pose.p.x,pose.p.z).name;const lost=vehicle.wheels.filter(w=>w.detached).length;
  el('status').textContent=(perf.visible||lost?'':fps+' FPS  /  ')+vehicle.wheels.filter(w=>w.contact).length+' CONTACTS'+(lost?' / '+lost+' LOST':'');
  Array.from(el('wheels').children).forEach((e,i)=>{const w=vehicle.wheels[i];e.style.background=w.detached?'#fb4535':w.wear>.45?'#ffcd58':w.contact?'#eb8b50':'#5c4c48';e.style.transform='scaleX('+T.MathUtils.clamp(w.load/5000,.13,1)+')';});}
-let reviewPaused=false;function loop(now){requestAnimationFrame(loop);if(reviewPaused){last=now;acc=0;return;}const dt=Math.min(.10,Math.max(0,(now-last)/1000));last=now;acc+=dt;const input=readInput();let applied=input,steps=0;while(acc>=STEP&&steps++<12){applied=(track.weather.step(STEP),race.beforeStep(STEP,input));world.step();race.afterStep(STEP);acc-=STEP;}if(steps>=12)acc=0;const pose=vehicle.pose(acc/STEP);const up=V(0,1,0).applyQuaternion(pose.q);if(up.y<.22||pose.p.y<track.height(pose.p.x,pose.p.z)-4)fallen+=dt;else fallen=0;if(fallen>2&&race.mode==='free'){reset();return;}
+// Timings are opt-in: no clock reads on the normal hidden-HUD path.
+function physicsStep(input,profile=null){
+ if(!profile){track.weather.step(STEP);const applied=race.beforeStep(STEP,input);world.step();race.afterStep(STEP);return applied;}
+ const start=performance.now();track.weather.step(STEP);const applied=race.beforeStep(STEP,input);
+ const before=performance.now();world.step();const solved=performance.now();race.afterStep(STEP);const end=performance.now();
+ profile.add(before-start,solved-before,end-solved);return applied;
+}
+let reviewPaused=false;function loop(now){requestAnimationFrame(loop);if(reviewPaused){last=now;acc=0;return;}const dt=Math.min(.10,Math.max(0,(now-last)/1000));last=now;acc+=dt;const input=readInput();let applied=input,steps=0;while(acc>=STEP&&steps++<12){applied=physicsStep(input,perf.visible?perf.physics:null);acc-=STEP;}if(steps>=12)acc=0;const pose=vehicle.pose(acc/STEP);const up=V(0,1,0).applyQuaternion(pose.q);if(up.y<.22||pose.p.y<track.height(pose.p.x,pose.p.z)-4)fallen+=dt;else fallen=0;if(fallen>2&&race.mode==='free'){reset();return;}
  car.update(pose,applied);cameraStep(dt,pose);race.update(dt,acc/STEP);audio.update(camera,vehicle,race.mode==='race'?race.entries:[]);tireFX.update(dt,race.mode==='race'?race.entries.filter(e=>e.id&&e.active).map(e=>e.vehicle):[]);district.updateStreaming(race.mode==='race'?race.streamFocus:pose.p,vehicle.body.linvel());lightTick+=dt;if(lightTick>.1){district.updateLights(pose.p,race.mode!=='race');lightTick=0;}hud(now,pose);perf.render(now,renderScene,dt);}
 const bundled=[impalaFbx(),impalaAtlas()];el('loadText').textContent='Loading 1979 Chevrolet Impala…';await car.loadModel(bundled);vehicle.reset();el('modelStatus').textContent='1979 Chevrolet Impala / Civil 1024²';
 const reviewMode=new URLSearchParams(location.search).has('review');
@@ -169,6 +176,18 @@ if(new URLSearchParams(location.search).has('review'))window.nightshift.review={
  advance(n,input={}){const command={gas:0,reverse:0,steer:0,hand:false,...input};let maxViewRate=0,maxOrbitRate=0;for(let i=0;i<n;i++){(track.weather.step(STEP),race.beforeStep(STEP,command));world.step();race.afterStep(STEP);if(i%2===1){const before=camera.quaternion.clone();const ready=camReady;cameraStep(STEP*2,vehicle.pose(1));if(ready)maxViewRate=Math.max(maxViewRate,before.angleTo(camera.quaternion)/(STEP*2));maxOrbitRate=Math.max(maxOrbitRate,Math.abs(chaseRig.rate));}}
   const pose=vehicle.pose(1);car.update(pose,command);race.update(STEP,1);district.updateLights(pose.p);hud(performance.now(),pose);renderScene(STEP*2);return {maxViewRate,maxOrbitRate,speed:vehicle.speed,position:pose.p.toArray(),quaternion:pose.q.toArray(),camera:camera.position.toArray()};},
  raceAdvance(n,input={}){let command={gas:0,reverse:0,steer:0,hand:false,...input};for(let i=0;i<n;i++){if(input.auto)command=race.reviewPilot(STEP);(track.weather.step(STEP),race.beforeStep(STEP,command));world.step();race.afterStep(STEP);if(i%4===0)tireFX.update(STEP*4,race.entries.filter(e=>e.id&&e.active).map(e=>e.vehicle));if(i%12===0){const p=vehicle.body.translation();district.updateStreaming(race.mode==='race'?race.streamFocus:p,vehicle.body.linvel());}if(i%4===3)cameraStep(STEP*4,vehicle.pose(1));}const pose=vehicle.pose(1);car.update(pose,command);race.update(.12,1);cameraStep(STEP,pose);district.updateLights(pose.p,false);hud(performance.now(),pose);renderScene(STEP*2);return race.state;},
+ // Run from a fresh page for each comparison. No rendering or camera work in timed sections.
+ benchmark(n=1200,input={gas:1},sampleEvery=120){
+  if(!reviewPaused)throw new Error('Pause review before benchmarking');
+  if(!Number.isSafeInteger(n)||n<1||!Number.isSafeInteger(sampleEvery)||sampleEvery<1)throw new RangeError('Invalid sample count');
+  const profile=new PhysicsTimes(),samples=[],command={gas:0,reverse:0,steer:0,hand:false,...input};
+  for(let i=0;i<n;i++){
+   physicsStep(input.auto?race.reviewPilot(STEP):command,profile);
+   if(i%12===0){const p=vehicle.body.translation();district.updateStreaming(race.mode==='race'?race.streamFocus:p,vehicle.body.linvel());}
+   if((i+1)%sampleEvery===0||i===n-1)samples.push({step:i+1,state:race.state,vehicles:race.entries.map(({id,vehicle:v})=>({id,q:v.body.rotation(),velocity:v.body.linvel(),angular:v.body.angvel(),wheels:v.wheels.map(w=>({omega:w.omega,length:w.length,slip:w.slip,load:w.load,detached:!!w.detached}))}))});
+  }
+  return {timing:profile.snapshot(),samples};
+ },
  cameraMode(n){setCamera(n);},render(){renderScene(STEP*2);}
 };
 el('loading').hidden=true;requestAnimationFrame(loop);

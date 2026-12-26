@@ -17,3 +17,14 @@ test('locked brake holds zero without reversing, in either direction',()=>{
 test('reverse drive produces negative traction',()=>{
  const w=stepWheel({...base,driveTorque:-800,capacity:3000});assert.ok(w.omega<0&&w.force<0);
 });
+
+test('zero grip uses exact free spin and braking in both directions',()=>{
+ for(const sign of [-1,1])for(const brakeTorque of [0,120,10000]){
+  const omega=sign*10,driveTorque=sign*320,free=omega+driveTorque*base.dt/1.6;
+  const expected=sign*Math.max(0,Math.abs(free)-brakeTorque*base.dt/1.6);
+  const w=stepWheel({...base,omega,driveTorque,brakeTorque,capacity:0});
+  assert.ok(Math.abs(w.omega-expected)<1e-12);
+  assert.equal(w.force,0);
+  assert.equal(w.slip,w.omega*base.radius/2);
+ }
+});

@@ -18,21 +18,22 @@ export function reactToImpact(vehicle,point,normal,impulse){
  return {strength,rear};
 }
 export function createImpacts(world,onImpact=()=>{}){
+ const seen=new Set(),byHandle=new Map();
  let clock=0,cooldowns=new Map(),damageTimes=new Map(),stats={hits:0,rearHits:0,maxImpulse:0};
  return {reset(){clock=0;cooldowns.clear();damageTimes.clear();stats={hits:0,rearHits:0,maxImpulse:0};},get stats(){return {...stats};},
  scan(vehicles,dt,recordDamage=null,threshold=1.6){
-  clock+=dt;const seen=new Set(),byHandle=new Map(vehicles.map(v=>[v.collider.handle,v]));
+  clock+=dt;seen.clear();byHandle.clear();for(const v of vehicles)byHandle.set(v.collider.handle,v);
   for(const a of vehicles){if(!a.body.isEnabled())continue;
    world.contactPairsWith(a.collider,other=>{
-    const b=byHandle.get(other.handle),key=[a.collider.handle,other.handle].sort((a,b)=>a-b).join('/');
+    const b=byHandle.get(other.handle),key=a.collider.handle<=other.handle?`${a.collider.handle}/${other.handle}`:`${other.handle}/${a.collider.handle}`;
     if(seen.has(key))return;seen.add(key);
-    let impulse=0,point=null,normal=null,strongest=0,axis=null;
+    let impulse=0,point=null,normal=null,strongest=0,axis=null,rotation=null,translation=null;
     world.contactPair(a.collider,other,(m,flipped)=>{
      const n=vec(m.normal());if(flipped)n.negate();if(Math.abs(n.y)>.67)return;
      axis??=n;
      for(let i=0;i<m.numContacts();i++){const j=Math.abs(m.contactImpulse(i));if(!Number.isFinite(j)||j<1)continue;impulse+=j;if(j>strongest){
       const local=flipped?m.localContactPoint2(i):m.localContactPoint1(i);
-      if(!local)continue;const q=a.collider.rotation();point=vec(local).applyQuaternion(new T.Quaternion(q.x,q.y,q.z,q.w)).add(vec(a.collider.translation()));normal=n.clone();strongest=j;
+      if(!local)continue;if(!rotation){const q=a.collider.rotation();rotation=new T.Quaternion(q.x,q.y,q.z,q.w);translation=vec(a.collider.translation());}point=vec(local).applyQuaternion(rotation).add(translation);normal=n.clone();strongest=j;
      }}
     });
     // With CCD, the last substep can report a partial or empty manifold.

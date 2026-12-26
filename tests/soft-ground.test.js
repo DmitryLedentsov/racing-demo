@@ -16,3 +16,11 @@ test('stationary and hard surfaces do not create ruts; memory bounded',()=>{
  for(let i=0;i<20;i++)r.compact(i,0,.1,1,1,0);assert.ok(r.size<=4);
 });
 test('cars share a field only on the same track',()=>{const t={};assert.equal(rutsFor(t),rutsFor(t));assert.notEqual(rutsFor(t),rutsFor({}));});
+test('numeric keys distinguish signed coordinates and fallback boundaries',()=>{
+ const r=createRuts(8,1);
+ const points=[[-33554432,-33554432],[33554431,33554431],[33554432,33554432],[-33554433,-33554433],[0,-1],[-1,0]];
+ for(let i=0;i<points.length;i++)r.compact(...points[i],.1,1,i+1,0);
+ assert.equal(r.size,points.length);
+ for(let i=0;i<points.length;i++)assert.equal(r.sample(...points[i]),.1*.75*(1-Math.exp(-(i+1)*1.8)));
+ r.clear();assert.equal(r.size,0);
+});

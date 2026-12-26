@@ -1,3 +1,10 @@
+export class PhysicsTimes{
+ constructor(){this.reset();}
+ reset(){this.steps=0;this.before=0;this.world=0;this.after=0;}
+ add(before,world,after){this.steps++;this.before+=before;this.world+=world;this.after+=after;}
+ snapshot(){const n=this.steps||1;return {steps:this.steps,beforeMs:this.before/n,worldMs:this.world/n,afterMs:this.after/n,totalMs:(this.before+this.world+this.after)/n};}
+}
+
 // Use raw animation timestamps. The physics timestep is capped during slow frames.
 export class FrameTimes{
  constructor(capacity=240){
@@ -40,12 +47,12 @@ function plot(canvas,history){
 }
 
 export function createPerformanceHUD(renderer,panel,toggle){
- const times=new FrameTimes(),find=id=>panel.querySelector('#'+id);
+ const physics=new PhysicsTimes(),times=new FrameTimes(),find=id=>panel.querySelector('#'+id);
  function reset(){
-  times.reset();
+  times.reset();physics.reset();
   find('perfFPS').textContent='—';
   find('perfTiming').textContent='Measuring…';
-  find('perfDraw').textContent='';
+  find('perfDraw').textContent='';find('perfPhysics').textContent='';
   plot(find('perfGraph'),times);
  }
  function show(on){
@@ -61,6 +68,7 @@ export function createPerformanceHUD(renderer,panel,toggle){
  document.addEventListener('visibilitychange',()=>{if(!panel.hidden)reset();});
  show(false);
  return {
+  physics,
   get visible(){return !panel.hidden;},
   render(now,draw,dt){
    if(panel.hidden){draw(dt);return;}
@@ -71,6 +79,8 @@ export function createPerformanceHUD(renderer,panel,toggle){
    const stats=times.push(now);
    if(!stats)return;
    const {fps,mean,p99}=stats;
+   const p=physics.snapshot();physics.reset();
+   find('perfPhysics').textContent=p.steps?`Physics ${p.totalMs.toFixed(2)} ms/step · pre ${p.beforeMs.toFixed(2)} / world ${p.worldMs.toFixed(2)} / post ${p.afterMs.toFixed(2)}`:'';
    find('perfFPS').textContent=fps.toFixed(1);
    find('perfTiming').textContent=mean.toFixed(1)+' ms  ·  P99 '+p99.toFixed(1)+' ms';
    find('perfDraw').textContent=info.render.calls+' draws  ·  '+(info.render.triangles/1000).toFixed(1)+'k tris';
