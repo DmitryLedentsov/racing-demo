@@ -8,7 +8,7 @@ import {createPresentationState} from './presentation-state.js?v=mt20';
 import {createEventPlayback} from './worker-playback.js?v=mt20';
 import {Simulation,STEP} from './simulation.js?v=mt19';
 import {createTouchControls} from './touch-controls.js';
-import {setupGarage} from './car-catalog.js?v=20261226e';
+import {setupGarage} from './car-catalog.js?v=integration4';
 import {createPerformanceHUD,PhysicsTimes,gpuTimer} from './performance-hud.js?v=mt13';
 import {createVehicleLighting} from './vehicle-lighting.js?v=20261226e';
 import * as T from 'three';

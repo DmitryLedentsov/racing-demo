@@ -2,7 +2,7 @@
 // behaviour of a static CDN instead of Python http.server's streaming-only Ogg.
 import {createServer} from 'node:http';
 import {createReadStream} from 'node:fs';
-import {stat} from 'node:fs/promises';
+import {stat,readdir} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 const root=resolve(process.cwd());
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.ogg':'audio/ogg','.wav':'audio/wav','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.wasm':'application/wasm'};
@@ -11,7 +11,14 @@ createServer(async(req,res)=>{
   const path=resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname));
   if(path!==root&&!path.startsWith(root+sep)){res.writeHead(403).end();return;}
   let file=path,info=await stat(file);
-  if(info.isDirectory()){file=resolve(file,'index.html');info=await stat(file);}
+  if(info.isDirectory()){
+   const index=resolve(file,'index.html');
+   try{info=await stat(index);file=index;}catch{
+    const entries=await readdir(file,{withFileTypes:true});
+    const html='<!doctype html><meta charset="utf-8">'+entries.map(e=>{const name=encodeURIComponent(e.name)+(e.isDirectory()?'/':'');return '<a href="'+name+'">'+name+'</a>\n';}).join('');
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Length':Buffer.byteLength(html)}).end(html);return;
+   }
+  }
   if(!info.isFile()){res.writeHead(404).end();return;}
   const size=info.size,headers={'Content-Type':types[extname(file)]||'application/octet-stream','Accept-Ranges':'bytes','Cache-Control':'no-store'};
   let start=0,end=size-1,status=200;
@@ -26,5 +33,5 @@ createServer(async(req,res)=>{
   headers['Content-Length']=Math.max(0,end-start+1);res.writeHead(status,headers);
   if(req.method==='HEAD'||!size){res.end();return;}
   createReadStream(file,{start,end}).on('error',()=>res.destroy()).pipe(res);
- }catch{if(!res.headersSent)res.writeHead(404);res.end();}
+ }catch{console.error('Static server 404',req.url);if(!res.headersSent)res.writeHead(404);res.end();}
 }).listen(Number(process.argv[2]||8070),'127.0.0.1');

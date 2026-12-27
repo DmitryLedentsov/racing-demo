@@ -46,8 +46,11 @@ async function listing(prefix=''){
  return paths;
 }
 export async function discoverCars(){
- const live=catalog(await listing().catch(()=>[]));
- if(live.length)return live;
+ const host=root.hostname;
+ if(host==='localhost'||host==='127.0.0.1'||host==='[::1]'){
+  const live=catalog(await listing().catch(()=>[]));
+  if(live.length)return live;
+ }
  const res=await fetch(url('catalog.json'),{cache:'no-store'});
  if(!res.ok)throw Error('Car catalog unavailable');
  const paths=await res.json();
