@@ -32,13 +32,11 @@ try{
    const geometry={half:{...v.collider.halfExtents()},radius:v.radius,mounts:v.wheels.map(w=>w.mount.toArray()),tune:{...v.tune},weather:track.weather?{wetness:track.weather.wetness,target:track.weather.target,override:track.weather.override}:null};
    const profiles=label==='tuned'?{
  'restored':{grip:1.32,assist:.24,turnAssist:.85,steerResponse:.065,grassBoost:0,recoveryAssist:0,rearGripBias:0},
- 'mild':{grip:1.36,assist:.32,turnAssist:.92,steerResponse:.05,grassBoost:.05,recoveryAssist:.35,rearGripBias:.025},
- 'mild-no-catch':{grip:1.36,assist:.32,turnAssist:.92,steerResponse:.05,grassBoost:.05,recoveryAssist:0,rearGripBias:.025},
- 'sharp-stable':{grip:1.32,assist:.40,turnAssist:1,steerResponse:.045,grassBoost:.04,recoveryAssist:.35,rearGripBias:.035},
- 'sharp-no-catch':{grip:1.32,assist:.40,turnAssist:1,steerResponse:.045,grassBoost:.04,recoveryAssist:0,rearGripBias:.035},
- 'catch-only':{grip:1.32,assist:.24,turnAssist:.85,steerResponse:.065,grassBoost:0,recoveryAssist:.35,rearGripBias:0},
- 'sharp-mild':{grip:1.35,assist:.35,turnAssist:.9,steerResponse:.045,grassBoost:.04,recoveryAssist:.2,rearGripBias:.02},
- 'tuned':{...v.tune}
+ 'adaptive':{...v.tune},
+ 'adaptive-no-grass':{...v.tune,grassBoost:0},
+ 'adaptive-light':{...v.tune,steerResponse:.05,grassBoost:0,recoveryAssist:.2},
+ 'adaptive-no-catch':{...v.tune,grassBoost:0,recoveryAssist:0},
+ 'adaptive-yaw':{...v.tune,grassBoost:0,assist:.32,turnAssist:.92,recoveryAssist:.25}
  }:{[label]:{}};
  const variants=Object.keys(profiles);
    const cases=[];

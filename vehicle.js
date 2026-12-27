@@ -8,7 +8,7 @@ import {createTransmission,stepTransmission} from './transmission.js?v=20261226g
 // Road-car tuning in SI units; not a measured model of the supplied FBX.
 export const simulationDefaults=Object.freeze({spring:22500,damper:2650,grip:1.32,power:7600,steer:.83,tireModel:'brush',artificialWeightTransfer:false,weightShift:1.0,launch:1.0,physicsPreset:'simulation',assist:0,turnAssist:0,steerResponse:.065,grassBoost:0,recoveryAssist:0,rearGripBias:0});
 export const arcadeOriginalDefaults=Object.freeze({...simulationDefaults,physicsPreset:'arcade',tireModel:'legacy',artificialWeightTransfer:true,assist:.24,turnAssist:.85});
-export const defaults=Object.freeze({...arcadeOriginalDefaults,grip:1.40,assist:.40,turnAssist:1,steerResponse:.045,grassBoost:.08,recoveryAssist:.65,rearGripBias:.035});
+export const defaults=Object.freeze({...arcadeOriginalDefaults,grip:1.32,assist:.24,turnAssist:.85,steerResponse:.045,grassBoost:.02,recoveryAssist:.35,rearGripBias:0});
 export function presetDefaults(preset){return preset==='simulation'?simulationDefaults:defaults;}
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=T.MathUtils.clamp;
 const approach=(a,b,dt,t)=>b+(a-b)*Math.exp(-dt/t);
@@ -93,9 +93,9 @@ export class Vehicle{
   const bodySide=linear.dot(right),bodySlip=Math.atan2(bodySide,Math.max(1.6,speed)),yawRate=angular.dot(up);
   // Only a deliberate countersteer into the direction of travel earns extra
   // lock; ordinary turns, reverse driving and intentional handbrake slides do not.
-  const catchWeight=arcade&&speed>3&&up.y>.65&&!input.hand&&command*bodySlip>0?
+  const catchWeight=arcade&&speed>3&&up.y>.65&&!input.hand&&command*bodySlip>0&&this.hitRecovery<=0?
    this.tune.recoveryAssist*T.MathUtils.smoothstep(Math.abs(bodySlip),.12,.40)*T.MathUtils.smoothstep(roadSpeed,3,8)*Math.min(1,Math.abs(command)*2):0;
-  const response=this.tune.steerResponse??.065;
+  const response=arcade?T.MathUtils.lerp(this.tune.steerResponse??.065,.065,Math.max(T.MathUtils.smoothstep(roadKmh,45,65),T.MathUtils.smoothstep(Math.abs(bodySlip),.08,.22))):.065;
   const tau=Math.abs(command)<.01?(arcade?.105*response/.065:.105):T.MathUtils.lerp(response,.025,catchWeight);
   this.steerCommand=approach(this.steerCommand,command,dt,tau);this.steer=this.steerCommand*lock;
   const surfaceAt=(x,z,speed)=>arcade&&this.track.arcadeSurface?this.track.arcadeSurface(x,z,speed,this.tune.grassBoost):this.track.surface(x,z,speed);

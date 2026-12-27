@@ -33,6 +33,6 @@ test('arcade dry override and map grass use calibrated grip; wet and ice remain 
   t.weather.override=name;assert.ok(Math.abs(t.arcadeSurface(x,z,0,defaults.grassBoost).grip-expected)<1e-9);
  }
  t.weather.override='grass';const dry=t.arcadeSurface(x,z,0,defaults.grassBoost).grip;
- assert.ok(dry>=.78&&dry<=.83);
+ assert.ok(dry>=.70+defaults.grassBoost&&dry<=.75+defaults.grassBoost);
  t.weather.wetness=1;assert.equal(t.arcadeSurface(x,z,0,defaults.grassBoost).grip,.3);
 });
