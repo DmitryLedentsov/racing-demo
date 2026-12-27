@@ -30,10 +30,20 @@ try{
    function tick(cmd={}){race.beforeStep(dt,{...zero,...cmd});world.step();race.afterStep(dt);}
    review.pause();review.reset(4);for(let i=0;i<180;i++)tick();
    const geometry={half:{...v.collider.halfExtents()},radius:v.radius,mounts:v.wheels.map(w=>w.mount.toArray()),tune:{...v.tune},weather:track.weather?{wetness:track.weather.wetness,target:track.weather.target,override:track.weather.override}:null};
-   const variants=[label];
+   const profiles=label==='tuned'?{
+ 'restored':{grip:1.32,assist:.24,turnAssist:.85,steerResponse:.065,grassBoost:0,recoveryAssist:0,rearGripBias:0},
+ 'mild':{grip:1.36,assist:.32,turnAssist:.92,steerResponse:.05,grassBoost:.05,recoveryAssist:.35,rearGripBias:.025},
+ 'mild-no-catch':{grip:1.36,assist:.32,turnAssist:.92,steerResponse:.05,grassBoost:.05,recoveryAssist:0,rearGripBias:.025},
+ 'sharp-stable':{grip:1.32,assist:.40,turnAssist:1,steerResponse:.045,grassBoost:.04,recoveryAssist:.35,rearGripBias:.035},
+ 'sharp-no-catch':{grip:1.32,assist:.40,turnAssist:1,steerResponse:.045,grassBoost:.04,recoveryAssist:0,rearGripBias:.035},
+ 'catch-only':{grip:1.32,assist:.24,turnAssist:.85,steerResponse:.065,grassBoost:0,recoveryAssist:.35,rearGripBias:0},
+ 'sharp-mild':{grip:1.35,assist:.35,turnAssist:.9,steerResponse:.045,grassBoost:.04,recoveryAssist:.2,rearGripBias:.02},
+ 'tuned':{...v.tune}
+ }:{[label]:{}};
+ const variants=Object.keys(profiles);
    const cases=[];
    function prepare(z,km,offset,variant){
-    review.reset(z);
+    Object.assign(v.tune,profiles[variant]);review.reset(z);
     if(offset){const spawn=track.spawnAt(z);v.reset({...spawn,x:spawn.x+offset});}
     world.step();for(let i=0;i<180;i++)tick();
     review.setSpeed(km);
@@ -103,7 +113,7 @@ try{
   results[label]=report;
   console.log('GEOMETRY',label,JSON.stringify(report.geometry));
   console.log('KEYBOARD',label,JSON.stringify({...report.keyboard,frameMs:undefined,medianFrameMs:report.keyboard.frameMs[Math.floor(report.keyboard.frameMs.length/2)],p95FrameMs:report.keyboard.frameMs[Math.floor(report.keyboard.frameMs.length*.95)]}));
-  for(const c of report.cases)console.log('CASE',JSON.stringify({name:c.name,variant:c.variant,peakSlip:c.peakSlip,peakMovingSlip:c.peakMovingSlip,peakYaw:c.peakYaw,minUp:c.minUp,firstRecovery:c.firstRecovery,contactLossSeconds:c.contactLossSeconds,end:c.end,shock:c.shock}));
+  for(const c of report.cases)console.log('CASE',JSON.stringify({name:c.name,variant:c.variant,peakSlip:c.peakSlip,peakMovingSlip:c.peakMovingSlip,peakYaw:c.peakYaw,minUp:c.minUp,firstRecovery:c.firstRecovery,contactLossSeconds:c.contactLossSeconds,end:{speed:c.end.speed,slip:c.end.slip},shock:c.shock}));
   writeFileSync(out+'/results.json',JSON.stringify(results,null,2));
  }
  let maxHeight=0,maxNormalAngle=0,sumHeight=0,sumAngle=0,maxGrip=0;const a=results.original.terrain,b=results.tuned.terrain;
