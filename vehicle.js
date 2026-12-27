@@ -1,11 +1,12 @@
+import {vehicleSpecs,roadDrag} from './vehicle-specs.js';
 import {T,R} from './physics-dependencies.js';
 import {createCrushBounds,crushFace,crushBox} from './chassis-crush.js';
 import {stepWheel} from './wheel-dynamics.js?v=mobile1';
 import {prepareTire} from './tire-models.js?v=20261226surface2';
 import {rutsFor,contactDepth} from './soft-ground.js';
-import {rollingCoefficient} from './surface-physics.js';
-import {createTransmission,stepTransmission} from './transmission.js?v=20261226gear1';
-// Road-car tuning in SI units; not a measured model of the supplied FBX.
+import {rollingCoefficient} from './surface-physics.js?v=drive3';
+import {createTransmission,stepTransmission} from './transmission.js?v=drive3';
+// Shared suspension and driver controls. The default engine tune means 100%.
 export const defaults={spring:22500,damper:2650,grip:1.32,power:7600,steer:.83,tireModel:'brush',artificialWeightTransfer:false,weightShift:1.0,launch:1.0};
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=T.MathUtils.clamp;
 const approach=(a,b,dt,t)=>b+(a-b)*Math.exp(-dt/t);
@@ -27,11 +28,22 @@ export class Vehicle{
  }
  // Model import supplies only dimensions in metres and plain wheel coordinates.
  // Physics owns suspension mounts, wheel radius and the collision shape.
- get nominalWheelY(){return .08-(this.rest-this.mass*9.81/(4*this.tune.spring));}
+ get nominalWheelY(){return this.wheelYForMass(this.mass);}
+ wheelYForMass(mass=1280){return .08-(this.rest-mass*9.81/(4*this.tune.spring));}
  geometryConfig(width,length){
-  return {width,length,radius:this.radius,rest:this.rest,wheels:this.wheels.map(({mount})=>({x:mount.x,y:mount.y,z:mount.z}))};
+  return {profile:this.profile,width,length,radius:this.radius,rest:this.rest,wheels:this.wheels.map(({mount})=>({x:mount.x,y:mount.y,z:mount.z}))};
  }
- configureGeometry({width,length,radius,rest,wheels}){
+ configureGeometry({width,length,radius,rest,wheels,profile=null}){
+  this.profile=profile;
+  this.spec=vehicleSpecs[profile];
+  this.mass=this.spec?.mass??1280;
+  this.drag=this.spec?roadDrag(this.spec):.39;
+  const h=this.spec?.height??1.4,m=this.mass/14;
+  const inertia=this.spec?V(m*(length**2+h*h),m*(width**2+length**2),m*(width**2+h*h)):V(1950,2050,650);
+  this.body.setAdditionalMassProperties(this.mass,V(0,-.12,0),inertia,new T.Quaternion(),true);
+  this.body.setLinearDamping(this.spec?0:.025);
+  this.body.recomputeMassPropertiesFromColliders();
+  this.transmission=createTransmission();this.gear=1;this.rpm=900;
   if(rest!==undefined)this.rest=rest;
   for(let i=0;i<4;i++){
    const mount=this.wheels[i].mount,point=wheels[i];
@@ -88,14 +100,17 @@ export class Vehicle{
   const engaging=Math.abs(drive)>Math.abs(this.throttle);
   const throttleTau=engaging?T.MathUtils.lerp(.075,.022,launchSpeed):.055;
   this.throttle=(brake||disabled)?0:approach(this.throttle,drive,dt,throttleTau);
-  const driven=this.wheels.filter(w=>!w.front&&!w.detached);
-  const wheelOmega=driven.reduce((sum,w)=>sum+w.omega,0)/Math.max(1,driven.length);
+  const frontShare=this.spec?.frontShare??0;
+  const share=w=>(w.front?frontShare:1-frontShare)*.5;
+  let wheelOmega=0,totalShare=0;
+  for(const w of this.wheels)if(!w.detached){wheelOmega+=share(w)*w.omega;totalShare+=share(w);}
+  if(totalShare)wheelOmega/=totalShare;
   const gearbox=stepTransmission(this.transmission,{dt,throttle:this.throttle,direction:drive,speed,wheelOmega,
    power:this.tune.power,launch:this.tune.launch,health:1-this.structuralDamage,disabled,
-   governor:1-T.MathUtils.smoothstep(km,78,100)});
+   spec:this.spec});
   this.gear=gearbox.gear;this.rpm=gearbox.rpm;
   const axleTorque=gearbox.torque;
-  const planar=t.planar.set(linear.x,0,linear.z);b.applyImpulse(t.impulse.copy(planar).multiplyScalar(-(.39*planar.length()+12)*dt),true);
+  const planar=t.planar.set(linear.x,0,linear.z);b.applyImpulse(t.impulse.copy(planar).multiplyScalar(-(this.spec?this.drag*planar.length():.39*planar.length()+12)*dt),true);
   const com=b.worldCom?.()||p,center=t.center.set(com.x,com.y,com.z),down=t.down.copy(up).negate();
   // At speed a large wheel angle scrubs forward momentum instead of turning.
   // Retain full parking lock, then blend to a rolling angle based on lateral acceleration.
@@ -133,7 +148,7 @@ export class Vehicle{
      const compressionSpeed=Math.max(0,(w.prevLength-w.length)/dt);if(wasContact&&compressionSpeed>.65&&roadSpeed>2)w.bump=Math.max(w.bump,clamp((compressionSpeed-.65)*.55,0,1));if(!wasContact&&rate< -1.15)w.bump=Math.max(w.bump,clamp(-rate*.38,0,1));
      const bump=Math.max(0,minLength+.04-raw);w.load=clamp(this.tune.spring*(1-.36*w.wear)*w.compression*inv-c*rate+56000*bump*bump,0,10500);
     }else w.contact=false;}
-   if(!w.contact){w.length=approach(w.length,this.rest+.14,dt,.065);const spin=stepWheel({omega:w.omega,speed:0,radius:this.radius,driveTorque:w.front?0:axleTorque*.5,brakeTorque:input.hand&&!w.front?2200:brake?1500:0,dt});w.omega=spin.omega;w.rotation+=w.omega*dt;w.slip=w.slipFiltered=0;w.launchSmoke=0;}
+   if(!w.contact){w.length=approach(w.length,this.rest+.14,dt,.065);const spin=stepWheel({omega:w.omega,speed:0,radius:this.radius,driveTorque:axleTorque*share(w),brakeTorque:input.hand&&!w.front?2200:brake?1500:0,dt});w.omega=spin.omega;w.rotation+=w.omega*dt;w.slip=w.slipFiltered=0;w.launchSmoke=0;}
   }
   // Anti-roll bars transfer load within each axle without creating vertical lift.
   for(const [li,ri,k] of [[0,1,4550],[2,3,3650]]){const l=this.wheels[li],r=this.wheels[ri];if(!l.contact||!r.contact)continue;const transfer=clamp((l.compression-r.compression)*k,-l.load,r.load);l.load+=transfer;r.load-=transfer;}
@@ -169,7 +184,7 @@ export class Vehicle{
    }
    // Longitudinal force is generated by wheel slip, not directly by the engine.
    // Reserve lateral grip during normal driving; braking gets priority.
-   const driveTorque=w.front?0:axleTorque*.5;
+   const driveTorque=axleTorque*share(w);
    const brakeTorque=hand?2200:brake?(w.front?1800:1300):0;
    const rollingTorque=w.load*rollingCoefficient(surface,w.load,staticLoad)*this.radius;
    const longitudinalCapacity=legacy&&!hand&&!brake?Math.sqrt(Math.max(0,capacity*capacity-fy*fy)):capacity;
@@ -183,7 +198,7 @@ export class Vehicle{
    }
    if(legacy&&(hand||brake)){const left=Math.sqrt(Math.max(0,capacity*capacity-fx*fx));fy=clamp(fy,-left,left);}
    w.omega=spin.omega;w.rotation+=w.omega*dt;
-   const smoke=!w.front&&!hand&&!brake&&w.load>500?clamp((Math.abs(spin.slip)-.15)*1.5,0,1):0;
+   const smoke=share(w)>0&&!hand&&!brake&&w.load>500?clamp((Math.abs(spin.slip)-.15)*1.5,0,1):0;
    w.launchSmoke=approach(w.launchSmoke||0,smoke,dt,smoke>0?.035:.10);
    // Apply the same longitudinal/lateral tire forces as before. Only their
    // moments differ; no extra forward impulse or artificial wheel displacement.
@@ -200,7 +215,7 @@ export class Vehicle{
     b.applyImpulseAtPoint(impulse.multiplyScalar(dt),w.point,true);
    }
    longitudinalForce+=longitudinal.dot(forward)+lateral.dot(forward);
-   if(!w.front&&!brake&&!hand)drivenForce+=fx;
+   if(share(w)>0&&!brake&&!hand)drivenForce+=fx;
    w.slip=clamp(Math.abs(alpha)*2.1+Math.abs(spin.slip),0,1);
    if(w.groundSurface?.softness>0)(field??=rutsFor(this.track)).compact(w.groundX,w.groundZ,surface.softness,w.load/staticLoad,Math.hypot(vf,vs)*dt,w.slip);
   }

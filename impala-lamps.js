@@ -1,5 +1,22 @@
-import {nodeImpalaLamps} from './car-node-materials.js?v=wg1';
+import {nodeImpalaLamps} from './car-node-materials.js?v=drive2';
 import * as T from 'three';
+// Only the bundled Civil atlas gets a legible period plate. Work in its
+// original UV island so it follows dents, mipmaps and rival instancing.
+export function detailCivilAtlas(texture){
+ const canvas=document.createElement('canvas');
+ canvas.width=canvas.height=1024;
+ const ctx=canvas.getContext('2d');
+ ctx.drawImage(texture.image,0,0);
+ // Viewed from -Z, the horizontal texture axis runs right to left.
+ ctx.translate(803,169);ctx.scale(-1,1);
+ ctx.fillStyle='#ded9be';ctx.fillRect(-31,-14,62,28);
+ ctx.strokeStyle='#282f42';ctx.strokeRect(-29.5,-12.5,59,25);
+ ctx.fillStyle='#9f3326';ctx.fillRect(-25,-10,50,2);
+ ctx.fillStyle='#141e33';ctx.textAlign='center';ctx.font='bold 17px monospace';
+ ctx.fillText('NS 079',0,8,53);
+ for(const x of [-26,26])ctx.fillRect(x,-11,2,2);
+ texture.image=canvas;texture.needsUpdate=true;
+}
 // Pixel-space UV rectangles measured on Civil.png (1024x1024).
 // The headlamp island is also reused at the rear, so local Z gates the masks.
 export function impalaLampMaterial(material,levels){
@@ -21,6 +38,8 @@ export function impalaLampMaterial(material,levels){
    float lensB=nsRect(px,vec2(748.,82.),vec2(837.,145.));
    float redA=nsRect(px,vec2(683.,82.),vec2(738.,110.));
    float redB=nsRect(px,vec2(683.,116.),vec2(738.,145.));
+   float plate=nsRect(px,vec2(770.,152.),vec2(837.,186.))*step(nsLampPos.z,-1.7);
+   totalEmissiveRadiance+=plate*diffuseColor.rgb*vec3(.30,.26,.19)*min(nsHead,1.);
    float headMask=max(lensA,lensB)*step(1.7,nsLampPos.z);
    float tailMask=max(redA,redB)*step(nsLampPos.z,-1.7);
    float reverseMask=lensA*step(nsLampPos.z,-1.7);
@@ -28,7 +47,7 @@ export function impalaLampMaterial(material,levels){
    float failed=headMask*(1.-health.x)+max(tailMask,reverseMask)*(1.-health.y);
    diffuseColor.rgb*=1.-.88*failed;
    headMask*=health.x;tailMask*=health.y;reverseMask*=health.y;
-   float glassDetail=.66+.34*sqrt(clamp(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)),0.,1.));
+   float glassDetail=.18+.82*sqrt(clamp(max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b)*2.,0.,1.));
    totalEmissiveRadiance+=glassDetail*(headMask*nsHead*vec3(1.,.79,.49)+tailMask*nsTail*vec3(1.,.025,.008)+reverseMask*nsReverse*vec3(1.,.85,.61));
   #endif
   `);

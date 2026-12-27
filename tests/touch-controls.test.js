@@ -11,18 +11,16 @@ function setup(){
    dataset:{key},parentElement:i<2?steering:pedals,
    classList:{toggle(_,pressed){button.pressed=pressed;}},
    getBoundingClientRect:()=>({left:52*i,right:52*(i+1),top:0,bottom:52}),
-   closest:()=>button,setPointerCapture(){},addEventListener(type,fn){button[type]=fn;}
+   setPointerCapture(){},addEventListener(type,fn){button[type]=fn;}
   };
   return button;
  });
  const pad=createTouchControls(root);
  const down=(i,pointerId)=>buttons[i].pointerdown({pointerId,preventDefault(){}});
  const end=(pointerId,type='pointerup')=>listeners[type]({type,pointerId});
- const move=(pointerId,x)=>listeners.pointermove({pointerId,clientX:x,clientY:20});
- globalThis.document={elementFromPoint:x=>buttons[Math.floor(x/52)]??null};
+ const move=(pointerId,x,y=20)=>listeners.pointermove({pointerId,clientX:x,clientY:y});
  return {pad,buttons,down,end,move};
 }
-test.afterEach(()=>{delete globalThis.document;});
 
 test('independent fingers slide between steering and pedal buttons',()=>{
  const {pad,buttons,down,move,end}=setup();
@@ -44,7 +42,7 @@ test('overlapping touches release only their own control',()=>{
  pad.sampled();end(2);assert.ok(!pad.has('ArrowLeft')&&!pad.hasTaps);
 });
 
-test('a short tap survives until the first simulation step only',()=>{
+test('a short tap is dispatched once to the simulation',()=>{
  const {pad,down,end}=setup();
  down(0,4);end(4);end(4,'lostpointercapture');
  assert.ok(!pad.has('ArrowLeft')&&pad.has('ArrowLeft',true));
@@ -59,4 +57,20 @@ test('cancellation, capture loss and clear do not replay input',()=>{
  assert.ok(!pad.hasTaps&&!pad.has('Space')&&!pad.has('ArrowUp'));
  down(0,3);end(3);down(4,2);pad.clear();end(2);
  assert.ok(!pad.hasTaps&&buttons.every(b=>!b.pressed));
+});
+
+test('thumb can drift vertically and cross the steering divider without dropping gas',()=>{
+ const {pad,down,end,move,buttons}=setup();
+ buttons[0].setPointerCapture=()=>{throw new Error('capture already ended');};
+ down(4,1);down(0,2);pad.sampled();
+ move(2,54,-16);
+ assert.ok(pad.has('ArrowLeft')&&pad.has('ArrowUp'));
+ move(2,74,-16);
+ assert.ok(pad.has('ArrowRight')&&pad.has('ArrowUp'));
+ move(2,50,20);
+ assert.ok(pad.has('ArrowRight'));
+ move(2,74,-60);
+ assert.ok(!pad.has('ArrowRight')&&pad.has('ArrowUp'));
+ move(2,20,20);end(2,'pointercancel');
+ assert.ok(pad.has('ArrowUp')&&!pad.has('ArrowLeft')&&!pad.hasTaps);
 });

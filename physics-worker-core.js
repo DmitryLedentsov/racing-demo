@@ -1,11 +1,12 @@
+import {rutsFor} from './soft-ground.js';
 import {T,R} from './physics-dependencies.js';
-import {Vehicle,steeringLimit} from './vehicle.js?v=mt09';
-import {makeTrack} from './rural-data.js';
+import {Vehicle,steeringLimit} from './vehicle.js?v=drive3';
+import {makeTrack} from './rural-data.js?v=drive3';
 import {createPhysicsStream} from './physics-stream.js?v=mt22';
 import {createRoadPhysics} from './road-physics.js?v=mt09';
-import {createDamagePhysics} from './damage-physics.js?v=mt09';
+import {createDamagePhysics} from './damage-physics.js?v=drive3';
 import {createImpacts} from './impacts.js?v=mt09';
-import {createRaceSimulation} from './race-simulation.js?v=mt19b';
+import {createRaceSimulation} from './race-simulation.js?v=drive3';
 import {STRIDE,DEBRIS_STRIDE} from './simulation-snapshot.js?v=mt08';
 import {Simulation} from './simulation.js?v=mt19';
 const ZERO={gas:0,reverse:0,steer:0,hand:false};
@@ -20,10 +21,10 @@ export async function createWorkerSimulation({cars,mode='race',damageMode='full'
  try{
  const track=makeTrack(),physics=createRoadPhysics(world);
  track.isTerrain=physics.isTerrain;
- for(const k of ['wetness','target','override'])if(weather[k]!==undefined)track.weather[k]=weather[k];
+ for(const k of ['cover','wetness','target','override'])if(weather[k]!==undefined)track.weather[k]=weather[k];
  trace('Track ready; cars begin');const entries=cars.map((config,id)=>{
   const vehicle=new Vehicle(world,track);Object.assign(vehicle.tune,config.tune);vehicle.configureGeometry(config.geometry);
-  return {id,name:NAMES[id],vehicle,active:true,input:ZERO,route:'main',pace:[.25,.9,.45,0,-.55,-.9][id],maxSpeed:[25.5,26.5,25.9,25.2,24.5,23.8][id],aggression:[.62,.90,.48,.83,.68,.39][id],aiClock:0,stuck:0,recover:0,fallen:0};
+  return {id,name:NAMES[id],vehicle,active:true,input:ZERO,route:'main',pace:[.25,.9,.45,0,-.55,-.9][id],aggression:[.62,.90,.48,.83,.68,.39][id],aiClock:0,stuck:0,recover:0,fallen:0};
  });
  trace('Cars ready; damage begin');const player=entries[0].vehicle;
  const damage=createDamagePhysics(world,entries.map(e=>e.vehicle),{geometry:id=>cars[id].damage,emit});
@@ -42,7 +43,7 @@ export async function createWorkerSimulation({cars,mode='race',damageMode='full'
   const sides=[-1,1].map(side=>{const h=world.castRay(ray(heading+side*.47),range,true,R.QueryFilterFlags.EXCLUDE_DYNAMIC,undefined,undefined,e.vehicle.body);return {side,space:h?(h.timeOfImpact??h.toi):range};});
   sides.sort((a,b)=>b.space-a.space);return {distance:hit.timeOfImpact??hit.toi,side:sides[0].side};
  }
- function repair(){impacts.reset();damage.repair();}
+ function repair(){impacts.reset();damage.repair();rutsFor(track).clear();}
  const rules=createRaceSimulation({world,track,player,entries,damage,impacts,repair,stream:()=>{},detectObstacle,steeringLimit});
  // Use the actual starting grid, not the centre of a visual chunk window.
  rules.setMode(mode);
@@ -62,7 +63,7 @@ export async function createWorkerSimulation({cars,mode='race',damageMode='full'
   }
   prepare(true);
  }
- function settings(config){for(let i=0;i<entries.length;i++)Object.assign(entries[i].vehicle.tune,config.tunes[i]);track.weather.target=config.weather.target;track.weather.override=config.weather.override;damage.setMultiplier(config.damageMultiplier);damage.setMode(config.damageMode);}
+ function settings(config){for(let i=0;i<entries.length;i++)Object.assign(entries[i].vehicle.tune,config.tunes[i]);track.weather.cover=config.weather.cover??0;track.weather.target=config.weather.target;track.weather.override=config.weather.override;damage.setMultiplier(config.damageMultiplier);damage.setMode(config.damageMode);}
  function setMode(mode){rules.setMode(mode);prepare(true);}
  function cameraRay({origin,direction,length}){const hit=world.castRay(new R.Ray(origin,direction),length,true,undefined,undefined,undefined,player.body);return hit?(hit.timeOfImpact??hit.toi):null;}
  return {

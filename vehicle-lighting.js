@@ -13,7 +13,7 @@ class CarFinishNodeMaterial extends MeshPhysicalNodeMaterial {
    const indirect=model.indirect.bind(model);
    model.indirect=b=>{
     indirect(b);
-    const fill=mix(.32,.86,smoothstep(-.46,.56,positionLocal.y));
+    const fill=mix(.23,.66,smoothstep(-.46,.56,positionLocal.y));
     b.context.reflectedLight.indirectDiffuse.mulAssign(fill);
     b.context.reflectedLight.indirectSpecular.mulAssign(mix(.68,1,fill));
    };
@@ -36,12 +36,11 @@ function nodeFinish(material,finish,panelFill){
  }else{
   const paint=y.greaterThan(396).and(x.greaterThan(85));
   const trim=y.greaterThan(329).and(y.lessThan(391)).and(x.lessThan(835))
-   .or(x.greaterThan(841).and(y.lessThan(153)))
-   .or(x.greaterThan(686).and(y.lessThan(150)));
-  material.roughnessNode=select(paint,.23,select(trim,.21,.78));
-  material.metalnessNode=select(paint,.12,select(trim,.78,.02));
+   .or(x.greaterThan(841).and(y.lessThan(153)));
+  const lens=x.greaterThan(678).and(x.lessThan(841)).and(y.lessThan(150));
+  material.roughnessNode=select(paint,.31,select(trim,.19,select(lens,.17,.78)));
+  material.metalnessNode=select(trim,.88,0);
   material.clearcoatNode=select(paint,materialReference('clearcoat','float'),0);
-  material.specularIntensityNode=select(paint,1.08,1);
  }
 }
 
@@ -82,18 +81,18 @@ function duskReflections(){
 const civilFinish=`
  vec2 atlas=vec2(vMapUv.x,1.-vMapUv.y)*1024.;
  float coat=0.;
+ metalnessFactor=0.;
  if(atlas.y>396.&&atlas.x>85.){
-  roughnessFactor=.23;
-  metalnessFactor=.12;
+  roughnessFactor=.31;
   coat=1.;
  }else if((atlas.y>329.&&atlas.y<391.&&atlas.x<835.)||
-          (atlas.x>841.&&atlas.y<153.)||
-          (atlas.x>686.&&atlas.y<150.)){
-  roughnessFactor=.21;
-  metalnessFactor=.78;
+          (atlas.x>841.&&atlas.y<153.)){
+  roughnessFactor=.19;
+  metalnessFactor=.88;
+ }else if(atlas.x>678.&&atlas.x<841.&&atlas.y<150.){
+  roughnessFactor=.17;
  }else{
   roughnessFactor=.78;
-  metalnessFactor=.02;
  }
 `;
 const wheelFinish=`
@@ -115,17 +114,20 @@ export function upgradeFinish(base,meshName,environment){
  const wheel=/wheel|tyre|tire/i.test(meshName)&&!/steer/i.test(meshName);
  const civil=base.name.startsWith('Impala Civil /')&&!!base.map;
  const imported=base.name.startsWith('Original FBX /');
- physical.envMapIntensity=imported?1.35:1.2;
+ physical.envMapIntensity=imported?1.35:wheel?1.15:1.55;
  const name=meshName+' '+base.name;
- const trim=/interior|seat|trim|rubber|bottom|suspension|inner|steer|numberplate|bumper/i.test(name);
- const metal=/badge|caliper|chrome|rim/i.test(name);
- const lens=/headlight|taillight|brakelight|blinker|reverse/i.test(meshName);
+ const trim=/interior|seat|trim|rubber|bottom|suspension|inner|steer|column|numberplate|plastic|grille|frame|carpet|leather|wood|carbon|dashboard/i.test(name);
+ const metal=/badge|caliper|chrome|rim|metal/i.test(base.name)||/caliper/i.test(meshName);
+ const lens=/head[_-]?light|tail[_-]?light|brakelight|blinker|reverse/i.test(meshName);
  const paint=!wheel&&!base.transparent&&!trim&&!metal&&!lens;
  physical.clearcoat=paint?1:lens?.55:0;
- physical.clearcoatRoughness=.045;
+ physical.clearcoatRoughness=.105;
  physical.ior=1.5;
- physical.roughness=base.transparent?.09:wheel?.72:metal?.23:lens?.16:paint?.24:.75;
- physical.metalness=base.transparent?.0:metal?.8:paint?.32:.02;
+ physical.roughness=base.transparent?.09:metal?.23:wheel?.72:lens?.16:paint?.31:.75;
+ physical.metalness=base.transparent?.0:metal?.8:0;
+ // Three multiplies the sampled data by the scalar, including metalness.
+ if(physical.roughnessMap)physical.roughness=1;
+ if(physical.metalnessMap)physical.metalness=1;
  if(base.transparent){
   physical.color.setHex(0x9caeb7);
   physical.opacity=.65;physical.roughness=.065;physical.clearcoat=1;
@@ -144,7 +146,7 @@ export function upgradeFinish(base,meshName,environment){
    const chunk='#include <metalnessmap_fragment>';
    shader.fragmentShader=shader.fragmentShader.replace(chunk,chunk+'\n'+(wheel?wheelFinish:civilFinish));
    if(!wheel)shader.fragmentShader=shader.fragmentShader.replace('#include <lights_physical_fragment>',
-    '#include <lights_physical_fragment>\nmaterial.clearcoat*=coat; if(coat>0.) material.specularColor*=1.08;');
+    '#include <lights_physical_fragment>\nmaterial.clearcoat*=coat;');
   }
   // Restrict ambient fill under the body and inside the lower door recesses.
   // Local coordinates keep the shading attached to the chassis on hills.
@@ -153,7 +155,7 @@ export function upgradeFinish(base,meshName,environment){
     '#include <begin_vertex>\npanelHeight=position.y;');
    shader.fragmentShader='varying float panelHeight;\n'+shader.fragmentShader.replace('#include <aomap_fragment>',`
     #include <aomap_fragment>
-    float fill=mix(.32,.86,smoothstep(-.46,.56,panelHeight));
+    float fill=mix(.23,.66,smoothstep(-.46,.56,panelHeight));
     reflectedLight.indirectDiffuse*=fill;
     reflectedLight.indirectSpecular*=mix(.68,1.,fill);
    `);
@@ -247,7 +249,7 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
    const pair=variants.get(mesh);
    for(const material of [pair?.original||mesh.material,pair?.enhanced].flat()){
     if(!material)continue;
-    textures.add(material.map);textures.add(material.emissiveMap);
+    for(const slot of ['map','normalMap','bumpMap','roughnessMap','metalnessMap','emissiveMap','alphaMap'])textures.add(material[slot]);
     material.dispose();
    }
    variants.delete(mesh);

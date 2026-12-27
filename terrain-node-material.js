@@ -1,9 +1,9 @@
-import {attribute,uv,texture,textureMatrix,vec3,vec4,mix,sin,If,Fn} from 'three/tsl';
+import {reference,positionWorld,cameraPosition,smoothstep,attribute,uv,texture,textureMatrix,vec3,vec4,mix,sin,If,Fn} from 'three/tsl';
 import {RetroLambertNodeMaterial} from './retro-node-materials.js?v=wg1';
 
 // Match the original map_fragment, including explicit gradients outside
 // the non-uniform branches and the shared meadow texture UV transform.
-export function terrainNodeMaterial(tex){
+export function terrainNodeMaterial(tex,weather){
  const m=new RetroLambertNodeMaterial({color:0xffffff,map:tex.ShortForestGrass});
  const meadowMap=texture(tex.ShortForestGrass);
  m.colorNode=Fn(()=>{
@@ -26,7 +26,21 @@ export function terrainNodeMaterial(tex){
    road.assign(mix(dirt,gravel,blend.g.mul(.65)));
    road.rgb.mulAssign(vec3(.96,.88,.76));
   });
-  return mix(ground,road,blend.r);
+  const result=mix(ground,road,blend.r).toVar();
+  const cover=reference('cover','float',weather);
+  If(cover.lessThan(0),()=>{
+   const snow=vec3(.75,.83,.94).mul(result.g.mul(.45).add(.71).sub(blend.r.mul(.13)));
+   result.rgb.assign(mix(result.rgb,snow,cover.negate().sqrt().mul(.94)));
+  }).ElseIf(cover.greaterThan(0),()=>{
+   const {x,z}=positionWorld;
+   const basin=sin(x.mul(.91).add(z.mul(.38))).add(sin(z.mul(.61).sub(x.mul(.47)))).add(sin(x.mul(2.07).sub(z.mul(.82))).mul(.38));
+   const pool=smoothstep(0,.22,basin.sub(1.82).add(cover.mul(.93))).mul(blend.r);
+   const grazing=cameraPosition.sub(positionWorld).normalize().y.abs().oneMinus();
+   const ripple=sin(z.mul(47).add(sin(x.mul(7))).add(sin(z.mul(8)).mul(.6))).mul(.09).add(.91);
+   const sky=vec3(.027,.031,.047).add(vec3(.25,.18,.23).mul(grazing.pow(4))).mul(ripple);
+   result.rgb.assign(mix(result.rgb.mul(cover.mul(.33).oneMinus()),sky,pool.mul(.74)));
+  });
+  return result;
  })();
  return m;
 }

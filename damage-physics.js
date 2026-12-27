@@ -83,7 +83,9 @@ export function createDamagePhysics(world,vehicles,{geometry,emit=()=>{}}){
   const foldPoint=local.clone().add(V(0,.48,-end*.55));
   const foldDirection=V(inward.x*.25,.85,-end*.52).normalize();
   const foldRadius=radius*1.12;
-  send(vehicle,{type:'dent',local:local.toArray(),inward:inward.toArray(),radius,depth,limit,foldWeight,foldPoint:foldPoint.toArray(),foldDirection:foldDirection.toArray(),foldRadius});
+  const shatter=speed*Math.sqrt(multiplier)>=7;
+  const {x,y,z}=vehicle.body.linvel();
+  send(vehicle,{type:'dent',shatter,velocity:shatter?{x,y,z}:null,local:local.toArray(),inward:inward.toArray(),radius,depth,limit,foldWeight,foldPoint:foldPoint.toArray(),foldDirection:foldDirection.toArray(),foldRadius});
   const mark=vehicle.scars.pop();
   mark.set(local.x,local.y,local.z,Math.min(1.1,(.39+strength*.34)*Math.sqrt(multiplier)));vehicle.scars.unshift(mark);
   for(let i=0;i<4;i++){

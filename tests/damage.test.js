@@ -221,3 +221,22 @@ test('Full compresses physical front only; repair restores collider and mass',t=
  assert.ok(Math.abs(a.body.mass()-mass)<1e-4);
  damage.repair();assert.ok(Math.abs(a.collider.halfExtents().z-1.91)<1e-5);
 });
+
+test('only a hard impact removes the facing window, repair restores its buffer',t=>{
+ const {a,entries,damage,scene}=fixture(t);
+ const [front,rear]=['Windshield','Rear glass'].map(name=>{
+  const mesh=new T.Mesh(new T.PlaneGeometry(1,.4));mesh.name=name;
+  entries[0].view.parts.body.add(mesh);return mesh;
+ });
+ const f=front.geometry,r=rear.geometry;
+ damage.setMode('visual');
+ for(const speed of [3,9]){
+  const point=new T.Vector3(0,.1,2).applyQuaternion(a.current.q).add(a.current.p);
+  damage.record({a,point,normal:new T.Vector3(0,0,1),impulse:a.mass*speed});
+  damage.step(dt);
+  assert.equal(front.geometry===f,speed===3);
+  assert.equal(rear.geometry,r);
+ }
+ assert.ok(scene.children.some(o=>o.isInstancedMesh));
+ damage.repair();assert.equal(front.geometry,f);assert.equal(scene.children.length,0);
+});

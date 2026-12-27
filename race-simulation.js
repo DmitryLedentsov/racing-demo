@@ -1,4 +1,4 @@
-import {START_Z,COUNTDOWN,zoneAt,clearance,decideRound,spawnGrid,botCommand} from './race-core.js?v=20261225v';
+import {START_Z,COUNTDOWN,zoneAt,clearance,decideRound,spawnGrid,botCommand} from './race-core.js?v=drive3';
 const ZERO={gas:0,reverse:0,steer:0,hand:false};
 // Race rules and AI own their state; presentation is notified through hooks.
 export function createRaceSimulation({world,track,player,entries,damage,impacts,repair,stream,detectObstacle,steeringLimit,onMode=()=>{},onActive=()=>{},onResetBegin=()=>{},onResetEntry=()=>{},onResetEnd=()=>{},onFree=()=>{},onStart=()=>{}}){

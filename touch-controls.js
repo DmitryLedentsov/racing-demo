@@ -28,14 +28,20 @@ export function createTouchControls(root){
   const finger=fingers.get(e.pointerId);
   if(!finger)return;
   const {clientX:x,clientY:y}=e;
-  let next=document.elementFromPoint(x,y)?.closest('button[data-key]')??null;
-  if(next?.parentElement!==finger.group)next=null;
-  if(next===finger.button)return;
-  // Tolerate slight drift beyond the outside edge of a small button.
-  if(!next&&finger.button){
-   const r=finger.button.getBoundingClientRect();
-   if(x>=r.left-10&&x<=r.right+10&&y>=r.top-10&&y<=r.bottom+10)return;
+  // Keep the thumb on the steering axis above/below the buttons. A
+  // small dead band around the divider prevents flips from contact jitter.
+  let next=null;
+  for(const button of buttons){
+   if(button.parentElement!==finger.group)continue;
+   const steering=channel[button.dataset.key]==='steer';
+   const r=button.getBoundingClientRect();
+   const margin=steering?Math.min(32,(r.bottom-r.top)*.5):10;
+   if(y<r.top-margin||y>r.bottom+margin)continue;
+   const edge=steering?4:0;
+   if(x>=r.left+edge&&x<=r.right-edge){next=button;break;}
+   if(button===finger.button&&x>=r.left-10&&x<=r.right+10)next=button;
   }
+  if(next===finger.button)return;
   assign(e.pointerId,finger.group,next);
  }
  function end(e){
@@ -45,19 +51,22 @@ export function createTouchControls(root){
   const tap=e.type==='pointerup'&&key&&!finger.sampled&&active.get(axis)===finger;
   fingers.delete(e.pointerId);
   refresh();
-  // Preserve a completed sub-frame tap for exactly one physics step.
+  // Forward a completed sub-frame tap to the simulation exactly once.
   // Never replay a cancelled gesture or override another held button.
   if(tap&&!active.has(axis))taps.set(axis,key);
  }
  for(const button of buttons){
   button.addEventListener('pointerdown',e=>{
    e.preventDefault();
-   button.setPointerCapture(e.pointerId);
+   // A delayed pointerdown can arrive after the platform ended capture.
+   // Window listeners still handle releases outside the originating pad.
+   try{button.setPointerCapture?.(e.pointerId);}catch{/* No active pointer. */}
    assign(e.pointerId,button.parentElement,button);
   });
  }
- root.addEventListener('pointermove',move);
- for(const type of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(type,end);
+ const events=root.ownerDocument?.defaultView??root;
+ events.addEventListener('pointermove',move,true);
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])events.addEventListener(type,end,true);
  for(const type of ['selectstart','contextmenu'])root.addEventListener(type,e=>e.preventDefault());
 
  return {

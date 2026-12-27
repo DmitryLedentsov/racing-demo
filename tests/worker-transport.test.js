@@ -33,3 +33,29 @@ for(const delay of [10,20,50,100,300])test(`latest snapshot after ${delay} ms si
  sender.ack(second.sequence,{slot:first.slot,buffer:first.snapshot.buffer});const third=messages.shift();assert.equal(third.snapshot.tick,tick);assert.equal(third.slot,first.slot);
  sender.ack(third.sequence,{slot:second.slot,buffer:second.snapshot.buffer});assert.equal(messages.length,0);assert.equal(misses,0);
 });
+
+test('a short steering tap lasts four physics ticks, pedals still last one',()=>{
+ const controls=createInputReceiver(),idle={gas:0,steer:0};
+ controls.receive({input:idle,tap:{steer:1,gas:1}});
+ assert.deepEqual(controls.step().input,{gas:1,steer:1});
+ controls.receive({input:idle});
+ for(let i=0;i<3;i++)assert.deepEqual(controls.step().input,{gas:0,steer:1});
+ assert.deepEqual(controls.step().input,idle);
+ controls.receive({input:idle,tap:{steer:-1}});controls.clear();
+ assert.equal(controls.step().input.steer,0);
+});
+
+test('steering reversal cancels buffered taps both in flight and between steps',()=>{
+ const messages=[],sender=createInputSender(m=>messages.push(m)),receiver=createInputReceiver();
+ sender.update({gas:1,steer:0});
+ sender.update({gas:1,steer:0},{steer:1});
+ sender.update({gas:1,steer:-1});sender.ack(1);
+ receiver.receive(messages[1]);
+ assert.deepEqual(receiver.step().input,{gas:1,steer:-1});
+ receiver.receive({input:{steer:0},tap:{steer:1}});
+ assert.equal(receiver.step().input.steer,1);
+ receiver.receive({input:{steer:-1}});
+ assert.equal(receiver.step().input.steer,-1);
+ receiver.receive({input:{steer:0}});
+ assert.equal(receiver.step().input.steer,0);
+});

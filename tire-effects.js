@@ -39,7 +39,15 @@ export function createTireEffects(scene,track,vehicle,renderer,nodeMaterials=ren
   sg.attributes.position.needsUpdate=sg.attributes.color.needsUpdate=true;}
 
  const screen=new T.Vector2();
- return {impact,get impactCount(){return impactCount;},get emittedCount(){return next;},update(dt,rivals=[],state=vehicle){updateSparks(dt);
+ function reset(){
+  // Retain GPU buffers and materials. Clear also the invisible slots, otherwise
+  // stale marks or sparks reappear when the next particle wakes the pool.
+  marks.count=mark=next=clock=sparkNext=impactCount=0;last.fill(null);
+  life.fill(0);opacity.fill(0);p.fill(1e5);sparkLife.fill(0);sp.fill(0);sc.fill(0);
+  particles.visible=sparks.visible=false;
+  for(const attr of [g.attributes.position,g.attributes.opacity,sg.attributes.position,sg.attributes.color])attr.needsUpdate=true;
+ }
+ return {reset,impact,get impactCount(){return impactCount;},get emittedCount(){return next;},update(dt,rivals=[],state=vehicle){updateSparks(dt);
   clock+=dt;const v=state.velocity??vehicle.body.linvel(),speed=state.speed||0;renderer.getDrawingBufferSize(screen);particles.material.uniforms.screen.value=screen.y;
   while(clock>=.030){clock-=.030;state.wheels.forEach((w,i)=>{const surface=w.contact?(w.groundSurface||track.surface(w.point.x,w.point.z)):null,dust=surface?.loose===true||['water','mud','snow'].includes(surface?.particle);const launch=w.contact&&!w.front?(w.launchSmoke||0):0;if(w.contact&&["water","mud","snow"].includes(surface?.particle)&&(speed>1.5||launch>.12)){const count=Math.min(5,Math.ceil(speed*.16+launch*3));for(let j=0;j<count;j++)emit(w,v,true); }else if(launch>.12){const count=Math.min(4,Math.ceil(launch*4));for(let j=0;j<count;j++)emit(w,v,dust,launch>.45&&surface.name==='COUNTRY ROAD');}else if(w.contact&&speed>7&&(dust||w.slip>.28)){if(Math.random()<Math.min(1,(dust?.65:w.slip)*1.2)){emit(w,v,dust);if(w.slip>.6)emit(w,v,dust);}}if(w.contact&&dust&&(w.bump||0)>.32&&speed>9){emit(w,v,true);if(w.bump>.65)emit(w,v,true);}if(w.contact&&((w.rutDepth>.015&&speed>1)||(!dust&&speed>7&&w.slip>.38)||(speed>2&&launch>.55)||(dust&&speed>9&&w.slip>.48)))markWheel(w,i);else last[i]=null;});
    // One shared pool; rivals emit fewer particles than the player. No per-bot GPU buffers.

@@ -94,7 +94,7 @@ export function setupGarage(bundled,load){
    current=id;
    if(manual)sources.set(id,manual);
    options();
-   status.textContent=source.label+(result.missing?' · '+result.missing+' missing textures':'');
+   status.textContent=(result.label??source.label)+(result.missing?' · '+result.missing+' missing textures':'');
   }catch(err){
    select.value=current;status.textContent=err.message||'Cannot load car';
   }finally{lock(false);select.blur();input.blur();}

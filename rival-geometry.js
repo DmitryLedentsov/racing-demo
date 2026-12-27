@@ -14,8 +14,9 @@ function rivalGeometry(source){
 function glassGeometry(panes){
  const key=panes[0].geometry;
  if(windows.has(key))return windows.get(key);
- const positions=[],normals=[],indices=[];
+ const positions=[],normals=[],indices=[],ranges=[];
  for(const pane of panes){
+  const start=indices.length;
   const g=pane.geometry,{position,normal}=g.attributes;
   const {nx,ny}=g.userData.glassGrid;
   const stride=4,base=positions.length/3,cols=nx/stride+1;
@@ -29,8 +30,10 @@ function glassGeometry(panes){
    if(g.index.getX(1)===1)indices.push(a,b,c,b,d,c);
    else indices.push(a,c,b,b,c,d);
   }
+  ranges.push({start,count:indices.length-start,name:pane.name});
  }
  const g=new T.BufferGeometry();
+ g.userData.panes=ranges;
  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
  g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
  g.setIndex(indices);g.computeBoundingBox();g.computeBoundingSphere();

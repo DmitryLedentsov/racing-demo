@@ -1,4 +1,5 @@
-// Automatic five-speed gearbox. Angular velocities are rad/s, torques Nm.
+import {engineTorque} from './vehicle-specs.js';
+// Default five-speed gearbox. Angular velocities are rad/s, torques Nm.
 const RAD = Math.PI / 30;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const ratios = [3.50, 2.19, 1.52, 1.13, .86];
@@ -8,7 +9,7 @@ export function createTransmission() {
  return {gear:1, omega:900*RAD, shift:0, cooldown:0};
 }
 export function stepTransmission(state, {dt, throttle, direction, speed, wheelOmega,
- power=7600, launch=1, health=1, disabled=false, governor=1}) {
+ power=7600, launch=1, health=1, disabled=false, spec=null}) {
  const pedal=clamp(Math.abs(throttle),0,1);
  state.shift=Math.max(0,state.shift-dt);
  state.cooldown=Math.max(0,state.cooldown-dt);
@@ -17,6 +18,7 @@ export function stepTransmission(state, {dt, throttle, direction, speed, wheelOm
  if(desired && Math.sign(state.gear)!==desired && Math.abs(speed)<1.2 && Math.abs(wheelOmega)<8){
   state.gear=desired;state.shift=.22;state.cooldown=.65;
  }
+ if(spec)return driveProfile(state,spec,dt,pedal,!desired||desired===Math.sign(state.gear),wheelOmega,power,launch,health);
  let ratio=ratioFor(state.gear);
  const shaftRPM=Math.max(0,wheelOmega*ratio/RAD);
  if(state.gear>0 && !state.cooldown && !state.shift){
@@ -32,7 +34,7 @@ export function stepTransmission(state, {dt, throttle, direction, speed, wheelOm
  const cut=clamp((6500-rpm)/350,0,1);
  const matching=!desired || desired===Math.sign(state.gear);
  const effectivePedal=matching?pedal:0;
- const combustion=peak*curve*effectivePedal*cut*health*governor;
+ const combustion=peak*curve*effectivePedal*cut*health;
  const drag=12+.018*state.omega;
  const idle=clamp((900-rpm)*.35,0,peak*.5);
  const shaft=wheelOmega*ratio;
@@ -42,4 +44,29 @@ export function stepTransmission(state, {dt, throttle, direction, speed, wheelOm
  const clutch=clamp((state.omega-shaft)*3.2,-limit,limit);
  state.omega=clamp(state.omega+(combustion+idle-drag-clutch)*dt/.32,750*RAD,7000*RAD);
  return {gear:state.gear,rpm:state.omega/RAD,torque:clutch===0?0:clutch*ratio*.90};
+}
+
+// Automatic driver for a model-specific gearbox. The clutch slips at launch,
+// disconnects while shifting and locks to the driven wheels at road speed.
+function driveProfile(state,spec,dt,pedal,matching,wheelOmega,power,launch,health){
+ const ratio=()=>spec.finalDrive*(state.gear<0?-spec.reverse:spec.gears[state.gear-1]);
+ const shaft=()=>Math.max(0,wheelOmega*ratio()/RAD);
+ const up=spec.shiftRPM*(.50+.50*pedal);
+ if(state.gear>0&&!state.cooldown&&!state.shift){
+  let next=state.gear;
+  if(next<spec.gears.length&&shaft()>up)next++;
+  else if(next>1&&shaft()<up*.56&&shaft()*spec.gears[next-2]/spec.gears[next-1]<up*.90)next--;
+  if(next!==state.gear){
+   state.gear=next;state.shift=spec.shiftTime;state.cooldown=state.shift+.32;
+  }
+ }
+ const idle=850,slip=idle+(spec.launchRPM-idle)*pedal*launch;
+ const demand=Math.max(slip,shaft());
+ state.omega+=(Math.min(demand,spec.redline)*RAD-state.omega)*(1-Math.exp(-dt/.066));
+ const rpm=state.omega/RAD;
+ if(state.shift||!matching)return {gear:state.gear,rpm,torque:0};
+ const ignition=clamp((spec.redline-shaft())/240,0,1);
+ const torque=engineTorque(spec,rpm)*pedal*health*ignition*power/7600;
+ const drag=(1-pedal)*clamp((shaft()-idle)/600,0,1)*(9+.003*rpm);
+ return {gear:state.gear,rpm,torque:(torque-drag)*ratio()*spec.efficiency};
 }

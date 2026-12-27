@@ -28,9 +28,9 @@ export function nodeScratches(m,vehicle){
   return result;
  })();
 }
-export function nodeBrake(m,levels){
+export function nodeLamp(m,levels,head){
  const health=live(levels.health,'vec4');
- m.emissiveNode=baseEmission(m).add(vec3(1,.012,.003).mul(live(levels.tail,'float')).mul(select(positionLocal.x.lessThan(0),health.z,health.w)));
+ m.emissiveNode=baseEmission(m).add((head?vec3(1,.81,.55):vec3(1,.012,.003)).mul(live(head?levels.head:levels.tail,'float')).mul(select(positionLocal.x.lessThan(0),head?health.x:health.z,head?health.y:health.w)));
 }
 export function nodeImpalaLamps(m,levels){
  if(!m.map)return;
@@ -47,6 +47,7 @@ export function nodeImpalaLamps(m,levels){
  const base=baseColor(m);
  const darkened=base.rgb.mul(failed.mul(.88).oneMinus());
  m.colorNode=vec4(darkened,base.a);
- const detail=darkened.dot(vec3(.2126,.7152,.0722)).clamp().sqrt().mul(.34).add(.66);
- m.emissiveNode=baseEmission(m).add(detail.mul(head.mul(h).mul(live(levels.head,'float')).mul(vec3(1,.79,.49)).add(tail.mul(t).mul(live(levels.tail,'float')).mul(vec3(1,.025,.008))).add(reverse.mul(t).mul(live(levels.reverse,'float')).mul(vec3(1,.85,.61)))));
+ const plate=rect(770,152,837,186).mul(rear).mul(live(levels.head,'float').min(1));
+ const detail=darkened.r.max(darkened.g).max(darkened.b).mul(2).clamp().sqrt().mul(.82).add(.18);
+ m.emissiveNode=baseEmission(m).add(darkened.mul(plate).mul(vec3(.30,.26,.19))).add(detail.mul(head.mul(h).mul(live(levels.head,'float')).mul(vec3(1,.79,.49)).add(tail.mul(t).mul(live(levels.tail,'float')).mul(vec3(1,.025,.008))).add(reverse.mul(t).mul(live(levels.reverse,'float')).mul(vec3(1,.85,.61)))));
 }

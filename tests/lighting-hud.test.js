@@ -109,3 +109,16 @@ test('WebGPU car finishes upload scalar baked AO as float32 and keep the origina
  assert.equal(sun.shadow.autoUpdate,false);
  assert.equal(sun.shadow.needsUpdate,true);
 });
+
+test('data maps retain full scale and the steering column stays uncoated',async()=>{
+ const {MeshStandardNodeMaterial}=await import('three/webgpu');
+ for(const Material of [T.MeshStandardMaterial,MeshStandardNodeMaterial]){
+  const base=new Material({name:'Original FBX / Tire',map:new T.Texture(),
+   metalnessMap:new T.Texture(),roughnessMap:new T.Texture(),normalMap:new T.Texture()});
+  const wheel=upgradeFinish(base,'Wheel',new T.Texture());
+  for(const key of ['metalnessMap','roughnessMap','normalMap'])assert.equal(wheel[key],base[key]);
+  assert.equal(wheel.metalness,1);assert.equal(wheel.roughness,1);
+  const column=upgradeFinish(new Material({name:'Impala Civil / Civil',map:new T.Texture()}),'Column',null);
+  assert.equal(column.clearcoat,0);
+ }
+});

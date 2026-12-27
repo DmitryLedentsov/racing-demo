@@ -68,3 +68,23 @@ body:has(#perfHUD:not([hidden])) .tag{visibility:hidden}
 #perfWorker{white-space:pre-line;font-size:10px;line-height:1.35;color:#ffbf91}
 #perfWorker:empty{display:none}
 @media(max-width:559px){#perfHUD:has(#perfWorker:not(:empty)) ~ :is(#raceHUD,#radioHUD){top:170px}}
+
+@media (pointer:coarse), (any-pointer:coarse) {
+ #touch {
+  display:flex;
+  position:absolute;
+  justify-content:space-between;
+  bottom:max(16px,env(safe-area-inset-bottom));
+  left:max(12px,env(safe-area-inset-left));
+  right:max(12px,env(safe-area-inset-right));
+ }
+ #telemetry {bottom:calc(max(16px,env(safe-area-inset-bottom)) + clamp(58px,12vh,80px) + 10px)}
+ #touch > div {display:flex}
+ #touch button {
+  pointer-events:auto;
+  width:clamp(44px,17vw,80px);
+  height:clamp(58px,12vh,80px);
+  background:#1a1419a0;
+ }
+ #panel {z-index:2}
+}

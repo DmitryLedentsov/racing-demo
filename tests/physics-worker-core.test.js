@@ -23,5 +23,13 @@ test('headless worker core initializes, steps, changes mode and resets',{timeout
   core.reset();assert.equal(core.snapshot().race.mode,'free');
   core.settings({tunes:cars.map(c=>c.tune),weather:{target:1,override:'auto'},damageMode:'off',damageMultiplier:1});
   assert.equal(core.snapshot().race.damageMode,'off');
+  for(const cover of [-1,0]){
+   core.settings({tunes:cars.map(c=>c.tune),weather:{cover,target:0,override:'auto'},damageMode:'off',damageMultiplier:1});
+   core.reset();while(!core.prepare())await turn();
+   for(let i=0;i<60;i++)core.step(zero);
+   const contacts=core.snapshot().surfaces[0].filter(Boolean);
+   assert.ok(contacts.length>0);
+   assert.ok(contacts.every(surface=>(surface.particle==='snow')===(cover<0)));
+  }
  }finally{core.dispose();}
 });

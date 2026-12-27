@@ -1,6 +1,6 @@
 import {BackSide} from 'three';
 import {MeshBasicNodeMaterial} from 'three/webgpu';
-import {Fn,uv,vec2,vec3,vec4,float,fract,floor,dot,sin,mix,normalize,max,atan,asin,clamp,smoothstep,exp,pow,length,step,texture,positionLocal,varying} from 'three/tsl';
+import {Fn,uniform,If,uv,vec2,vec3,vec4,float,fract,floor,dot,sin,mix,normalize,max,atan,asin,clamp,smoothstep,exp,pow,length,step,texture,positionLocal,varying} from 'three/tsl';
 
 // Same stationary five-octave field as the GLSL sky, including column-major rotation.
 const hash=Fn(([p])=>fract(sin(dot(p,vec2(127.1,311.7))).mul(43758.5453)));
@@ -25,7 +25,8 @@ export function cloudFieldNodeMaterial(){
 }
 export function skyNodeMaterial(clouds){
  const m=new MeshBasicNodeMaterial({side:BackSide,depthWrite:false,depthTest:true,toneMapped:false,fog:false});
- const dir=varying(positionLocal);
+ const dir=varying(positionLocal),probeSky=uniform(false);
+ m.uniforms={probeSky};
  m.fragmentNode=Fn(()=>{
   const d=normalize(dir).toVar(),h=max(0,d.y),v=vec2(atan(d.z,d.x).div(6.283185).add(.5),asin(clamp(d.y,-1,1)).div(3.14159).add(.5)).toVar();
   const c=mix(vec3(.12,.068,.095),vec3(.012,.023,.066),smoothstep(0,.66,h)).toVar();
@@ -41,6 +42,11 @@ export function skyNodeMaterial(clouds){
   const moonDir=normalize(vec3(-.25,.25,1)),md=length(d.sub(moonDir));
   const moon=float(1).sub(smoothstep(.027,.030,md)),cut=float(1).sub(smoothstep(.027,.030,length(d.sub(normalize(moonDir.add(vec3(.012,.004,.003)))))));
   c.addAssign(vec3(.27,.29,.34).mul(exp(md.mul(-18))).add(vec3(1.6,1.3,1.02).mul(moon.mul(float(1).sub(cut)))));
+  If(probeSky,()=>{
+   c.mulAssign(smoothstep(.43,.64,field.r).mul(6).add(1.6).add(exp(md.mul(-5)).mul(3)));
+   const rim=smoothstep(0,.075,d.y.sub(.31).sub(d.x.mul(.08)).sub(neb.sub(.5).mul(.12)).abs()).oneMinus();
+   c.addAssign(vec3(.78,.89,1).mul(rim).mul(smoothstep(.35,.64,field.r)));
+  });
   return vec4(mix(c,vec3(.024,.022,.035),smoothstep(.04,.20,d.y.negate())),1);
  })();
  return m;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {catalog} from '../car-catalog.js';
-import {modelYaw,wheelName} from '../car-import.js';
+import {modelYaw,wheelName,splitAxles} from '../car-import.js';
 
 test('folder entries resolve relative to the game, preserve case and isolate textures',()=>{
  const cars=catalog(['road.FBX','road.FBX','road.webp','Sub dir/road.fbx','Sub dir/wheel.png',
@@ -37,4 +37,18 @@ test('named front wheels point down +Z after import along any horizontal axis',(
 test('named bumpers resolve orientation when wheel names carry no direction',()=>{
  assert.ok(orientation(['Bumper_Front','Headlights','Bumper_Rear','TailLights'],new T.Vector3(1,0,0)).z>.999);
  assert.ok(orientation(['Wheel_0','Wheel_1','Wheel_2','Wheel_3'],new T.Vector3(0,0,1)).z>.999);
+});
+
+test('paired axle geometry is separated without losing groups or UVs',()=>{
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute([-1,0,0,-1,1,0,-1,0,1,1,0,0,1,1,0,1,0,1],3));
+ g.setAttribute('uv',new T.Float32BufferAttribute([0,0,0,1,1,0,1,1,1,0,0,1],2));
+ g.setIndex([0,1,2,3,4,5]);g.addGroup(0,3,2);g.addGroup(3,3,1);
+ const axle=new T.Mesh(g),wheels=splitAxles([axle,axle]);
+ assert.equal(wheels.length,4);
+ assert.deepEqual(wheels.map(m=>m.geometry.groups[0].materialIndex),[2,1,2,1]);
+ assert.equal(wheels[1].geometry.attributes.uv.getX(0),1);
+ assert.equal(wheels[0].geometry.boundingBox.max.x,-1);
+ g.setIndex([0,1,3,3,4,5]);
+ assert.equal(splitAxles([axle,axle]).length,2);
 });

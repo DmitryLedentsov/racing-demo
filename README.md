@@ -24,14 +24,18 @@ Matching Off, FXAA or MSAA settings share one scene draw. Mixed modes and TAA us
 
 ## Performance and vehicle lighting
 
-The Workshop scales the 3D render resolution relative to the selected image quality. The default is 100%. The HUD stays at browser resolution. Original anisotropy preserves each texture’s setting. Three.js r188 skips anisotropy for nearest magnification, including the rural textures. Grass distance defaults to 175 m and can be set to zero. HDR defaults to Auto when the device supports floating-point colour buffers. Bloom follows HDR in Auto mode and can also be forced on or off. If the requested HDR format conflicts with your selected AA modes, the previous format stays active.
+The Workshop scales the 3D render resolution relative to the selected image quality. The default is 100%. The HUD stays at browser resolution. Original anisotropy preserves each texture’s setting. Clean 3D uses linear magnification so rural textures qualify for anisotropic filtering. The two retro styles retain nearest magnification. Grass distance defaults to 175 m and can be set to zero. HDR defaults to Auto when the device supports floating-point colour buffers. Bloom follows HDR in Auto mode and can also be forced on or off. If the requested HDR format conflicts with your selected AA modes, the previous format stays active.
+
+For a high-density phone start with **Clean 3D**, **Original limits**, **100%** and **Sharpness** at 0.5. The slider adjusts local contrast before tone mapping with four extra texture reads in the existing output pass. Zero disables the filter. MSAA smooths polygon edges. The amount of texture detail still depends on the frame size shown in the Workshop.
+
+**Balanced** caps the ratio at 1.25, so a phone with DPR 2 renders 56% more pixels than at 1×. Try 85% of Balanced for about 1.06×. **Fixed 1.5×** retains the old Native setting. Leave the renderer pixel ratio at one because the game sizes the canvas and render targets together.
 
 Press F3 or use **Workshop → Performance panel** to show the frame graph. FPS and mean frame time use actual animation intervals over about half a second. P99 is the 99th percentile of the last 240 frame times. The graph shows the most recent 120 intervals, capped visually at 50 ms, with guides at 60 and 30 FPS. Larger displays also show draw calls and triangles for the latest sampled frame, including post-processing and shadow passes. The panel starts hidden. Toggle it off and on to start a fresh measurement after shaders have warmed up.
 
 Press T and choose **Vehicle lighting**. Changes apply immediately and reset temporal history.
 
 - **Original** keeps the default materials and soft underbody shadow.
-- **PBR + Lighting + Reflections + Shadows** enables enhanced materials, static dusk reflections, tire contact shadows and the shared 1024 × 1024 dynamic vehicle shadow map together. Both AA layers use the same map.
+- **PBR + Lighting + Reflections + Shadows** enables enhanced materials, a static HDR capture of the starting scenery with a dusk fallback, tire contact shadows and the shared 1024 × 1024 dynamic vehicle shadow map together. Both AA layers use the same map.
 
 ## Player car
 
@@ -42,7 +46,9 @@ Open **Workshop → Player car** with T. Choose the Impala, Retro Car, or a mode
 - On a static host without directory listings, run `python3 tools/index_cars.py` from the game root after adding, removing or renaming files. Publish the resulting `assets/cars/catalog.json` together with the models and textures. The game downloads the selected model on demand.
 - **Import local files** opens the original file picker for one FBX and its images. This option lasts for the current page session.
 
-Each model needs four separate wheels. Names such as `Wheel_FL`, `Wheel_FR`, `Wheel_RL`, `Wheel_RR` or `WheelStock_FL` let the importer align the front with +Z before setting up the steering axle. Named front and rear bumpers or lights provide a fallback. With no directional names, the loader keeps its previous long-axis convention.
+The importer pairs colour maps with matching normal, height, roughness and metalness files, for example `UCB_BOTTOM_DIF.png`, `UCB_BOTTOM_nrm.png`, `UCB_BOTTOM_rough.png` and `UCB_BOTTOM_met.png`. A normal map takes precedence over height. The supplied Delta references a missing height image for the underbody and an environment image. The game uses the matching normal map and its own scene probe.
+
+Each model needs four separate wheels or two wheel meshes with disjoint left and right sides, one pair per axle. Names such as `Wheel_FL`, `Wheel_FR`, `Wheel_RL`, `Wheel_RR` or `WheelStock_FL` let the importer align the front with +Z before setting up the steering axle. Named front and rear bumpers or lights provide a fallback. With no directional names, the loader keeps its previous long-axis convention.
 
 ## Vehicle damage
 

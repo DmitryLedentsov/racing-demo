@@ -1,11 +1,11 @@
-import {terrainNodeMaterial} from './terrain-node-material.js?v=wg1';
+import {terrainNodeMaterial} from './terrain-node-material.js?v=drive3';
 import {RetroLambertNodeMaterial,retroStandardNodeMaterial} from './retro-node-materials.js?v=wg1';
 import {createTerrainLOD} from './terrain-lod.js';
 import {QuadMesh} from 'three/webgpu';
-import {cloudFieldNodeMaterial,skyNodeMaterial} from './sky-materials.js';
+import {cloudFieldNodeMaterial,skyNodeMaterial} from './sky-materials.js?v=drive2';
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
-import {TILE,SEG,seeded,tileData} from './rural-data.js';
-export {makeTrack} from './rural-data.js';
+import {TILE,SEG,seeded,tileData} from './rural-data.js?v=drive3';
+export {makeTrack} from './rural-data.js?v=drive3';
 import * as T from 'three';
 import {createRoadPhysics} from './road-physics.js?v=mt09';
 import {pixelMaterial,setClean} from './world-shaders.js?v=native1';
@@ -15,13 +15,13 @@ import {meshData,images} from './assets/rural-environment-v1.js';
 const TAU=Math.PI*2;
 function loadTexture(key){return new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>{const t=new T.Texture(image);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.magFilter=T.NearestFilter;t.minFilter=T.LinearMipmapLinearFilter;t.anisotropy=4;t.needsUpdate=true;resolve(t);};image.onerror=()=>reject(Error('Missing rural asset '+key));image.src='data:image/webp;base64,'+images[key];});}
 export async function loadRuralAssets(){const entries=await Promise.all(Object.keys(images).map(async k=>[k,await loadTexture(k)]));return Object.fromEntries(entries);}
-function terrainMaterial(tex,material){
+function terrainMaterial(tex,material,weather){
  const m=material(0xffffff,{map:tex.ShortForestGrass});
  const prev=m.onBeforeCompile,key=m.customProgramCacheKey?.();
  m.onBeforeCompile=function(s,r){prev.call(this,s,r);
-  Object.assign(s.uniforms,{nsEarth:{value:tex.DryGround},nsGravel:{value:tex.Gravel},nsWild:{value:tex.WildForestGrass},nsSoil:{value:tex.WildGround}});
-  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 surfaceBlend;varying vec3 vSurfaceBlend;').replace('#include <begin_vertex>','#include <begin_vertex>\nvSurfaceBlend=surfaceBlend;');
-  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vSurfaceBlend;uniform sampler2D nsEarth,nsGravel,nsWild,nsSoil;').replace('#include <map_fragment>',`
+  Object.assign(s.uniforms,{nsCover:{get value(){return weather.cover;}},nsEarth:{value:tex.DryGround},nsGravel:{value:tex.Gravel},nsWild:{value:tex.WildForestGrass},nsSoil:{value:tex.WildGround}});
+  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 surfaceBlend;varying vec3 vSurfaceBlend;varying vec3 nsGround;').replace('#include <begin_vertex>','#include <begin_vertex>\nvSurfaceBlend=surfaceBlend;nsGround=(modelMatrix*vec4(position,1.)).xyz;');
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vSurfaceBlend;varying vec3 nsGround;uniform float nsCover;uniform sampler2D nsEarth,nsGravel,nsWild,nsSoil;').replace('#include <map_fragment>',`
    // Derivatives must be taken before the non-uniform surface branches.
    vec2 dx=dFdx(vMapUv),dy=dFdy(vMapUv);
    vec4 ground=vec4(0.),road=vec4(0.);
@@ -44,6 +44,19 @@ function terrainMaterial(tex,material){
     road.rgb*=vec3(.96,.88,.76);
    }
    diffuseColor*=mix(ground,road,vSurfaceBlend.r);
+   if(nsCover<0.){
+    vec3 snow=vec3(.75,.83,.94)*(.71+diffuseColor.g*.45-vSurfaceBlend.r*.13);
+    diffuseColor.rgb=mix(diffuseColor.rgb,snow,sqrt(-nsCover)*.94);
+   }else if(nsCover>0.){
+    float x=nsGround.x,z=nsGround.z;
+    float basin=sin(.91*x+.38*z)+sin(.61*z-.47*x)+.38*sin(2.07*x-.82*z);
+    float pool=smoothstep(0.,.22,basin-1.82+nsCover*.93)*vSurfaceBlend.r;
+    float grazing=1.-abs(normalize(cameraPosition-nsGround).y);
+    diffuseColor.rgb*=1.-.33*nsCover;
+    float ripple=.91+.09*sin(47.*z+sin(7.*x)+.6*sin(8.*z));
+    vec3 sky=(vec3(.027,.031,.047)+vec3(.25,.18,.23)*pow(grazing,4.))*ripple;
+    diffuseColor.rgb=mix(diffuseColor.rgb,sky,.74*pool);
+   }
   `);
  };
  m.customProgramCacheKey=()=>String(key)+'|rural-ground-v1';return m;
@@ -79,9 +92,10 @@ function sky(scene,nodeMaterials=false){
   ready=true;
   if(!nodeMaterials)renderer.domElement.addEventListener('webglcontextrestored',()=>{ready=false;},{once:true});
  }
- const geo=new T.SphereGeometry(720,48,32),mat=nodeMaterials?skyNodeMaterial(clouds.texture):new T.ShaderMaterial({uniforms:{clouds:{value:clouds.texture}},side:T.BackSide,depthWrite:false,depthTest:true,toneMapped:false,vertexShader:'varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`
+ const geo=new T.SphereGeometry(720,48,32),mat=nodeMaterials?skyNodeMaterial(clouds.texture):new T.ShaderMaterial({uniforms:{clouds:{value:clouds.texture},probeSky:{value:false}},side:T.BackSide,depthWrite:false,depthTest:true,toneMapped:false,vertexShader:'varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`
  varying vec3 dir;
  uniform sampler2D clouds;
+ uniform bool probeSky;
  ${hash}
  void main(){vec3 d=normalize(dir);float h=max(0.,d.y);vec2 uv=vec2(atan(d.z,d.x)/6.283185+.5,asin(clamp(d.y,-1.,1.))/3.14159+.5);
  vec3 c=mix(vec3(.12,.068,.095),vec3(.012,.023,.066),smoothstep(0.,.66,h));
@@ -91,11 +105,18 @@ function sky(scene,nodeMaterials=false){
  float mask=smoothstep(.43,.69,cloud)*smoothstep(.015,.20,h)*(1.-smoothstep(.42,.78,h));c=mix(c,vec3(.13,.075,.123)*(.6+.65*neb),mask*.62);
  vec2 grid=uv*vec2(910.,455.);vec2 cell=floor(grid),q=fract(grid)-.5;float r=hash(cell);float star=(1.-smoothstep(.055,.32,length(q)))*step(.989,r)*smoothstep(.025,.20,h)*(1.-mask*.85);c+=star*mix(vec3(.65,.82,1.),vec3(1.,.80,.55),hash(cell+5.))* .85;
  vec3 moonDir=normalize(vec3(-.25,.25,1.));float md=length(d-moonDir);float moon=1.-smoothstep(.027,.030,md);float cut=1.-smoothstep(.027,.030,length(d-normalize(moonDir+vec3(.012,.004,.003))));float cres=moon*(1.-cut);c+=vec3(.27,.29,.34)*exp(-md*18.)+cres*vec3(1.6,1.3,1.02);
+ // The visible night sky is display graded. Restore sky/treeline
+ // contrast in the linear lighting probe before the roughness prefilter.
+ if(probeSky){
+  c*=1.6+smoothstep(.43,.64,cloud)*6.+3.*exp(-md*5.);
+  float rim=1.-smoothstep(.0,.075,abs(d.y-.31-.08*d.x-.12*(neb-.5)));
+  c+=vec3(.78,.89,1.)*rim*smoothstep(.35,.64,cloud);
+ }
  c=mix(c,vec3(.024,.022,.035),smoothstep(.04,.20,-d.y));gl_FragColor=vec4(c,1.);
  }`});
  const mesh=new T.Mesh(geo,mat);mesh.frustumCulled=false;
  // Draw the procedural sky after opaque geometry so hidden pixels fail depth.
- mesh.renderOrder=100;scene.add(mesh);return {mesh,prepareSky};
+ mesh.renderOrder=100;scene.add(mesh);return {mesh,prepareSky,probeSky:mat.uniforms.probeSky};
 }
 
 export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
@@ -109,8 +130,12 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
  }
  function setWorldStyle(style){
   for(const m of worldMaterials)setClean(m,style===0);
+  const mag=style===0?T.LinearFilter:T.NearestFilter;
+  for(const map of Object.values(tex))if(map.magFilter!==mag){
+   map.magFilter=mag;map.needsUpdate=true;
+  }
  }
- const groundMat=nodeMaterials?terrainNodeMaterial(tex):terrainMaterial(tex,sceneryMaterial);
+ const groundMat=nodeMaterials?terrainNodeMaterial(tex,track.weather):terrainMaterial(tex,sceneryMaterial,track.weather);
  if(nodeMaterials)worldMaterials.push(groundMat);
  const Standard=nodeMaterials?retroStandardNodeMaterial:(p)=>new T.MeshStandardMaterial(p);
  const scenery=createSceneryBatches(scene);
@@ -135,7 +160,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
  const wood=sceneryMaterial(0xa6a09a,{map:tex[meshData.PSX_Treetrunk[0].texture]}),box=new T.BoxGeometry(1,1,1);
  const wall=sceneryMaterial(0xb3a38b,{map:tex[meshData.PSX_Treetrunk[0].texture]}),roof=sceneryMaterial(0x76504a,{map:tex.Gravel}),hayMat=sceneryMaterial(0xb7a06a,{map:tex.DryGround}),hayGeo=new T.CylinderGeometry(.68,.68,1.35,12).rotateZ(Math.PI/2),windowMat=Standard({color:0xffc182,emissive:0xffad59,emissiveIntensity:1.0}),doorMat=sceneryMaterial(0x4b4239,{map:tex[meshData.PSX_Treetrunk[0].texture]});
  const lampMat=Standard({color:0xffd5a2,emissive:0xffa65e,emissiveIntensity:2.1});
- const sun=new T.DirectionalLight(0xb1c8f2,1.25);sun.position.set(-80,100,60);scene.add(sun,new T.HemisphereLight(0xa7b9df,0x69734d,1.3));scene.fog=new T.FogExp2(0x282e40,.006);const {mesh:dome,prepareSky}=sky(scene,nodeMaterials);
+ const sun=new T.DirectionalLight(0xb1c8f2,1.25);sun.position.set(-80,100,60);scene.add(sun,new T.HemisphereLight(0xa7b9df,0x69734d,1.3));scene.fog=new T.FogExp2(0x282e40,.006);const {mesh:dome,prepareSky,probeSky}=sky(scene,nodeMaterials);
  const distant=new T.Group();scene.add(distant);
  // Draw opaque hills after the terrain and cars, just before the sky.
  // Foreground depth rejects covered fragments in all three layers.
@@ -326,10 +351,10 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
    if(c&&!wanted.has(key))cleanup=removeChunk(key,c);
    return true;
   }
-  if(!pending.length)return false;
+  if(!pending.length){ready=null;return false;}
   pending.sort((a,b)=>distance(a)-distance(b));
   let data;
-  if(ready){
+  if(ready&&(!sync||ready.key===pending[0].key)){
    const i=pending.findIndex(p=>p.key===ready.key);
    if(i>=0){pending.unshift(...pending.splice(i,1));data=ready.tile;stats.workerTiles++;}
    ready=null;
@@ -357,11 +382,15 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
   stats.maxPumpMs=Math.max(stats.maxPumpMs,performance.now()-begin);return work;
  }
  // Only startup, teleport and explicit resets drain the queue synchronously.
- function stream(z,x=track.center(z)){
+ function stream(z,x=track.center(z),restart=false){
   if(remote){plan(z,x);return;}
   physics.resetAnchors(x,z);
   plan(z,x);
-  while(stepJob(true)){}
+  // On restart only block on the collision neighbourhood. Defer distant
+  // scenery and retirement to the normal bounded pump on subsequent frames.
+  const tx=Math.floor(x/TILE),tz=Math.floor(z/TILE);
+  const local=p=>Math.abs(p.tx-tx)<=1&&Math.abs(p.tz-tz)<=1;
+  while((!restart||job||cleanup||pending.some(local))&&stepJob(true)){}
   physics.flushProps();refreshDetail(x,z);
  }
  let grassDistance=175,detailX=0,detailZ=0;
@@ -380,5 +409,5 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
   pump();
  }
  function updateLights(p,replan=true){if(replan)plan(p.z,p.x,true);refreshDetail(p.x,p.z);dome.position.copy(p);distant.position.set(p.x,0,p.z);const a=[...chunks.values()].flatMap(c=>c.lights).sort((a,b)=>(a.x-p.x)**2+(a.z-p.z)**2-((b.x-p.x)**2+(b.z-p.z)**2));lights.forEach((l,i)=>{if(!a[i]){l.intensity=0;return;}l.position.set(a[i].x,a[i].y,a[i].z);l.intensity=83;});}
- stream(track.spawn.z,track.spawn.x);return {keyLight:sun,setWorldStyle,prepareSky,connectPhysics,disconnectPhysics,setRacers,setGrassDistance,setTrees:scenery.setTrees,get treeSettings(){return scenery.treeSettings;},get treeStats(){return scenery.treeStats;},groundHeight,updateLights,updateStreaming,stream,plan,pump,get streaming(){return {...stats,remote,activeProps:physics.activeProps,grassDistance,worker:!!worker,pending:pending.length+(job?1:0)+(cleanup?1:0)+retire.length+(!remote&&physics.pending?1:0),retiring:retire.length,loaded:chunks.size};},chunkCount:()=>chunks.size,assetInfo:{trees:trees.length,plants:plants.length,textures:Object.keys(tex).length},get sceneInfo(){return {tiles:chunks.size,objects:[...chunks.values()].reduce((s,c)=>s+c.group.children.length+c.sources.length,0)}}};
+ stream(track.spawn.z,track.spawn.x);return {keyLight:sun,setWorldStyle,prepareSky,probeSky,connectPhysics,disconnectPhysics,setRacers,setGrassDistance,setTrees:scenery.setTrees,get treeSettings(){return scenery.treeSettings;},get treeStats(){return scenery.treeStats;},groundHeight,updateLights,updateStreaming,stream,plan,pump,get streaming(){return {...stats,remote,activeProps:physics.activeProps,grassDistance,worker:!!worker,pending:pending.length+(job?1:0)+(cleanup?1:0)+retire.length+(!remote&&physics.pending?1:0),retiring:retire.length,loaded:chunks.size};},chunkCount:()=>chunks.size,assetInfo:{trees:trees.length,plants:plants.length,textures:Object.keys(tex).length},get sceneInfo(){return {tiles:chunks.size,objects:[...chunks.values()].reduce((s,c)=>s+c.group.children.length+c.sources.length,0)}}};
 }

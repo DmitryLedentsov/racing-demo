@@ -1,11 +1,12 @@
+import {renderSize} from './render-resolution.js';
 import {createVehicleAO} from './vehicle-ao.js?v=wg1';
 import * as T from 'three';
-import {createNodeGraphics} from './graphics-node.js?v=wg1';
+import {createNodeGraphics} from './graphics-node.js?v=drive2';
 import {SceneAA,aaOptions} from './scene-aa.js?v=wg1';
 import {RoadBloom} from './bloom.js?v=wg1';
 import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
-export {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js?v=wg1';
+export {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js?v=drive2';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {RoadOptics,LOOKS} from './optics.js?v=wg1';
 export {pixelMaterial} from './world-shaders.js?v=native1';
@@ -42,10 +43,23 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
  const ao=createVehicleAO(renderer,scene,camera);
  const output=new OutputPass(),bloom=new RoadBloom(output,hdr);
  // Apply AO in linear HDR before adding bloom and tone mapping.
- Object.assign(output.uniforms,{vehicleAO:{value:null},useAO:{value:false}});
+ Object.assign(output.uniforms,{vehicleAO:{value:null},useAO:{value:false},sharpness:{value:0},sourceStep:{value:new T.Vector2()}});
  output.material.fragmentShader=output.material.fragmentShader
-  .replace('uniform sampler2D tDiffuse,roadGlow;', 'uniform sampler2D tDiffuse,roadGlow,vehicleAO; uniform bool useAO;')
-  .replace('gl_FragColor = texture2D( tDiffuse, vUv );','$&\nif(useAO) gl_FragColor.rgb*=texture2D(vehicleAO,vUv).r;');
+  .replace('uniform sampler2D tDiffuse,roadGlow;', 'uniform sampler2D tDiffuse,roadGlow,vehicleAO; uniform bool useAO; uniform float sharpness; uniform vec2 sourceStep;')
+  .replace('gl_FragColor = texture2D( tDiffuse, vUv );',`$&
+   // Five-tap unsharp mask in scene linear space. Limit relative gain
+   // so bright HDR lights cannot produce black rings or hue inversions.
+   if(sharpness>0.){
+    vec2 d=sourceStep;
+    vec3 avg=.25*(texture2D(tDiffuse,vUv+vec2(d.x,0.)).rgb+texture2D(tDiffuse,vUv-vec2(d.x,0.)).rgb
+                +texture2D(tDiffuse,vUv+vec2(0.,d.y)).rgb+texture2D(tDiffuse,vUv-vec2(0.,d.y)).rgb);
+    vec3 c=gl_FragColor.rgb;
+    const vec3 weights=vec3(.2126,.7152,.0722);
+    float l=dot(c,weights),a=dot(avg,weights);
+    float gain=clamp((l-a)/(.015+l),-.28,.28);
+    gl_FragColor.rgb=c*(1.+sharpness*gain);
+   }
+   if(useAO)gl_FragColor.rgb*=texture2D(vehicleAO,vUv).r;`);
  output.material.depthTest=output.material.depthWrite=false;
  // Same display effect as the palette pass, after OutputPass tone mapping and OETF.
  Object.assign(output.uniforms,{inlinePalette:{value:0}});
@@ -99,7 +113,13 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
  palette.material.depthTest=palette.material.depthWrite=false;
  palette.renderToScreen=true;
  let style=1,lookIndex=0,fallback=false;const fogDensity=scene.fog?.density||.006;function setLook(i){lookIndex=Number.isInteger(i)&&i>=0&&i<LOOKS.length?i:0;const l=LOOKS[lookIndex];optics.look=l;optics.enabled=lookIndex!==0;aa.reset();bloom.strength=l.bloom;renderer.toneMappingExposure=l.exposure;if(scene.fog)scene.fog.density=fogDensity*l.fog;fallback=false;}
+ let sharpness=0;
+ function setSharpness(value){
+  sharpness=T.MathUtils.clamp(value,0,1);
+  output.uniforms.sharpness.value=style===0?sharpness:0;
+ }
  function updateScaling(){
+  setSharpness(sharpness);
   const all=aa.cars==='fxaa'&&aa.world==='fxaa';
   palette.uniforms.fxaaScope.value=all?1:aa.cars==='fxaa'?2:aa.world==='fxaa'?3:0;
   palette.enabled=style!==0||palette.uniforms.fxaaScope.value!==0;
@@ -107,13 +127,13 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
  }
  function resize(){
   const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);
-  const target=style===0?1000:style===2?900:650,ratio=resolutionScale*(resolutionMode==='native'?Math.min(2,Math.max(1,globalThis.devicePixelRatio||1)):Math.min(1,target/h));
-  const width=Math.max(1,Math.floor(w*ratio)),height=Math.max(1,Math.floor(h*ratio));
+  const [width,height]=renderSize(w,h,style,resolutionScale,resolutionMode);
   if(renderWidth!==width||renderHeight!==height)renderer.setSize(width,height,false);
   renderWidth=width;renderHeight=height;
   renderer.domElement.style.width=renderer.domElement.style.height='100%';
   for(const pass of [color,display,aa,optics,bloom,ao])pass.setSize(width,height);
   palette.uniforms.resolution.value.set(1/width,1/height);
+  output.uniforms.sourceStep.value.copy(palette.uniforms.resolution.value);
   camera.aspect=w/h;camera.updateProjectionMatrix();updateScaling();
  }
  function setAA(cars,world=cars){
@@ -147,7 +167,7 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
   return true;
  }
  function setResolution(scale,mode=resolutionMode){
-  resolutionMode=mode==='native'?'native':'legacy';
+  resolutionMode=['native','balanced'].includes(mode)?mode:'legacy';
   resolutionScale=scale;
   aa.reset();resize();
  }
@@ -202,7 +222,7 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
   }
  }
  const api={
-  resize,setStyle,setAA,setLook,render,setResolution,setHDR,setBloom,supportsHDR,setBuffers,
+  resize,setStyle,setSharpness,setAA,setLook,render,setResolution,setHDR,setBloom,supportsHDR,setBuffers,
   get bufferInfo(){return bufferInfo();},
   setResolutionMode(mode){setResolution(resolutionScale,mode);},
   get temporalCars(){return aa.cars.startsWith('taa');},
@@ -212,7 +232,7 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
   cycleLook(){setLook((lookIndex+1)%LOOKS.length);},
   setFocus(p,dt){optics.setFocus(p,dt);},
   get lookIndex(){return lookIndex;},
-  get info(){return {look:LOOKS[lookIndex].name,focus:optics.focus,depth:optics.enabled,fallback,hdr,bloom:bloom.enabled,resolutionScale,resolutionMode,renderWidth,renderHeight,
+  get info(){return {look:LOOKS[lookIndex].name,focus:optics.focus,depth:optics.enabled,fallback,hdr,bloom:bloom.enabled,resolutionScale,resolutionMode,renderWidth,renderHeight,sharpness:output.uniforms.sharpness.value,
    directMSAA:aa.directMSAA,aa:aa.cars===aa.world?aa.cars:'mixed',cars:aa.cars,world:aa.world,history:aa.frames};}
  };
  return api;

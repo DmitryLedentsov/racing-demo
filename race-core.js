@@ -44,11 +44,13 @@ export function botCommand({track,zone,bot,pose,neighbors=[],obstacle=null}){
  const course=botRoute(track,p,bot,neighbors);bot.route=course;
  const route=course==='branch'?track.branch:track.center;
  const look=clamp(7+speed*.49,9,21),targetZ=p.z+look,base=route(targetZ);
- const maxSpeed=bot.maxSpeed||24,aggression=bot.aggression??.6;
- // Braking envelope derived from upcoming curvature. On straight roads, run
- // at each driver's own maximum. Never match the leader or the rear wall.
- let targetSpeed=maxSpeed;
- for(let d=0;d<=36;d+=6){const k=curvature(route,p.z+d),corner=Math.sqrt((course==='branch'?7.3:8.9)/Math.max(.0005,k));targetSpeed=Math.min(targetSpeed,Math.sqrt(corner*corner+2*5.2*d));}
+ const aggression=bot.aggression??.6;
+ // Plan braking from available traction and upcoming curvature.
+ const grip=Math.min(1,(track.surface?.(p.x,p.z,speed)?.grip??.70)/.70);
+ const horizon=Math.max(36,Math.min(240,speed*speed/(10.4*Math.max(.2,grip))));
+ // On a clear straight ask for full throttle at any current speed.
+ let targetSpeed=speed+8;
+ for(let d=0;d<=horizon;d+=6){const k=curvature(route,p.z+d),corner=Math.sqrt((course==='branch'?7.3:8.9)*grip/Math.max(.000001,k));targetSpeed=Math.min(targetSpeed,Math.sqrt(corner*corner+2*5.2*grip*d));}
  const routeWidth=course==='branch'?1.65:2.1,preferred=(bot.id%2===0?-1:1)*routeWidth*.65;
  const nearby=neighbors.map(n=>{const dx=n.x-p.x,dz=n.z-p.z;return {...n,forward:dx*forwardX+dz*forwardZ,side:dx*forwardZ-dz*forwardX};}).filter(n=>n.forward>-8&&n.forward<28&&Math.abs(n.side)<8);
  const candidates=[-routeWidth,-routeWidth*.48,0,routeWidth*.48,routeWidth];
@@ -86,7 +88,7 @@ export function botCommand({track,zone,bot,pose,neighbors=[],obstacle=null}){
    const pressureLane=clamp(offset,-routeWidth-.3,routeWidth+.3);
    const localLane=p.x-route(p.z);
    // Only initiate pressure if this moves towards the opponent, never across its nose.
-   if((pressureLane-localLane)*opponent.side>0){targetX=base+clamp(localLane+clamp(pressureLane-localLane,-1.2,1.2),-routeWidth-.3,routeWidth+.3);bot.tactic='pressure';targetSpeed=Math.max(targetSpeed,Math.min(maxSpeed,(opponent.speed||0)+.7));}
+   if((pressureLane-localLane)*opponent.side>0){targetX=base+clamp(localLane+clamp(pressureLane-localLane,-1.2,1.2),-routeWidth-.3,routeWidth+.3);bot.tactic='pressure';targetSpeed=Math.max(targetSpeed,(opponent.speed||0)+.7);}
   }
  }
  // Preview path from the actual position and compensate for lateral velocity.

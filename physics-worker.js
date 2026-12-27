@@ -1,5 +1,5 @@
 import {createPhysicsClock} from './physics-clock.js?v=mt22';
-import {createSnapshotPool,createInputReceiver,createLatestSnapshotSender} from './worker-transport.js?v=mt14.1';
+import {createSnapshotPool,createInputReceiver,createLatestSnapshotSender} from './worker-transport.js?v=drive2';
 let core=null,running=false,last=0,busy=false;
 let epoch=0,poolMisses=0,pumpMax=0,frameRequest=null,diagnostics=false;
 const clock=createPhysicsClock();
@@ -37,7 +37,7 @@ function advance(m){
 onmessage=async({data:m})=>{try{
  if(m.type==='init'){
   if(core||busy)throw new Error('Already initialized');busy=true;
-  try{trace('Init received; core import begin');const {createWorkerSimulation}=await import('./physics-worker-core.js?v=mt22');trace('Core import done');core=await createWorkerSimulation(m.config,event=>send('event',{event}),trace,fail);trace('First snapshot begin');publish();trace('First snapshot posted');send('ready');trace('Ready posted');}finally{busy=false;}
+  try{trace('Init received; core import begin');const {createWorkerSimulation}=await import('./physics-worker-core.js?v=drive3');trace('Core import done');core=await createWorkerSimulation(m.config,event=>send('event',{event}),trace,fail);trace('First snapshot begin');publish();trace('First snapshot posted');send('ready');trace('Ready posted');}finally{busy=false;}
  }else if(!core)throw new Error('Worker not ready');
  else if(m.type==='snapshotAck'){snapshots.ack(m.sequence,m.recycled);}
  else if(m.type==='input'){controls.receive(m);send('inputAck',{sequence:m.sequence});}

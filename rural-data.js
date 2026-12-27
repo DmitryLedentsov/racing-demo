@@ -1,4 +1,4 @@
-import {surfaces,resolveSurface,createSurfaceWeather} from './surface-physics.js';
+import {surfaces,weatherSurface,createSurfaceWeather} from './surface-physics.js?v=drive3';
 
 // Shared by the module worker and the incremental fallback. Keep this file
 // independent of the DOM, import maps, Three and the physics WASM module.
@@ -44,7 +44,7 @@ export function makeTrack(){
   return road+g*hills;
  }
  const weather=createSurfaceWeather();
- function surface(x,z,speed=0,r=roadInfo(x,z)){return resolveSurface(r.distance<.6?(r.branch?surfaces.gravel:surfaces.dirt):surfaces.grass,weather.wetness,weather.override,speed);}
+ function surface(x,z,speed=0,r=roadInfo(x,z)){return weatherSurface(r.distance<.6?(r.branch?surfaces.gravel:surfaces.dirt):surfaces.grass,weather,x,z,speed);}
  function spawnAt(z,x){const useBranch=Number.isFinite(x)&&Math.abs(branchEdge(x,z))<Math.abs(edge(x,z));return {x:useBranch?branch(z):center(z),z,yaw:Math.atan2(useBranch?branchSlope(z):slope(z),1)};}
  return {center,slope,branch,branchSlope,profile,feature,roadInfo,edge,height,surface,weather,spawnAt,spawn:spawnAt(4),period:PERIOD};
 }

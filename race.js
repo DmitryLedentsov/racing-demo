@@ -1,11 +1,12 @@
+import {rutsFor} from './soft-ground.js';
 import {createBoundaryMaterial} from './effect-materials.js';
 import * as T from 'three';
 import R from 'rapier';
-import {createDamage} from './damage.js?v=wg1';
+import {createDamage} from './damage.js?v=drive3';
 import {createImpacts} from './impacts.js?v=mt09';
-import {Vehicle,steeringLimit} from './vehicle.js?v=mt09';
-import {clearance} from './race-core.js?v=20261225v';
-import {createRaceSimulation} from './race-simulation.js?v=mt09b';
+import {Vehicle,steeringLimit} from './vehicle.js?v=drive3';
+import {clearance} from './race-core.js?v=drive3';
+import {createRaceSimulation} from './race-simulation.js?v=drive3';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),ZERO={gas:0,reverse:0,steer:0,hand:false};
 const COLORS=[0xf1dfb8,0x93aeb5,0xb79579,0xa5ad7f,0x9990a9,0xc0a67e];
 const NAMES=['YOU','BORIS','NIKITA','SANYA','MISHKA','VASYA'];
@@ -36,12 +37,12 @@ function drawMap(canvas,zone,entries,track){
  for(const e of entries){if(!e.active&&e.id!==0)continue;const p=(e.vehicle.position??e.vehicle.body.translation()),x=clamp(px(p.x),5,W-5),y=clamp(py(p.z),5,H-5);c.fillStyle=e.id===0?'#fff1c8':'#'+COLORS[e.id].toString(16).padStart(6,'0');c.beginPath();c.arc(x,y,e.id===0?4:3,0,Math.PI*2);c.fill();if(e.id===0||e.id===zone.leaderId){c.strokeStyle=e.id===0?'#252025':'#ef965c';c.lineWidth=1.5;c.stroke();}}
 }
 export function createRace({world,track,scene,player,car,district,ui,initialFree=false,nodeMaterials=false,onReset=()=>{},onMode=()=>{},onImpact=()=>{}}){
- const entries=[{id:0,name:NAMES[0],vehicle:player,active:true,input:ZERO,view:null,route:'main',pace:.25,maxSpeed:25.5,aggression:.62,aiClock:0,stuck:0,recover:0,fallen:0}];
- for(let id=1;id<=5;id++){const vehicle=new Vehicle(world,track),view=car.createRival(vehicle,COLORS[id]);entries.push({id,name:NAMES[id],vehicle,view,active:true,input:ZERO,route:'main',pace:[0,.9,.45,0,-.55,-.9][id],maxSpeed:[0,26.5,25.9,25.2,24.5,23.8][id],aggression:[0,.90,.48,.83,.68,.39][id],aiClock:0,stuck:0,recover:0,fallen:0});}
+ const entries=[{id:0,name:NAMES[0],vehicle:player,active:true,input:ZERO,view:null,route:'main',pace:.25,aggression:.62,aiClock:0,stuck:0,recover:0,fallen:0}];
+ for(let id=1;id<=5;id++){const vehicle=new Vehicle(world,track),view=car.createRival(vehicle,COLORS[id]);entries.push({id,name:NAMES[id],vehicle,view,active:true,input:ZERO,route:'main',pace:[0,.9,.45,0,-.55,-.9][id],aggression:[0,.90,.48,.83,.68,.39][id],aiClock:0,stuck:0,recover:0,fallen:0});}
  const boundary=makeBoundary(scene,district.groundHeight,nodeMaterials);
  const damage=createDamage(world,scene,entries,car);
  const impacts=createImpacts(world,onImpact);
- function repair(){impacts.reset();damage.repair();}
+ function repair(){impacts.reset();damage.repair();rutsFor(track).clear();}
  let uiClock=0;
  function detectObstacle(e,p,heading,speed){
   const origin=V(p.x,p.y+.27,p.z),range=clamp(5+speed*.88,6,26),dir=V(Math.sin(heading),0,Math.cos(heading));
@@ -52,7 +53,7 @@ export function createRace({world,track,scene,player,car,district,ui,initialFree
   const sides=[-1,1].map(side=>{const a=heading+side*.47,h=world.castRay(new R.Ray(origin,V(Math.sin(a),0,Math.cos(a))),range,true,R.QueryFilterFlags.EXCLUDE_DYNAMIC,undefined,undefined,e.vehicle.body);return {side,space:h?(h.timeOfImpact??h.toi):range};});
   sides.sort((a,b)=>b.space-a.space);return {distance,side:sides[0].side};
  }
- const sim=createRaceSimulation({world,track,player,entries,damage,impacts,repair,stream:(...args)=>district.stream(...args),detectObstacle,steeringLimit,onMode,
+ const sim=createRaceSimulation({world,track,player,entries,damage,impacts,repair,stream:(z,x)=>district.stream(z,x,true),detectObstacle,steeringLimit,onMode,
   onActive:(e,on)=>e.view?.visible(on),onResetBegin:()=>{uiClock=1;},onResetEntry:e=>e.view?.update(e.vehicle.pose(1),ZERO),
   onResetEnd:()=>{boundary.group.visible=true;boundary.update(sim.zone,sim.time);onReset();updateUI();},
   onFree:()=>{boundary.group.visible=false;car.updateRivalLights([],player.current.p);},onStart:updateUI});
@@ -72,7 +73,7 @@ export function createRace({world,track,scene,player,car,district,ui,initialFree
  }
  function update(dt,alpha,frame){
   const {mode,zone,time}=frame?.race??sim;
-  damage.update(frame?.debris);
+  damage.update(frame?.debris,dt);
   boundary.group.visible=mode==='race';
   if(frame)for(const e of entries){const display=frame.entries.find(x=>x.id===e.id);if(e.id)e.view.visible(mode==='race'&&!!display?.active);}
   if(mode==='free')return;

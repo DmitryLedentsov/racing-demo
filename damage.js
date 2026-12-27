@@ -1,6 +1,7 @@
-import {nodeScratches} from './car-node-materials.js?v=wg1';
+import {hitPane,breakWindow,createGlassShards} from './window-damage.js';
+import {nodeScratches} from './car-node-materials.js?v=drive3';
 import * as T from 'three';
-import {createDamagePhysics} from './damage-physics.js?v=mt09';
+import {createDamagePhysics} from './damage-physics.js?v=drive3';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const clamp=T.MathUtils.clamp;
 
@@ -73,6 +74,7 @@ export function scratchMaterial(material,vehicle){
 // The adapter owns meshes; the physics core receives numeric geometry only.
 export function createDamage(world,scene,entries,car){
  const views=entries.map(e=>e.view||car),vehicles=entries.map(e=>e.vehicle);
+ const shards=createGlassShards(scene);
  const originals=new Map(),debris=new Map(),configs=new Map();
  function geometry(id){
   const parts=views[id].parts,old=configs.get(id);
@@ -85,17 +87,24 @@ export function createDamage(world,scene,entries,car){
   if(event.type==='dent'){
    const {radius,depth,limit,foldWeight,foldRadius}=event;
    const local=V().fromArray(event.local),inward=V().fromArray(event.inward),foldPoint=V().fromArray(event.foldPoint),foldDirection=V().fromArray(event.foldDirection);
-  for(const mesh of parts.body.children){
-   if(!mesh.isMesh||/steering|column/i.test(mesh.name))continue;
-   const base=originals.get(mesh)||mesh.geometry;
-   if(!base.boundingBox)base.computeBoundingBox();
-   const direct=base.boundingBox.distanceToPoint(local)<=radius;
-   const fold=foldWeight>0&&base.boundingBox.distanceToPoint(foldPoint)<=foldRadius;
-   if(!direct&&!fold)continue;
-   if(!originals.has(mesh)){originals.set(mesh,base);mesh.geometry=base.clone();}
-   if(direct)dent(base,mesh.geometry,local,inward,radius,depth,limit);
-   if(fold)dent(base,mesh.geometry,foldPoint,foldDirection,foldRadius,depth*foldWeight,limit);
-  }
+   const broken=event.shatter?new T.Box3():null;
+   const target=event.shatter?hitPane(local,inward,vehicles[event.vehicleId].profile):null;
+   for(const mesh of parts.body.children){
+    if(!mesh.isMesh||/steering|column/i.test(mesh.name))continue;
+    const base=originals.get(mesh)||mesh.geometry;
+    if(breakWindow(mesh,base,target,broken)){
+     if(mesh.geometry!==base)originals.set(mesh,base);
+     continue;
+    }
+    if(!base.boundingBox)base.computeBoundingBox();
+    const direct=base.boundingBox.distanceToPoint(local)<=radius;
+    const fold=foldWeight>0&&base.boundingBox.distanceToPoint(foldPoint)<=foldRadius;
+    if(!direct&&!fold)continue;
+    if(!originals.has(mesh)){originals.set(mesh,base);mesh.geometry=base.clone();}
+    if(direct)dent(base,mesh.geometry,local,inward,radius,depth,limit);
+    if(fold)dent(base,mesh.geometry,foldPoint,foldDirection,foldRadius,depth*foldWeight,limit);
+   }
+   if(broken&&!broken.isEmpty())shards.burst(event.vehicleId,parts.body,broken,event.velocity);
   }else if(event.type==='detach'){
    const pivot=parts.wheels[event.wheel],source=pivot.children[0].children[0],mesh=source.clone();
    mesh.position.fromArray(event.p);mesh.quaternion.fromArray(event.q);scene.add(mesh);pivot.visible=false;
@@ -103,6 +112,7 @@ export function createDamage(world,scene,entries,car){
   }else if(event.type==='remove'){
    const piece=debris.get(event.id);if(piece){scene.remove(piece.mesh);debris.delete(event.id);}
   }else if(event.type==='repair'){
+   shards.clear(event.vehicleId);
    for(const [mesh,original] of originals){
     if(mesh.parent!==parts.body)continue;
     mesh.geometry.dispose();mesh.geometry=original;originals.delete(mesh);
@@ -115,7 +125,7 @@ export function createDamage(world,scene,entries,car){
  const physics=createDamagePhysics(world,vehicles,{geometry,emit});
  return {get mode(){return physics.mode;},get multiplier(){return physics.multiplier;},get looseCount(){return physics.looseCount;},
   geometry,emit,clearPresentation(){for(const {mesh} of debris.values())scene.remove(mesh);debris.clear();for(let id=0;id<views.length;id++)emit({type:'repair',vehicleId:id,missing:true});},repair:physics.repair,setMode:physics.setMode,setMultiplier:physics.setMultiplier,record:physics.record,step:physics.step,debrisPoses:physics.debrisPoses,
-  update(poses=physics.debrisPoses()){for(const {id,p,q} of poses){
+  update(poses=physics.debrisPoses(),dt=0){shards.update(dt);for(const {id,p,q} of poses){
    const piece=debris.get(id);if(!piece)continue;const {mesh,source}=piece;mesh.material=source.material;mesh.position.fromArray(p);mesh.quaternion.fromArray(q);
   }}
  };

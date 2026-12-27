@@ -26,6 +26,36 @@ export function resolveSurface(base,wetness=0,override='auto',speed=0){
  const hydro=water*clamp((Math.abs(speed)-19)/16,0,1)*.65;
  return {...base,name:w>.65?target.name:base.name,grip:mix('grip')*(1-hydro),rolling:mix('rolling'),slipScale:mix('slipScale'),angleScale:mix('angleScale'),softness:mix('softness'),particle:w>.35?target.particle:base.particle,hydro};
 }
-export function createSurfaceWeather(){return {wetness:0,target:0,override:'auto',step(dt){const tau=this.target>this.wetness?18:75;this.wetness+=(this.target-this.wetness)*(1-Math.exp(-dt/tau));}};}
+export function createSurfaceWeather(){return {cover:0,wetness:0,target:0,override:'auto',step(dt){const tau=this.target>this.wetness?18:75;this.wetness+=(this.target-this.wetness)*(1-Math.exp(-dt/tau));}};}
 // Soft ground adds load-dependent rolling drag, bounded for stability.
 export function rollingCoefficient(surface,load,staticLoad){return (surface.rolling??.015)+(surface.softness??0)*.35*clamp(load/Math.max(1,staticLoad),0,2);}
+
+// Signed cover: positive for rain, negative for snow. The terrain shaders use
+// this same world-space field, so the two axles cross a puddle in sequence.
+export function poolDepth(x,z,rain){
+ const basin=Math.sin(.91*x+.38*z)+Math.sin(.61*z-.47*x)+.38*Math.sin(2.07*x-.82*z);
+ const t=clamp((basin-1.82+rain*.93)/.22,0,1);
+ return t*t*(3-2*t);
+}
+export function weatherSurface(base,weather,x,z,speed){
+ const {cover,wetness,override}=weather;
+ if(!cover)return resolveSurface(base,wetness,override,speed);
+ if(cover<0){
+  const packed=base!==surfaces.grass;
+  const snow=packed?surfaces.packedSnow:surfaces.snow;
+  const dry=resolveSurface(base,wetness,override,speed);
+  const fraction=Math.sqrt(-cover);
+  for(const key of ['grip','rolling','softness','angleScale','slipScale'])dry[key]+=(snow[key]-dry[key])*fraction;
+  return {...dry,name:snow.name,particle:'snow',loose:true};
+ }
+ const pool=base===surfaces.grass?0:poolDepth(x,z,cover);
+ const damp=resolveSurface(base,Math.max(wetness,cover*.42),override,speed);
+ if(pool>0){
+  const hydro=pool*clamp((Math.abs(speed)-14)/23,0,1)*.52;
+  damp.hydro=Math.max(damp.hydro,hydro);
+  damp.grip*=1-.14*pool-hydro;
+  damp.rolling+=.016*pool;damp.particle='water';
+  if(pool>.5)damp.name='PUDDLE';
+ }
+ return damp;
+}

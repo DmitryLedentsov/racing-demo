@@ -82,16 +82,26 @@ function sceneColor(source,vehicleAO,useAO){
 }
 export function outputNodeMaterial(source,exposure=1.13,glow=source,ao=source){
  const tDiffuse=texture(source),toneMappingExposure=uniform(exposure);
- const roadGlow=uniformTexture(glow),glowAmount=uniform(0),inlinePalette=uniform(0);
+ const roadGlow=uniformTexture(glow),glowAmount=uniform(0),inlinePalette=uniform(0),sharpness=uniform(0);
  const vehicleAO=uniformTexture(ao),useAO=uniform(false);
  const fragment=Fn(()=>{
-  const c=sceneColor(tDiffuse,vehicleAO,useAO);
+  const c=tDiffuse.sample(uv()).toVar();
+  If(sharpness.greaterThan(0),()=>{
+   const v=uv(),d=vec2(1).div(vec2(textureSize(tDiffuse,0)));
+   const dx=vec2(d.x,0),dy=vec2(0,d.y);
+   const avg=tDiffuse.sample(v.add(dx)).rgb.add(tDiffuse.sample(v.sub(dx)).rgb)
+    .add(tDiffuse.sample(v.add(dy)).rgb).add(tDiffuse.sample(v.sub(dy)).rgb).mul(.25);
+   const l=luminance(c.rgb).toVar();
+   const gain=l.sub(luminance(avg)).div(l.add(.015)).clamp(-.28,.28);
+   c.rgb.mulAssign(gain.mul(sharpness).add(1));
+  });
+  If(useAO,()=>{c.rgb.mulAssign(vehicleAO.sample(uv()).r);});
   If(glowAmount.greaterThan(0),()=>{c.rgb.addAssign(roadGlow.sample(uv()).rgb.mul(glowAmount));});
   const result=vec4(sRGBTransferOETF(acesFilmicToneMapping(c.rgb,toneMappingExposure)),c.a).toVar();
   If(inlinePalette.greaterThan(0),()=>{result.assign(applyPalette(result.rgb.toVar(),inlinePalette,uv()));});
   return result;
  })();
- return material(fragment,{tDiffuse,toneMappingExposure,roadGlow,glowAmount,vehicleAO,useAO,inlinePalette});
+ return material(fragment,{tDiffuse,toneMappingExposure,roadGlow,glowAmount,vehicleAO,useAO,inlinePalette,sharpness});
 }
 
 // Display-space FXAA and palette, matching NightshiftDisplay. The final

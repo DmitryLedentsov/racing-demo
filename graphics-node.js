@@ -1,10 +1,11 @@
+import {renderSize} from './render-resolution.js';
 import {createVehicleAO} from './vehicle-ao.js?v=wg1';
 import * as T from 'three';
 import {QuadMesh} from 'three/webgpu';
 import {SceneAA} from './scene-aa.js?v=wg1';
 import {RoadBloom} from './bloom.js?v=wg1';
 import {RoadOptics,LOOKS} from './optics.js?v=wg1';
-import {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js?v=wg1';
+import {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js?v=drive2';
 
 export function createNodeGraphics(renderer,scene,camera,setWorldStyle){
  // The final graph already encodes ACES and sRGB; disable automatic output conversion.
@@ -20,14 +21,20 @@ export function createNodeGraphics(renderer,scene,camera,setWorldStyle){
  const bloom=new RoadBloom(output,true,true),quad=new QuadMesh(output);
  let hdr=true,style=1,lookIndex=0,resolutionScale=1,bloomMode='auto',resolutionMode='legacy',renderWidth=0,renderHeight=0;
  const fogDensity=scene.fog?.density||.006;
+ let sharpness=0;
+ function setSharpness(value){
+  sharpness=T.MathUtils.clamp(value,0,1);
+  output.uniforms.sharpness.value=style===0?sharpness:0;
+ }
  function updateScaling(){
+  setSharpness(sharpness);
   const all=aa.cars==='fxaa'&&aa.world==='fxaa';
   palette.uniforms.fxaaScope.value=all?1:aa.cars==='fxaa'?2:aa.world==='fxaa'?3:0;
   renderer.domElement.style.imageRendering=style===0||aa.cars!=='off'||aa.world!=='off'?'auto':'pixelated';
  }
  function resize(){
-  const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight),limit=style===0?1000:style===2?900:650;
-  const ratio=resolutionScale*(resolutionMode==='native'?Math.min(2,Math.max(1,globalThis.devicePixelRatio||1)):Math.min(1,limit/h)),width=Math.max(1,Math.floor(w*ratio)),height=Math.max(1,Math.floor(h*ratio));
+  const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);
+  const [width,height]=renderSize(w,h,style,resolutionScale,resolutionMode);
   if(renderWidth!==width||renderHeight!==height)renderer.setSize(width,height,false);
   renderWidth=width;renderHeight=height;renderer.domElement.style.width=renderer.domElement.style.height='100%';
   for(const t of [beauty,optical,display])t.setSize(width,height);
@@ -103,17 +110,17 @@ export function createNodeGraphics(renderer,scene,camera,setWorldStyle){
    if(usePalette){palette.uniforms.carMask.value=aa.coverage||beauty.texture;run('display / palette',()=>{quad.material=palette;renderer.setRenderTarget(null);quad.render(renderer);});}
   }finally{renderer.setRenderTarget(previous,face,mip);}
  }
- return {resize,render,setLook,setHDR,setBloom,supportsHDR:true,setBuffers,
+ return {resize,setSharpness,render,setLook,setHDR,setBloom,supportsHDR:true,setBuffers,
   get bufferInfo(){return bufferInfo();},
   setStyle(s){style=Number(s);setWorldStyle?.(style);palette.uniforms.amount.value=style===0?0:style===2?.55:1;aa.reset();resize();},
   setAA(cars,world=cars){aa.setModes(cars,world);updateScaling();},
-  setResolution(scale,mode=resolutionMode){resolutionMode=mode==='native'?'native':'legacy';resolutionScale=scale;aa.reset();resize();},
+  setResolution(scale,mode=resolutionMode){resolutionMode=['native','balanced'].includes(mode)?mode:'legacy';resolutionScale=scale;aa.reset();resize();},
   get temporalCars(){return aa.cars.startsWith('taa');},
   supportsVehicleAO:true,setVehicleAO(algorithm,scope){ao.setMode(algorithm,scope);aa.reset();},
   setVehicles(roots){aa.classify(roots);ao.setVehicles(roots);},resetAA(){aa.reset();},
   cycleLook(){setLook((lookIndex+1)%LOOKS.length);},setFocus(p,dt){optics.setFocus(p,dt);},
-  setResolutionMode(mode){resolutionMode=mode==='native'?'native':'legacy';aa.reset();resize();},
+  setResolutionMode(mode){resolutionMode=['native','balanced'].includes(mode)?mode:'legacy';aa.reset();resize();},
   get aaOptions(){return aa.options;},get lookIndex(){return lookIndex;},
-  get info(){return {vehicleAO:ao.enabled,inlinePalette:output.uniforms.inlinePalette.value>0,look:LOOKS[lookIndex].name,focus:optics.focus,depth:optics.enabled,fallback:false,hdr,bloom:bloom.enabled,resolutionScale,resolutionMode,renderWidth,renderHeight,directMSAA:aa.directMSAA,aa:aa.cars===aa.world?aa.cars:'mixed',cars:aa.cars,world:aa.world,history:aa.frames};}
+  get info(){return {vehicleAO:ao.enabled,inlinePalette:output.uniforms.inlinePalette.value>0,look:LOOKS[lookIndex].name,focus:optics.focus,depth:optics.enabled,fallback:false,hdr,bloom:bloom.enabled,resolutionScale,resolutionMode,renderWidth,renderHeight,sharpness:output.uniforms.sharpness.value,directMSAA:aa.directMSAA,aa:aa.cars===aa.world?aa.cars:'mixed',cars:aa.cars,world:aa.world,history:aa.frames};}
  };
 }
