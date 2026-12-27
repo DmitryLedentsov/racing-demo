@@ -2,6 +2,62 @@
 
 A static Three.js / Rapier browser prototype. Enable GitHub Pages from **master / (root)**. No backend, npm install or build step. Internet access is required for the pinned CDN modules.
 
+## Quick start
+Run `python3 -m http.server 8000 --bind 127.0.0.1` from the directory containing `index.html`. Open http://127.0.0.1:8000/ in a WebGL 2 browser. Press W or click START RUN to start the elimination race. For solo driving, open Workshop (T) and select Game mode → Free drive.
+
+## Anti-aliasing
+Press T and choose **Anti-aliasing · Cars** and **Anti-aliasing · Environment** separately. Both prefer MSAA 4× and fall back to FXAA. Cars include the player, imported bodies, wheels and AI rivals. Environment covers terrain, vegetation, buildings and sky. HUD text remains at browser resolution.
+
+| Cars | Environment | Use |
+| --- | --- | --- |
+| MSAA 4× | Off | Smooth car geometry only |
+| MSAA 4× | TAA · 8 frames | Keep car contours crisp and stabilize distant scenery |
+| TAA · 4 frames | TAA · 8 frames | Accumulate each layer independently |
+| FXAA | FXAA | Use the lightweight display filter |
+| Off | Off | Original pixelated scaling in Pixel cinema and Fine grain |
+
+Each list offers Off, FXAA, MSAA (2×, 4×, 8×) and TAA (2, 4, 8, 16 frames). MSAA requires hardware support for the exact sample count in both color and depth buffers. Unsupported levels are disabled. The renderer returns to FXAA if it cannot create the requested multisample framebuffer.
+
+TAA jitters one sample per frame. The level controls the sequence length and the maximum history weight. Depth rejection, local color bounds and motion reprojection reduce trails. The history resets on camera switches, race restarts, model changes, quality changes and target resizing. A longer history can soften fast motion.
+
+Matching Off, FXAA or MSAA settings share one scene draw. Mixed modes and TAA use separate buffers, with depth testing against the environment before compositing. Transient effects such as smoke, projected light and sparks are drawn against the combined depth outside temporal history. Different settings can require more GPU memory and time even if one layer is Off. Lower image quality or use FXAA on both layers to reduce GPU load.
+
+## Performance and vehicle lighting
+
+The Workshop scales the 3D render resolution relative to the selected image quality. The default is 100%. The HUD stays at browser resolution. Original anisotropy preserves each texture’s setting. Three.js r188 skips anisotropy for nearest magnification, including the rural textures. Grass distance defaults to 175 m and can be set to zero. HDR defaults to Auto when the device supports floating-point colour buffers. Bloom follows HDR in Auto mode and can also be forced on or off. If the requested HDR format conflicts with your selected AA modes, the previous format stays active.
+
+Press F3 or use **Workshop → Performance panel** to show the frame graph. FPS and mean frame time use actual animation intervals over about half a second. P99 is the 99th percentile of the last 240 frame times. The graph shows the most recent 120 intervals, capped visually at 50 ms, with guides at 60 and 30 FPS. Larger displays also show draw calls and triangles for the latest sampled frame, including post-processing and shadow passes. The panel starts hidden. Toggle it off and on to start a fresh measurement after shaders have warmed up.
+
+Press T and choose **Vehicle lighting**. Changes apply immediately and reset temporal history.
+
+- **Original** keeps the default materials and soft underbody shadow.
+- **PBR + Lighting + Reflections + Shadows** enables enhanced materials, static dusk reflections, tire contact shadows and the shared 1024 × 1024 dynamic vehicle shadow map together. Both AA layers use the same map.
+
+## Player car
+
+Open **Workshop → Player car** with T. Choose the Impala, Retro Car, or a model in `assets/cars/`. The selection changes only the player's car and clears its damage. AI cars keep their model and accumulated damage. The game starts with the Impala on reload.
+
+- For local use, put an FBX directly in `assets/cars/` or one subfolder below it, for example `assets/cars/delthf/delthf.fbx`. The standard Python HTTP server lists these folders automatically. Reopen Workshop or press **Refresh** after copying files.
+- Keep external textures beside the model, with the original filenames from the FBX. Use a separate subfolder per car to avoid filename conflicts. For a single color atlas and optional glow map, use the model stem, for example `delthf.png` and `delthf_emissive.png`. PNG, JPEG and WebP are supported. Missing external maps fall back to material colors.
+- On a static host without directory listings, run `python3 tools/index_cars.py` from the game root after adding, removing or renaming files. Publish the resulting `assets/cars/catalog.json` together with the models and textures. The game downloads the selected model on demand.
+- **Import local files** opens the original file picker for one FBX and its images. This option lasts for the current page session.
+
+Each model needs four separate wheels. Names such as `Wheel_FL`, `Wheel_FR`, `Wheel_RL`, `Wheel_RR` or `WheelStock_FL` let the importer align the front with +Z before setting up the steering axle. Named front and rear bumpers or lights provide a fallback. With no directional names, the loader keeps its previous long-axis convention.
+
+## Vehicle damage
+
+Open **Workshop → Vehicle damage** with T. The setting affects the player and all five rivals in the race. It also works in free drive.
+
+- **Off** is the default and keeps the original collision response.
+- **Visual** adds local dents, paint scrapes and damaged lights. Handling stays the same. The supplied Impala has individual lens masks. Imported cars use approximate light positions.
+- **Full** adds progressive suspension wear, wheel misalignment and loss of grip. Repeated hard hits near the same wheel can tear it off. Its suspension, steering, drive and braking forces stop immediately. Yellow wheel bars indicate significant wear and red bars indicate missing wheels.
+
+**Damage strength** ranges from 0.5× to 4× in steps of 0.25×. The default is 1.75× when damage is enabled. Choose 1× for the original response. Higher values produce deeper and wider dents, affect lights more and increase suspension wear in Full mode. A single hard hit can tear a wheel off. The slider affects future hits for all cars and preserves existing damage.
+
+Press **R** to repair and reset the car in free drive or restart the race. Changing damage mode or game mode clears damage and loose wheels. Changing lighting or anti-aliasing preserves damage.
+
+Local deformation is capped at 39 cm at 1× and 72 cm at the highest setting. The body retains the four most recent scrape marks. The chassis collision box stays fixed. The amount of visible detail depends on the mesh density. Each loose wheel uses a separate Rapier cylinder and remains in the world for up to 15 seconds. The car stays damaged after the loose wheel disappears.
+
 ## Controls
 WASD / arrows — steer, accelerate and brake/reverse. Space — handbrake. C — camera, R — reset, H — headlights, T — workshop. Gamepad left stick, triggers and A button; touch controls on touch devices.
 
@@ -13,12 +69,12 @@ WASD / arrows — steer, accelerate and brake/reverse. Space — handbrake. C �
 - Three camera modes, headlights, brake lights, skid marks and pooled tire particles.
 
 ## Car asset
-Default vehicle: supplied 1979 Chevrolet Impala FBX with original 1024x1024 Civil atlas (lossless WebP), full-size model, independently animated wheels and matched chassis collider. The previous Retro Car assets remain in the repository. Workshop supports manual FBX import. Current technical-racing tire and suspension tuning is preserved.
+Default vehicle: supplied 1979 Chevrolet Impala FBX with original 1024x1024 Civil atlas (lossless WebP), full-size model, independently animated wheels and matched chassis collider. The loader scales a generic vehicle to 4.2 m and requires an average wheel radius of 0.15–0.60 m after scaling. Filenames containing `impala` use the special Impala dimensions and lamp setup. Current technical-racing tire and suspension tuning is preserved.
 
 ## Development
 Serve the repository via any HTTP static server (e.g. `python -m http.server 8000`). No file:// support. Physics constants are in vehicle.js, streamed track and materials in road.js, post effects in graphics.js, presentation in car.js.
 
-This is free-drive, not yet a full race mode. The initial tuning is a starting point, not measured vehicle data. See https://rapier.rs/docs/user_guides/javascript/vehicle_controller/ for the raycast vehicle approach; the tire and suspension forces here are implemented independently.
+The initial tuning is a starting point, not measured vehicle data. See https://rapier.rs/docs/user_guides/javascript/vehicle_controller/ for the raycast vehicle approach; the tire and suspension forces here are implemented independently.
 
 ## High-speed handling notes
 The chassis now uses explicit mass properties (1280 kg, roll inertia 560 kg m²), independent spring/damper loads, axle anti-roll bars and tire force application offsets. Spring stiffness 32 kN/m and damping 4.4 kN s/m per corner correspond to roughly 1.6 Hz and 0.69 damping ratio for an equally supported mass. A speed-dependent steering envelope uses the bicycle-model lateral acceleration relationship, with a small slip/understeer allowance. Tire loads use a combined friction circle, load sensitivity and transient slip relaxation. No axis locking or upright teleport is used during driving.
@@ -37,7 +93,7 @@ Faster steering take-up and return, more lock at 20–80 km/h, more front tire c
 At road speed, excess front wheel lock is progressively limited to reduce tire scrub. Adjustable Arcade turn-in applies bounded yaw torque and lateral alignment impulses only when grounded, steering and moving forward; fades above 84 km/h and on loose surfaces, disabled with handbrake. Rear-wheel launch smoke responds to throttle and torque demand below 35 km/h, starting from rest; wheelspin is a presentation cue and does not add engine force.
 
 ### Backroads world
-Deterministic split/rejoin country roads and a 2D streamed rolling landscape. No corridor reset; players can cross fields, take alternate gravel tracks or rejoin further ahead. Terrain texture blending uses the supplied StarkCrafts forest ground textures; four tree models, rock and fallen trunk are converted from the supplied FBX with original UVs. Grass and flowers use selected cutout art from PSX Grass and Grass packs, optimized for web delivery. Only the integrated selection is included, not the source asset packs. Road, gravel and meadow have distinct grip; trunks, rocks and fences have colliders. Multiplayer/race rules are not implemented yet.
+Deterministic split/rejoin country roads and a 2D streamed rolling landscape. No corridor reset; players can cross fields, take alternate gravel tracks or rejoin further ahead. Terrain texture blending uses the supplied StarkCrafts forest ground textures; four tree models, rock and fallen trunk are converted from the supplied FBX with original UVs. Grass and flowers use selected cutout art from PSX Grass and Grass packs, optimized for web delivery. Only the integrated selection is included, not the source asset packs. Road, gravel and meadow have distinct grip; trunks, rocks and fences have colliders. The elimination race is single-player against AI.
 
 ### Driving and countryside pass 04
 Independent chase-camera orbit follows a blend of velocity and body heading, closer framing, damped impact response. Course correction uses bounded perpendicular impulses, enabled only for grounded steering. Terrain has sampled micro-relief, wheel compression creates extra dust, terrain-conforming contact shadow. Added denser clustered vegetation, farmstead landmarks, hay and utility poles; split/rejoin route layout retained. Arcade steering assistance intentionally exceeds a strict tire-only model.
@@ -51,7 +107,9 @@ Optical review refined after inspecting CI screenshots: stronger near/mid-depth 
 Six cars including the player, with five independent AI drivers using the same rigid-body and suspension model. W or START RUN begins a 3s countdown. A wide rear elimination line tracks the greatest forward Z reached by an active race leader, 95 m behind, never retreating. There is no forward or lateral limit. A car that falls behind the line is eliminated immediately; last survivor wins. At 145 s the furthest-forward survivor wins. R restarts; Workshop can switch to Free drive. Rival meshes share the imported Impala geometry/textures, with different tints and individual wheels/lights. AI uses lookahead steering, speed control, route preferences, obstacle sensing and stuck recovery, not scripted transforms. No network multiplayer yet.
 
 ### Streaming
-Terrain rows share cached profiles and normals use the expanded grid instead of redundant height queries. Runtime generation and disposal are resumable with a nominal 2.2 ms work budget per frame; initial loading and explicit restart may preload synchronously. Far grass batches are hidden beyond 175 m. Streaming statistics are exposed in district.streaming.
+A module worker generates terrain, obstacle placements and vegetation matrices. The main thread installs and retires tiles incrementally with a target budget of 1.5 ms per frame. An incremental local generator covers unavailable workers and synchronous replays. Initial loading and explicit resets can preload synchronously.
+
+Each terrain tile uses a Rapier heightfield matching its rendered triangles. Nearby obstacles activate within 64 m of any active racer and remain until all racers are more than 80 m away. Positions are sampled after 4 m of travel. Rendering and grass distance are independent of collider activation. Inspect `nightshift.district.streaming` for `workerTiles`, `activeProps`, `pending`, `maxSliceMs` and `maxPumpMs`.
 
 The browser regression also runs a 20-second real-physics AI-controlled race, verifies survival and actual elimination, and captures the chase view. The AI review driver is only invoked by the opt-in test harness.
 
@@ -67,3 +125,36 @@ Rear wall distance 160 m. Chassis contacts use Rapier contact manifold impulses 
 Web Audio: independent RPM/load engine voices for six cars, stereo distance panning, gear-shift dip, ground/skid noise and force-triggered collision transients. Uses one CC0 engine recording from domasx2 (OpenGameArt) and one CC0 plate impact from Kenney, layered with original synthesis. Radio uses the three user-supplied recordings, normalized and transcoded to mono Opus; N/B switches next/previous, P pauses, M mutes all. On-screen controls and separate SFX/radio volume in Workshop. Audio unlocks on driving or a click, as required by browser autoplay policy. See AUDIO-CREDITS.md for source and music rights notes.
 
 Audio and radio are enabled by default, starting with the Funtik song on the first permitted user interaction.
+
+### WebGL frame pipeline
+
+The default WebGL 2 backend renders matching MSAA modes with the PSX look
+into a single multisampled target. Depth testing stays enabled for geometry.
+Only the resolved colour reaches Bloom and Output. Mixed modes, temporal AA
+and depth-based looks retain the depth-aware path. Clean 3D omits the retro
+Lambert dither and broad highlight. Pixel cinema and Fine grain keep them.
+Point and spot lights skip dark or out-of-range contributions. Terrain
+keeps explicit texture gradients and skips layers with zero weight.
+
+With the game server running, use `node tests/render-pipeline.mjs` to check
+the frame paths in Playwright. `nightshift.graphics.info.directMSAA` reports
+the active fast path in WebGL. WebGPU remains optional.
+
+### Physics mode
+
+Multi-thread is the default. The physics worker owns the active Rapier world,
+vehicle simulation, AI, race rules and damage. A separate worker builds terrain.
+Presentation uses snapshots and asynchronous camera collision queries.
+No browser flags, shared memory or cross-origin isolation headers are needed.
+
+Workshop → Physics mode selects Multi-thread, Single-thread or Auto.
+The URL accepts `?physics=worker`, `?physics=single` or `?physics=auto`.
+Auto requires at least four reported logical processors. Deterministic
+`?review=1` uses local physics. Switching modes, replacing the car or losing
+a worker restarts the run. If workers cannot start or fail, local simulation
+takes over. `nightshift.physicsMode()` reports the active mode.
+
+Animation frames supply elapsed time. The worker integrates up to six fixed
+1/120 s steps per request, keeping up to 100 ms of debt. Overload can slow the
+simulation. Pause and hidden tabs suspend physics without catch-up. See
+[WORKER-MT22.md](WORKER-MT22.md) for scheduling and replay tests.

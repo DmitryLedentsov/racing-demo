@@ -1,7 +1,7 @@
 name: Check driving demo
 on:
   push:
-    branches: [master]
+    branches: [master, integration/2026-12-27-arcade]
   workflow_dispatch:
 jobs:
   test:
@@ -11,7 +11,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
+      - run: npm ci
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run smoke

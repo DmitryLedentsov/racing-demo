@@ -1,3 +1,4 @@
+import {surfaces,resolveSurface,createSurfaceWeather} from './surface-physics.js';
 import * as T from 'three';
 import R from 'rapier';
 import {pixelMaterial} from './graphics.js';
@@ -19,8 +20,9 @@ export function makeTrack(){
  const spawn=points[18], tangent=points[19].clone().sub(points[17]).normalize();
  function nearest(x,z){let best=1e10,index=0;for(let i=0;i<N;i++){const p=points[i],d=(p.x-x)**2+(p.z-z)**2;if(d<best){best=d;index=i;}}return {distance:Math.sqrt(best),index};}
  function height(x,z){const bump=(cx,cz,sx,sz,h)=>h*Math.exp(-(((x-cx)/sx)**2+((z-cz)/sz)**2));return .045*Math.sin(x*.29)*Math.sin(z*.27)+bump(53,18,8,2.4,.22)+bump(53,9,8,2.5,.32)+bump(52,-1,8,3,.43)+bump(-25,66,9,12,.32);}
- function surface(x,z){const n=nearest(x,z);if(n.distance>5.6)return {name:'GRAVEL',grip:.66};if(x>32&&z>27)return {name:'DAMP ASPHALT',grip:.82};return {name:'ASPHALT',grip:1};}
- return {curve,points,normals,nearest,height,surface,spawn:{x:spawn.x,z:spawn.z,yaw:Math.atan2(tangent.x,tangent.z)}};
+ const weather=createSurfaceWeather();
+ function surface(x,z,speed=0){const n=nearest(x,z);return resolveSurface(n.distance>6.7?surfaces.gravel:n.distance>5.65?surfaces.concrete:x>32&&z>27?surfaces.damp:surfaces.asphalt,weather.wetness,weather.override,speed);}
+ return {curve,points,normals,nearest,height,surface,weather,spawn:{x:spawn.x,z:spawn.z,yaw:Math.atan2(tangent.x,tangent.z)}};
 }
 export function buildDistrict(scene,world,track){
  const roadTex=asphalt(),brickTex=brick();const roadBump=roadTex.clone(),brickBump=brickTex.clone();roadBump.colorSpace=T.NoColorSpace;brickBump.colorSpace=T.NoColorSpace;roadBump.needsUpdate=brickBump.needsUpdate=true;
