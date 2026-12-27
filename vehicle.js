@@ -296,8 +296,8 @@ export class Vehicle{
    const yawRate=angular.dot(up),target=speed*Math.tan(effectiveSteer)/wheelbase,excess=yawRate-target;
    if(Math.abs(yawRate)>Math.abs(target)+.18&&Math.sign(excess)===Math.sign(yawRate))b.applyTorqueImpulse(up.clone().multiplyScalar(-clamp(excess*1250,-1800,1800)*this.tune.assist*dt),true);
   }
-  // Limited dissipative catch assistance stays available during the impact
-  // lockout, but only with explicit countersteer and real loaded tire contact.
+  // Limited dissipative catch assistance requires explicit countersteer,
+  // loaded tire contact and expiration of the intentional impact lockout.
   if(catchWeight>0&&grounded>=3&&contactLoad>0){
    const authority=catchWeight*clamp(gripSum/Math.max(1,contactLoad),0,1)*clamp(contactLoad/(this.mass*9.81),0,1)*this.tune.turnAssist;
    const hitScale=this.hitRecovery>0?.55:1;
