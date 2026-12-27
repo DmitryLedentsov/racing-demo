@@ -31,17 +31,16 @@ try{
    review.pause();review.reset(4);for(let i=0;i<180;i++)tick();
    const geometry={half:{...v.collider.halfExtents()},radius:v.radius,mounts:v.wheels.map(w=>w.mount.toArray()),tune:{...v.tune},weather:track.weather?{wetness:track.weather.wetness,target:track.weather.target,override:track.weather.override}:null};
    const baseline={...v.tune};
+ const balanced={...baseline,grassBoost:.02,slideSideAssist:.45,rearGripBias:.02,rearSlipAngle:.049,rearShockLoss:.55,slideFalloff:.17};
  const profiles=label==='tuned'?{
  'current':baseline,
- 'free':{...baseline,grassBoost:0,slideSideAssist:0},
- 'half':{...baseline,grassBoost:0,slideSideAssist:.45},
- 'half-bias':{...baseline,grassBoost:0,slideSideAssist:.45,rearGripBias:.025,rearShockLoss:.54},
- 'soft-rear':{...baseline,grassBoost:0,slideSideAssist:.35,rearSlipAngle:.048,rearShockLoss:.54},
- 'soft-rear-falloff':{...baseline,grassBoost:0,slideSideAssist:.35,rearSlipAngle:.048,rearShockLoss:.54,slideFalloff:.20},
- 'balanced':{...baseline,grassBoost:0,slideSideAssist:.45,rearGripBias:.02,rearSlipAngle:.049,rearShockLoss:.55,slideFalloff:.17},
- 'balanced-light':{...baseline,grassBoost:0,slideSideAssist:.30,rearGripBias:.01,rearSlipAngle:.050,rearShockLoss:.58,slideFalloff:.16},
- 'balanced-grass':{...baseline,grassBoost:.01,slideSideAssist:.45,rearGripBias:.02,rearSlipAngle:.049,rearShockLoss:.55,slideFalloff:.17},
- 'old-slide':{...baseline,grassBoost:0,recoveryAssist:0}
+ 'balanced':{...balanced,grassBoost:0},
+ 'balanced-02':balanced,
+ 'balanced-65':{...balanced,slideSideAssist:.65},
+ 'balanced-75':{...balanced,slideSideAssist:.75},
+ 'light-02':{...balanced,slideSideAssist:.60,rearGripBias:.01,rearSlipAngle:.050,rearShockLoss:.58,slideFalloff:.16},
+ 'light-03':{...balanced,grassBoost:.03,slideSideAssist:.60,rearGripBias:.01,rearSlipAngle:.050,rearShockLoss:.58,slideFalloff:.16},
+ 'no-extra-grass':{...balanced,grassBoost:0,slideSideAssist:.65}
  }:{[label]:{}};
  const variants=Object.keys(profiles);
    const cases=[];
@@ -87,6 +86,11 @@ try{
     {name:'impact-recovery',z:4,km:60,kind:'impact'},
     {name:'slip-road70',z:4,km:70,kind:'slip'},
     {name:'impact-grass',z:60,km:55,offset:8,kind:'impact'},
+    {name:'slip-field-20',z:20,km:55,offset:-10,kind:'slip'},
+    {name:'slip-field-92',z:92,km:60,offset:11,kind:'slip'},
+    {name:'handbrake-field-40',z:40,km:65,offset:-10,kind:'handbrake'},
+    {name:'slip-road-25',z:25,km:55,kind:'slip'},
+    {name:'slip-road-80',z:80,km:65,kind:'slip'},
    ])run({...cfg,variant});
    // Compare height, surface normal and grip across the actual colliders.
    review.reset(60);
