@@ -1,0 +1,26 @@
+name: Original vs integrated handling
+on:
+  push:
+    branches: [diagnostics/2026-12-27-handling-ab]
+  workflow_dispatch:
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: c5b006b3fd2fb1f24588887a71732a55fb00e224
+          path: original-build
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/handling-ab.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: handling-ab
+          path: handling-ab/
