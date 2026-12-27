@@ -1,6 +1,6 @@
 import {T,R} from './physics-dependencies.js';
 import {createCrushBounds,crushFace,crushBox} from './chassis-crush.js';
-import {stepWheel} from './wheel-dynamics.js?v=mobile1';
+import {stepWheel} from './wheel-dynamics.js?v=integration3';
 import {prepareTire} from './tire-models.js?v=20261226surface2';
 import {rutsFor,contactDepth} from './soft-ground.js';
 import {rollingCoefficient} from './surface-physics.js';
@@ -150,7 +150,7 @@ export class Vehicle{
      const compressionSpeed=Math.max(0,(w.prevLength-w.length)/dt);if(wasContact&&compressionSpeed>.65&&roadSpeed>2)w.bump=Math.max(w.bump,clamp((compressionSpeed-.65)*.55,0,1));if(!wasContact&&rate< -1.15)w.bump=Math.max(w.bump,clamp(-rate*.38,0,1));
      const bump=Math.max(0,(arcade?.15:minLength+.04)-raw);w.load=clamp(this.tune.spring*(1-.36*w.wear)*w.compression*inv-c*rate+56000*bump*bump,0,10500);
     }else w.contact=false;}
-   if(!w.contact){w.length=approach(w.length,this.rest+.14,dt,.065);const spin=stepWheel({omega:w.omega,speed:0,radius:this.radius,driveTorque:w.front?0:axleTorque*.5,brakeTorque:input.hand&&!w.front?2200:brake?1500:0,dt});w.omega=spin.omega;w.rotation+=w.omega*dt;w.slip=w.slipFiltered=0;w.launchSmoke=0;}
+   if(!w.contact){w.length=approach(w.length,this.rest+.14,dt,.065);const spin=stepWheel({omega:w.omega,speed:0,radius:this.radius,driveTorque:w.front?0:axleTorque*.5,brakeTorque:input.hand&&!w.front?2200:brake?1500:0,dt});w.omega=arcade?clamp(spin.omega,-150,150):spin.omega;w.rotation+=w.omega*dt;w.slip=w.slipFiltered=0;w.launchSmoke=0;}
   }
   // Anti-roll bars transfer load within each axle without creating vertical lift.
   for(const [li,ri,k] of [[0,1,4550],[2,3,3650]]){const l=this.wheels[li],r=this.wheels[ri];if(!l.contact||!r.contact)continue;const transfer=clamp((l.compression-r.compression)*k,-l.load,r.load);l.load+=transfer;r.load-=transfer;}

@@ -21,6 +21,15 @@ export function stepWheel({omega, speed, radius, inertia=1.6, driveTorque=0,
  if(Math.abs(atZero)>brakeTorque){
   const sign=atZero<0?1:-1;
   const target=-sign*brakeTorque;
+  // Legacy linear/clipped tire has an exact piecewise solution. Avoid
+  // iterative work for all arcade wheels; keep nonlinear Brush/Pacejka solver.
+  if(!tireForce){
+   const inv=dt/inertia;
+   const candidate=(free+inv*(target+radius*stiffness*speed))/(1+inv*radius*radius*stiffness);
+   const demand=stiffness*(candidate*radius-speed);
+   next=demand>capacity?free+inv*(target-radius*capacity):demand< -capacity?free+inv*(target+radius*capacity):candidate;
+   return {omega:next,force:forceAt(next),slip:(next*radius-speed)/reference};
+  }
   // The monotone residual has a unique root; bracket using bounded torques.
   const span=(radius*capacity+brakeTorque)*dt/inertia;
   let lo=free-span,hi=free+span;

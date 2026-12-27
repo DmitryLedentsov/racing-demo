@@ -3,7 +3,7 @@ import {createDiagnosticCapture} from './diagnostic-capture.js?v=mt15';
 import {WorkerDiagnostics} from './worker-diagnostics.js?v=mt22';
 import {createProfiler} from './profiling.js?v=mt12';
 import {resolvePhysicsMode,initialPhysicsMode,physicsPaused} from './physics-mode.js?v=integration1';
-import {createPhysicsWorker} from './physics-worker-client.js?v=integration1';
+import {createPhysicsWorker} from './physics-worker-client.js?v=integration3';
 import {createPresentationState} from './presentation-state.js?v=mt20';
 import {createEventPlayback} from './worker-playback.js?v=mt20';
 import {Simulation,STEP} from './simulation.js?v=mt19';
@@ -13,12 +13,12 @@ import {createPerformanceHUD,PhysicsTimes,gpuTimer} from './performance-hud.js?v
 import {createVehicleLighting} from './vehicle-lighting.js?v=20261226e';
 import * as T from 'three';
 import R from 'rapier';
-import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=integration2';
-import {Vehicle,defaults,presetDefaults,steeringLimit} from './vehicle.js?v=integration1';
+import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=integration3';
+import {Vehicle,defaults,presetDefaults,steeringLimit} from './vehicle.js?v=integration3';
 import {createCar} from './car.js?v=integration2';
 import {createTireEffects} from './tire-effects.js?v=mt08';
 import {ChaseRig} from './chase-rig.js?v=20261225w';
-import {createRace} from './race.js?v=integration1';
+import {createRace} from './race.js?v=integration3';
 import {createGameAudio} from './audio.js?v=mt08';
 import {createGameRenderer} from './renderer-backend.js?v=gpudiag1';
 import {createGraphics} from './graphics.js?v=integration2';
@@ -120,7 +120,7 @@ function applyDrivingPreset(id){
  for(const input of el('sliders').querySelectorAll('input')){input.value=values[input.dataset.param];input.previousElementSibling.value=input.value;}
  syncWeightTransfer();syncTireModel();drivingPreset.value=values.physicsPreset;
 }
-drivingPreset.onchange=()=>{applyDrivingPreset(drivingPreset.value);drivingPreset.blur();reset();};
+drivingPreset.onchange=()=>{applyDrivingPreset(drivingPreset.value);if(workerReady){workerSettingsLast=workerSettings();physicsClient.settings(workerSettingsLast);}drivingPreset.blur();reset();};
 el('defaults').onclick=()=>{scale.value=scale.defaultValue;scale.oninput();applyDrivingPreset(drivingPreset.value);};
 const scale=el('damageScale');
 scale.oninput=()=>{

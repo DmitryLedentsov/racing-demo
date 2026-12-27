@@ -285,7 +285,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
  }
  if(typeof Worker!=='undefined'){
   try{
-   worker=new Worker(new URL('./rural-worker.js?v=mt22',import.meta.url),{type:'module'});
+   worker=new Worker(new URL('./rural-worker.js?v=integration3',import.meta.url),{type:'module'});
    worker.onerror=worker.onmessageerror=stopWorker;
    worker.onmessage=({data})=>{
     inFlight=null;

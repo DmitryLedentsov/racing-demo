@@ -39,3 +39,14 @@ test('interpolated wheel speed reduces evaluations while balancing torque',()=>{
   assert.ok(Math.abs((w.omega-omega)*1.6/base.dt+base.radius*w.force-driveTorque)<1e-5);
  }
 });
+
+test('closed-form legacy solver balances impulse across brake, saturation and reverse cases',()=>{
+ for(const omega of [-120,-20,0,20,120])for(const speed of [-25,-2,0,2,25])for(const driveTorque of [-1600,0,1600])for(const brakeTorque of [0,90,2200]){
+  const opts={...base,omega,speed,driveTorque,brakeTorque,capacity:3100};
+  const a=stepWheel(opts),b=stepWheel({...opts,tireForce:s=>opts.capacity*s/.12});
+  assert.ok(Math.abs(a.omega-b.omega)<.00001);
+  assert.ok(Math.abs(a.force-b.force)<.025);
+  const residual=(a.omega-omega)*1.6/base.dt+base.radius*a.force-driveTorque;
+  assert.ok(a.omega===0?Math.abs(residual)<=brakeTorque+1e-5:Math.abs(residual+Math.sign(a.omega)*brakeTorque)<1e-5);
+ }
+});
