@@ -1,3 +1,4 @@
+import {addImpalaGlass} from './racing-glass.js';
 import {carStandardMaterial,nodeBrake} from './car-node-materials.js';
 import {createBeamMaterial} from './effect-materials.js';
 import {createRivalLOD} from './rival-lod.js';
@@ -134,6 +135,7 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
    m.name=o.name;m.castShadow=true;m.receiveShadow=true;geometry.computeBoundingBox();
    if(wheel)wheelMeshes.push(m);else newBody.add(m);
   });
+  if(impala&&fbx.name==='1979 Chevrolet Impala.fbx')addImpalaGlass(newBody,obj,center,aabb,scale,turn);
   if(wheelMeshes.length!==4)throw Error('FBX must expose four independently named wheel meshes.');
   const mean=wheelMeshes.reduce((s,m)=>s+m.geometry.boundingBox.getCenter(V()).y,0)/4,offset=vehicle.nominalWheelY-mean;
   const radii=wheelMeshes.map(m=>m.geometry.boundingBox.getSize(V()).y*.5);const radius=radii.reduce((a,b)=>a+b,0)/4;if(!Number.isFinite(radius)||radius<.15||radius>.6)throw Error('Wheel size outside supported range');
@@ -149,7 +151,7 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
   // Match real lens positions, never the number plate or bumper.
   const lampZ=length*.5-.16;const lens=impala?findImpalaLampPositions(newBody):importedLampPositions(newBody);
   if(impala){for(const m of newBody.children){if(m.name!=='Paint')continue;for(const mat of Array.isArray(m.material)?m.material:[m.material])if(mat.map)impalaLampMaterial(mat,lampLevels);}}
-  for(const mesh of newBody.children)for(const m of Array.isArray(mesh.material)?mesh.material:[mesh.material]){if(redBrakeMesh(mesh.name))importedBrakeMaterial(m,lampLevels);scratchMaterial(m,{scars:visualScars});}
+  for(const mesh of newBody.children)if(!mesh.userData.generatedGlass)for(const m of Array.isArray(mesh.material)?mesh.material:[mesh.material]){if(redBrakeMesh(mesh.name))importedBrakeMaterial(m,lampLevels);scratchMaterial(m,{scars:visualScars});}
   lamps.forEach((l,i)=>{const s=i===0?-1:1,p=lens?.head[i];l.position.copy(p||V(s*width*.36,.12,lampZ));l.position.z+=.12;l.target.position.copy(l.position).add(V(s*.22,-.72,17));});
   rearLamps.forEach((l,i)=>{const p=lens?.tail[i];l.position.copy(p||V((i===0?-1:1)*width*.36,.12,-lampZ));l.position.z-=.035;});brakeLight.position.set(0,.12,-lampZ);
   shadowWidth=width/1.75;shadowLength=length/4.2;
@@ -195,7 +197,7 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
   const group=new T.Group(),body=custom.body.clone(true),wheels=custom.wheels.map(w=>w.clone(true));
   const visualHealth=rival.lampHealth.clone(),visualScars=rival.scars.map(s=>s.clone());
   const levels={health:{value:visualHealth},head:{value:3.2},tail:{value:1.45},reverse:{value:0}},materials=new Map();
-  for(const o of [body,...wheels])o.traverse(m=>{if(!m.isMesh)return;const map=old=>{if(materials.has(old))return materials.get(old);const mat=old.clone();if(mat.isNodeMaterial){mat.colorNode=null;mat.emissiveNode=null;}if(m.name==='Paint'&&!mat.transparent){mat.color.multiply(new T.Color(tint));pixelMaterial(mat);if(custom.model==='1979 Chevrolet Impala')impalaLampMaterial(mat,levels);}else if(!mat.transparent)pixelMaterial(mat);if(redBrakeMesh(m.name))importedBrakeMaterial(mat,levels);if(o===body)scratchMaterial(mat,{scars:visualScars});materials.set(old,mat);return mat;};m.material=Array.isArray(m.material)?m.material.map(map):map(m.material);});
+  for(const o of [body,...wheels])o.traverse(m=>{if(!m.isMesh||m.userData.generatedGlass)return;const map=old=>{if(materials.has(old))return materials.get(old);const mat=old.clone();if(mat.isNodeMaterial){mat.colorNode=null;mat.emissiveNode=null;}if(m.name==='Paint'&&!mat.transparent){mat.color.multiply(new T.Color(tint));pixelMaterial(mat);if(custom.model==='1979 Chevrolet Impala')impalaLampMaterial(mat,levels);}else if(!mat.transparent)pixelMaterial(mat);if(redBrakeMesh(m.name))importedBrakeMaterial(mat,levels);if(o===body)scratchMaterial(mat,{scars:visualScars});materials.set(old,mat);return mat;};m.material=Array.isArray(m.material)?m.material.map(map):map(m.material);});
   group.add(body,...wheels);scene.add(group);
   rival.configureGeometry(vehicle.geometryConfig(custom.width,custom.length));
   const updateLOD=custom.model==='1979 Chevrolet Impala'?createRivalLOD(group,body,{scars:visualScars}):null;
@@ -237,5 +239,5 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
    }
   }};
  }
- return {root,refreshContact:()=>refreshContact(playerContact),get parts(){return custom;},update,loadModel,setContact,setPaint,createRival,updateRivalLights,get isOriginal(){return !!custom;},get assetInfo(){return custom?{model:custom.model,width:custom.texture?.image?.width,height:custom.texture?.image?.height,meshes:custom.body.children.length,wheels:custom.wheels.length,glass:custom.body.children.some(m=>(Array.isArray(m.material)?m.material:[m.material]).some(x=>x.transparent&&x.name==='Original FBX glass'))}:null;},get lightInfo(){return {on:lights,head:lampLevels.head.value,tail:lampLevels.tail.value,reverse:lampLevels.reverse.value,headPositions:custom?.lens?.head.map(p=>p?.toArray()||null),tailPositions:custom?.lens?.tail.map(p=>p?.toArray()||null),rearCenter:brakeLight.intensity};},toggleLights(){lights=!lights;}};
+ return {root,refreshContact:()=>refreshContact(playerContact),get parts(){return custom;},update,loadModel,setContact,setPaint,createRival,updateRivalLights,get isOriginal(){return !!custom;},get assetInfo(){return custom?{model:custom.model,width:custom.texture?.image?.width,height:custom.texture?.image?.height,meshes:custom.body.children.length,wheels:custom.wheels.length,glass:custom.body.children.some(m=>m.userData.generatedGlass||(Array.isArray(m.material)?m.material:[m.material]).some(x=>x.transparent&&x.name==='Original FBX glass'))}:null;},get lightInfo(){return {on:lights,head:lampLevels.head.value,tail:lampLevels.tail.value,reverse:lampLevels.reverse.value,headPositions:custom?.lens?.head.map(p=>p?.toArray()||null),tailPositions:custom?.lens?.tail.map(p=>p?.toArray()||null),rearCenter:brakeLight.intensity};},toggleLights(){lights=!lights;}};
 }

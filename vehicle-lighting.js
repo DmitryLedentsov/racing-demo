@@ -1,6 +1,7 @@
+import {createGlassController} from './racing-glass.js';
 import * as T from 'three';
 import {MeshPhysicalNodeMaterial} from 'three/webgpu';
-import {materialReference,positionLocal,uv,vec2,vec3,select,smoothstep,mix} from 'three/tsl';
+import {attribute,materialReference,positionLocal,uv,vec2,vec3,select,smoothstep,mix} from 'three/tsl';
 
 // Apply panel fill only to indirect base-layer lighting, as in the GLSL path.
 class CarFinishNodeMaterial extends MeshPhysicalNodeMaterial {
@@ -36,9 +37,10 @@ function nodeFinish(material,finish,panelFill){
   const trim=y.greaterThan(329).and(y.lessThan(391)).and(x.lessThan(835))
    .or(x.greaterThan(841).and(y.lessThan(153)))
    .or(x.greaterThan(686).and(y.lessThan(150)));
-  material.roughnessNode=select(paint,.32,select(trim,.21,.78));
+  material.roughnessNode=select(paint,.23,select(trim,.21,.78));
   material.metalnessNode=select(paint,.12,select(trim,.78,.02));
   material.clearcoatNode=select(paint,materialReference('clearcoat','float'),0);
+  material.specularIntensityNode=select(paint,1.08,1);
  }
 }
 
@@ -80,7 +82,7 @@ const civilFinish=`
  vec2 atlas=vec2(vMapUv.x,1.-vMapUv.y)*1024.;
  float coat=0.;
  if(atlas.y>396.&&atlas.x>85.){
-  roughnessFactor=.32;
+  roughnessFactor=.23;
   metalnessFactor=.12;
   coat=1.;
  }else if((atlas.y>329.&&atlas.y<391.&&atlas.x<835.)||
@@ -108,7 +110,7 @@ export function upgradeFinish(base,meshName,environment){
   physical.defines.PHYSICAL='';
  }
  physical.envMap=environment;
- physical.envMapIntensity=1.05;
+ physical.envMapIntensity=1.2;
  const wheel=/wheel|tyre|tire/i.test(meshName)&&!/steer/i.test(meshName);
  const civil=base.name.startsWith('Impala Civil /')&&!!base.map;
  const imported=base.name.startsWith('Original FBX /');
@@ -117,12 +119,17 @@ export function upgradeFinish(base,meshName,environment){
  const metal=/badge|caliper|chrome|rim/i.test(name);
  const lens=/headlight|taillight|brakelight|blinker|reverse/i.test(meshName);
  const paint=!wheel&&!base.transparent&&!trim&&!metal&&!lens;
- physical.clearcoat=paint?.95:lens?.55:0;
- physical.clearcoatRoughness=.075;
+ physical.clearcoat=paint?1:lens?.55:0;
+ physical.clearcoatRoughness=.045;
+ physical.ior=1.5;
  physical.roughness=base.transparent?.09:wheel?.72:metal?.23:lens?.16:paint?.24:.75;
  physical.metalness=base.transparent?.0:metal?.8:paint?.32:.02;
- if(base.transparent)physical.envMapIntensity=1.45;
- else if(imported&&paint)physical.envMapIntensity=1.35;
+ if(base.transparent){
+  physical.color.setHex(0x9caeb7);
+  physical.opacity=.65;physical.roughness=.065;physical.clearcoat=1;
+  physical.clearcoatRoughness=.035;physical.depthWrite=false;physical.side=T.DoubleSide;
+ }
+ if(base.map){base.map.anisotropy=8;base.map.needsUpdate=true;}
  const finish=civil?(wheel?'wheel':paint?'body':'interior'):'generic';
  if(base.isNodeMaterial){
   nodeFinish(physical,finish,paint&&!imported);
@@ -135,7 +142,7 @@ export function upgradeFinish(base,meshName,environment){
    const chunk='#include <metalnessmap_fragment>';
    shader.fragmentShader=shader.fragmentShader.replace(chunk,chunk+'\n'+(wheel?wheelFinish:civilFinish));
    if(!wheel)shader.fragmentShader=shader.fragmentShader.replace('#include <lights_physical_fragment>',
-    '#include <lights_physical_fragment>\nmaterial.clearcoat*=coat;');
+    '#include <lights_physical_fragment>\nmaterial.clearcoat*=coat; if(coat>0.) material.specularColor*=1.08;');
   }
   // Restrict ambient fill under the body and inside the lower door recesses.
   // Local coordinates keep the shading attached to the chassis on hills.
@@ -153,13 +160,14 @@ export function upgradeFinish(base,meshName,environment){
  return physical;
 }
 
-export function createVehicleLighting(renderer,scene,keyLight){
+export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=null){
  const shadow=keyLight.shadow,cam=shadow.camera;
  const webgpu=renderer.isWebGPURenderer===true;
  const direction=keyLight.position.clone(),oldColor=new T.Color();
  const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide,blending:T.NoBlending});
- let mode='original',environment=null,roots=[];
+ let mode='original',environment=sceneEnvironment,roots=[];
  const variants=new WeakMap();
+ const glass=createGlassController(webgpu,()=>environment??=duskReflections());
  scene.add(keyLight.target);
  shadow.autoUpdate=false;
  shadow.mapSize.set(1024,1024);
@@ -175,7 +183,13 @@ export function createVehicleLighting(renderer,scene,keyLight){
    if(!pair){pair={original:o.material};variants.set(o,pair);}
    if(mode==='original'){o.material=pair.original;return;}
    if(!pair.enhanced){
-    const upgrade=m=>upgradeFinish(m,o.name,environment);
+    const upgrade=m=>{
+     const n=upgradeFinish(m,o.name,environment);
+     if(n===m||!o.geometry.hasAttribute('bakedAO')||n.transparent)return n;
+     if(n.isNodeMaterial)n.aoNode=attribute('bakedAO','float');
+     else{const base=n.onBeforeCompile,key=n.customProgramCacheKey.bind(n);n.customProgramCacheKey=()=>key()+'|bakedAO';n.onBeforeCompile=function(sh,r){base.call(this,sh,r);sh.vertexShader='attribute float bakedAO; varying float vBakedAO;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvBakedAO=bakedAO;');sh.fragmentShader='varying float vBakedAO;\n'+sh.fragmentShader.replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=vBakedAO; reflectedLight.indirectSpecular*=mix(.65,1.,vBakedAO);');};}
+     return n;
+    };
     pair.enhanced=Array.isArray(pair.original)?pair.original.map(upgrade):upgrade(pair.original);
    }
    o.material=pair.enhanced;
@@ -246,5 +260,5 @@ export function createVehicleLighting(renderer,scene,keyLight){
   // The starting Impala's geometry and atlas are still used by the rivals.
   if(!parts.shared)for(const texture of textures)texture?.dispose();
  }
- return {setMode,update,releaseModel,setVehicles(list){roots=list;apply();},get mode(){return mode;}};
+ return {setMode,update,releaseModel,setGlass(settings){glass.set(settings);},setVehicles(list){roots=list;apply();glass.setRoots(list);},get mode(){return mode;}};
 }

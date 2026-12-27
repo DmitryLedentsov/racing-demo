@@ -1,5 +1,6 @@
+import {createVehicleAO} from './vehicle-ao.js';
 import * as T from 'three';
-import {createNodeGraphics} from './graphics-node.js?v=gpudiag1';
+import {createNodeGraphics} from './graphics-node.js?v=render4';
 import {SceneAA,aaOptions} from './scene-aa.js?v=render23';
 import {RoadBloom} from './bloom.js';
 import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
@@ -12,7 +13,7 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
  if(renderer.isWebGPURenderer)return createNodeGraphics(renderer,scene,camera);
  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;
  const supportsHDR=renderer.extensions.has('EXT_color_buffer_float');
- let hdr=supportsHDR,resolutionScale=1,bloomMode='auto';
+ let hdr=supportsHDR,resolutionScale=1,bloomMode='auto',resolutionMode='legacy',renderWidth=1,renderHeight=1;
  // Fixed roles avoid copying a resolved frame into a ping-pong buffer.
  // WebGLRenderer allocates each target lazily, only when it is first bound.
  const type=hdr?T.HalfFloatType:T.UnsignedByteType;
@@ -20,6 +21,7 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
  const display=new T.WebGLRenderTarget(1,1,{type,depthBuffer:false});
  const optics=new RoadOptics(renderer,scene,camera);optics.enabled=false;
  const aa=new SceneAA(renderer,scene,camera,hdr,optics);
+ const ao=createVehicleAO(renderer,scene,camera);
  const output=new OutputPass(),bloom=new RoadBloom(output,hdr);
  output.material.depthTest=output.material.depthWrite=false;
  // FXAA needs display-space contrast. Run it after OutputPass, before grain
@@ -69,11 +71,11 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
  }
  function resize(){
   const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);
-  const target=style===0?1000:style===2?900:650,ratio=resolutionScale*Math.min(1,target/h);
+  const target=style===0?1000:style===2?900:650,ratio=resolutionScale*(resolutionMode==='native'?Math.min(2,Math.max(1,globalThis.devicePixelRatio||1)):Math.min(1,target/h));
   const width=Math.max(1,Math.floor(w*ratio)),height=Math.max(1,Math.floor(h*ratio));
-  renderer.setSize(width,height,false);
+  renderWidth=width;renderHeight=height;renderer.setSize(width,height,false);
   renderer.domElement.style.width=renderer.domElement.style.height='100%';
-  for(const pass of [color,display,aa,optics,bloom])pass.setSize(width,height);
+  for(const pass of [color,display,aa,optics,bloom,ao])pass.setSize(width,height);
   palette.uniforms.resolution.value.set(1/width,1/height);
   camera.aspect=w/h;camera.updateProjectionMatrix();updateScaling();
  }
@@ -115,8 +117,9 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
   try{
    // In the depth-aware path AA writes to optics.beauty or to color.
    // In the shared MSAA path it returns its own resolved color texture.
-   const source=aa.render(renderer,null,color,dt)??color;
-   if(optics.enabled)optics.render(renderer,color);
+   let source=aa.render(renderer,null,color,dt)??color;
+   if(optics.enabled){optics.render(renderer,color);source=color;}
+   source=ao.render(source);
    if(bloom.enabled)bloom.render(renderer,null,source);
    output.renderToScreen=!palette.enabled;
    output.render(renderer,display,source);
@@ -138,12 +141,14 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
  }
  const api={
   resize,setStyle,setAA,setLook,render,setResolution,setHDR,setBloom,supportsHDR,
+  setResolutionMode(mode){resolutionMode=mode==='native'?'native':'legacy';aa.reset();resize();},
   get aaOptions(){return aa.options;},
-  setVehicles(roots){aa.classify(roots);},resetAA(){aa.reset();},
+  supportsVehicleAO:true,setVehicleAO(a,s){ao.setMode(a,s);aa.reset();},
+  setVehicles(roots){aa.classify(roots);ao.setVehicles(roots);},resetAA(){aa.reset();},
   cycleLook(){setLook((lookIndex+1)%LOOKS.length);},
   setFocus(p,dt){optics.setFocus(p,dt);},
   get lookIndex(){return lookIndex;},
-  get info(){return {look:LOOKS[lookIndex].name,focus:optics.focus,depth:optics.enabled,fallback,hdr,bloom:bloom.enabled,resolutionScale,
+  get info(){return {look:LOOKS[lookIndex].name,focus:optics.focus,depth:optics.enabled,fallback,hdr,bloom:bloom.enabled,resolutionScale,resolutionMode,renderWidth,renderHeight,
    directMSAA:aa.directMSAA,aa:aa.cars===aa.world?aa.cars:'mixed',cars:aa.cars,world:aa.world,history:aa.frames};}
  };
  return api;

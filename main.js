@@ -1,3 +1,5 @@
+import {captureSceneHDR} from './scene-hdr.js?v=hdr2';
+import {bakeBodyAO} from './baked-ao.js';
 import {createDiagnosticCapture} from './diagnostic-capture.js?v=mt15';
 import {WorkerDiagnostics} from './worker-diagnostics.js?v=mt22';
 import {createProfiler} from './profiling.js?v=mt12';
@@ -9,18 +11,18 @@ import {Simulation,STEP} from './simulation.js?v=mt19';
 import {createTouchControls} from './touch-controls.js';
 import {setupGarage} from './car-catalog.js?v=20261226e';
 import {createPerformanceHUD,PhysicsTimes,gpuTimer} from './performance-hud.js?v=mt13';
-import {createVehicleLighting} from './vehicle-lighting.js?v=20261226e';
+import {createVehicleLighting} from './vehicle-lighting.js?v=glass5';
 import * as T from 'three';
 import R from 'rapier';
 import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=render23';
 import {Vehicle,defaults,steeringLimit} from './vehicle.js?v=mt09';
-import {createCar} from './car.js?v=render23';
+import {createCar} from './car.js?v=glass5';
 import {createTireEffects} from './tire-effects.js?v=mt08';
 import {ChaseRig} from './chase-rig.js?v=20261225w';
 import {createRace} from './race.js?v=mt09b';
 import {createGameAudio} from './audio.js?v=mt08';
 import {createGameRenderer} from './renderer-backend.js?v=gpudiag1';
-import {createGraphics} from './graphics.js?v=render23';
+import {createGraphics} from './graphics.js?v=render4';
 import {impalaFbx} from './assets/impala-fbx-v1.js';
 import {impalaAtlas} from './assets/impala-atlas-v1.js';
 const el=id=>document.getElementById(id),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -30,9 +32,41 @@ const nodeMaterials=renderer.isWebGPURenderer===true;
 el('stage').appendChild(renderer.domElement);
 const world=new R.World({x:0,y:-9.81,z:0});world.timestep=STEP;
 el('loadText').textContent='Loading rural landscape…';const ruralAssets=await loadRuralAssets();
-const track=makeTrack(),district=buildDistrict(scene,world,track,ruralAssets,nodeMaterials),vehicle=new Vehicle(world,track),car=createCar(scene,vehicle,district.groundHeight,nodeMaterials),graphics=createGraphics(renderer,scene,camera,district.setWorldStyle);const inspectLight=new T.DirectionalLight(0xffeddb,0);inspectLight.visible=false;scene.add(inspectLight,inspectLight.target);
+const track=makeTrack(),district=buildDistrict(scene,world,track,ruralAssets,nodeMaterials);
+let sceneHDR=null;
+el('loadText').textContent='Capturing scene HDR reflections (6 faces)…';
+await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+try{
+ const {x,z}=track.spawn,probe=V(x,district.groundHeight(x,z)+1.35,z);
+ district.setWorldStyle(Number(el('style').value));
+ district.updateLights(probe,false);district.prepareSky(renderer);
+ sceneHDR=captureSceneHDR(renderer,scene,probe);
+}catch(error){console.warn('Scene HDR capture failed; using procedural reflection fallback',error);}
+el('reflectionStatus').textContent=sceneHDR?'Scene HDR · 512² × 6 · startup probe':'Procedural reflection fallback';
+const vehicle=new Vehicle(world,track),car=createCar(scene,vehicle,district.groundHeight,nodeMaterials),graphics=createGraphics(renderer,scene,camera,district.setWorldStyle);const inspectLight=new T.DirectionalLight(0xffeddb,0);inspectLight.visible=false;scene.add(inspectLight,inspectLight.target);
 const perf=createPerformanceHUD(renderer,el('perfHUD'),el('showPerf'));
-const lighting=createVehicleLighting(renderer,scene,district.keyLight);
+const lighting=createVehicleLighting(renderer,scene,district.keyLight,sceneHDR?.texture);
+const glassMode=el('glassMode'),glassReflect=el('glassReflect'),glassTint=el('glassTint'),glassRough=el('glassRough');
+try{const saved=JSON.parse(localStorage.getItem('nightshift-glass-v5')||'null');if(saved){if(['original','racing','physical','tinted','debug'].includes(saved.mode))glassMode.value=saved.mode;for(const [input,key] of [[glassReflect,'reflect'],[glassTint,'tint'],[glassRough,'rough']])if(Number.isFinite(saved[key]))input.value=saved[key];}}catch{}
+function updateGlass(){const settings={mode:glassMode.value,reflect:+glassReflect.value,tint:+glassTint.value,rough:+glassRough.value};lighting.setGlass(settings);graphics.resetAA();try{localStorage.setItem('nightshift-glass-v5',JSON.stringify(settings));}catch{}}
+for(const input of [glassMode,glassReflect,glassTint,glassRough])input.onchange=updateGlass;
+updateGlass();
+const aoAlgorithm=el('vehicleAOAlgorithm'),aoScope=el('vehicleAOScope');
+function updateAO(){graphics.setVehicleAO(aoAlgorithm.value,aoScope.value);try{localStorage.setItem('nightshift-ao-settings',JSON.stringify([aoAlgorithm.value,aoScope.value]));}catch{}}
+try{const [a,s]=JSON.parse(localStorage.getItem('nightshift-ao-settings')||'[]');if(['gtao','ssao'].includes(a))aoAlgorithm.value=a;if(['player','all','off'].includes(s))aoScope.value=s;}catch{}
+if(!graphics.supportsVehicleAO){aoAlgorithm.disabled=aoScope.disabled=true;aoScope.value='off';el('vehicleAOStatus').textContent='Screen AO unavailable on native WebGPU; use WebGL.';}else{aoAlgorithm.onchange=aoScope.onchange=updateAO;updateAO();}
+// Lighting Lab V6: average coincident vertex normals within 35 degrees.
+const smoothedGeometries=new WeakSet();
+function smoothGeometry(g){const out=g,p=g.attributes.position,n=g.attributes.normal;if(!n)return out;const bins=new Map(),key=i=>[p.getX(i),p.getY(i),p.getZ(i)].map(v=>Math.round(v*100000)).join(',');for(let i=0;i<p.count;i++){const k=key(i);if(!bins.has(k))bins.set(k,[]);bins.get(k).push(i);}const a=new T.Vector3(),b=new T.Vector3(),sum=new T.Vector3(),dest=n.clone();for(let i=0;i<p.count;i++){a.fromBufferAttribute(n,i).normalize();sum.set(0,0,0);for(const j of bins.get(key(i))){b.fromBufferAttribute(n,j).normalize();if(a.dot(b)>=Math.cos(35*Math.PI/180))sum.add(b);}sum.normalize();dest.setXYZ(i,sum.x,sum.y,sum.z);}dest.needsUpdate=true;out.setAttribute("normal",dest);return out;}
+function smoothBodyNormals(body){
+ body.traverse(mesh=>{
+  if(!mesh.isMesh||!mesh.geometry?.attributes.normal||smoothedGeometries.has(mesh.geometry))return;
+  smoothGeometry(mesh.geometry);
+  smoothedGeometries.add(mesh.geometry);
+ });
+}
+async function bakeCar(){smoothBodyNormals(car.parts.body);try{await bakeBodyAO(car.parts.body,msg=>{el('loadText').textContent=msg;el('vehicleAOStatus').textContent=msg;});}catch(e){console.warn('Baked AO failed',e);}finally{el('vehicleAOStatus').textContent=graphics.supportsVehicleAO?'25% · 32 samples · radius 1.0 m':'Screen AO unavailable on native WebGPU';}}
+
 el('vehicleLighting').onchange=e=>{
  lighting.setMode(e.target.value);
  car.setContact(lighting.mode!=='original');
@@ -177,7 +211,14 @@ hdrMode.onchange=()=>{
  hdrMode.blur();
 };
 el('bloomMode').onchange=e=>{graphics.setBloom(e.target.value);e.target.blur();};
-el('resolutionScale').onchange=e=>{graphics.setResolution(Number(e.target.value));e.target.blur();};
+const resolutionMode=el('resolutionMode'),resolutionScale=el('resolutionScale');
+try{const saved=JSON.parse(localStorage.getItem('nightshift-resolution-v4')||'null');if(saved){if(['legacy','native'].includes(saved.mode))resolutionMode.value=saved.mode;if([...resolutionScale.options].some(o=>o.value===saved.scale))resolutionScale.value=saved.scale;}}catch{}
+function showRenderResolution(){const {renderWidth:w,renderHeight:h}=graphics.info;el('renderResolutionStatus').textContent=`Frame: ${w} × ${h}`+(graphics.supportsVehicleAO?` · AO: ${Math.max(1,Math.round(w/4))} × ${Math.max(1,Math.round(h/4))} (25%)`:'');}
+function applyRenderResolution(){graphics.setResolutionMode(resolutionMode.value);graphics.setResolution(Number(resolutionScale.value));showRenderResolution();try{localStorage.setItem('nightshift-resolution-v4',JSON.stringify({mode:resolutionMode.value,scale:resolutionScale.value}));}catch{}}
+for(const select of [resolutionMode,resolutionScale])select.onchange=()=>{applyRenderResolution();select.blur();};
+window.addEventListener('resize',showRenderResolution);
+el('style').addEventListener('change',()=>queueMicrotask(showRenderResolution));
+applyRenderResolution();
 const maxFilter=Math.max(1,(nodeMaterials?renderer.getMaxAnisotropy():renderer.capabilities.getMaxAnisotropy()));
 for(const option of el('anisotropy').options)option.disabled=Number(option.value)>maxFilter;
 el('anisotropy').onchange=e=>{updateFiltering();e.target.blur();};
@@ -186,7 +227,7 @@ el('grassDistance').oninput=e=>{
  el('grassValue').value=m?m+' m':'Off';
  district.setGrassDistance(m);
 };
-graphics.setStyle(el('style').value);
+graphics.setStyle(el('style').value);showRenderResolution();
 graphics.setAA(aaCars.value,aaWorld.value);
 if(aaCars.value!=='msaa4')el('aaStatus').textContent='MSAA 4× unavailable. Using FXAA.';
 document.addEventListener('visibilitychange',()=>graphics.resetAA());
@@ -249,7 +290,7 @@ let renderFrameId=0;let reviewPaused=false;function loop(now){requestAnimationFr
  }
  markStage("physicsDispatchOrStep");if(steps>=12)acc=0;const playback=physicsClient?workerPlayback.sample(terrainBlocked?0:dt):null,frame=readPresentation(playback),state=frame.player,alpha=physicsClient?(playback?.alpha??1):diagnosticOptions.rawSingle?1:acc/STEP,pose=state.pose(alpha);if(physicsClient&&perf.visible)workerDiag.frame(workerSnapshot.tick,alpha,performance.timeOrigin+performance.now()-workerSnapshot.diagnostic?.sent);if(physicsClient&&capture.active)captureDiag.frame(workerSnapshot.tick,alpha,performance.timeOrigin+performance.now()-workerSnapshot.diagnostic?.sent);if(physicsClient)applied=frame.entries[0].input;const up=V(0,1,0).applyQuaternion(pose.q);if(up.y<.22||pose.p.y<track.height(pose.p.x,pose.p.z)-4)fallen+=dt;else fallen=0;if(fallen>2&&race.mode==='free'){reset();return;}
  markStage('presentation');car.update(pose,applied,state);markStage('car');if(!diagnosticOptions.fixedCamera)cameraStep(dt,pose,state);markStage('camera');race.update(dt,alpha,frame);markStage('race');if(!diagnosticOptions.noAudio)audio.update(camera,state,frame.race.mode==='race'?frame.entries:[]);markStage('audio');if(!diagnosticOptions.noEffects)tireFX.update(dt,frame.race.mode==='race'?frame.entries.filter(e=>e.id&&e.active).map(e=>e.vehicle):[],state);markStage('effects');if(!diagnosticOptions.noStreaming)district.updateStreaming(frame.race.mode==='race'?frame.race.streamFocus:pose.p,state.velocity);markStage('streaming');lightTick+=dt;if(lightTick>.1){district.updateLights(pose.p,race.mode!=='race');lightTick=0;}hud(now,pose,state);markStage("lightsHud");const frameId=++renderFrameId;const gpuMeasuring=captureGpu?.begin();try{if(!diagnosticOptions.noRender)perf.render(now,renderScene,dt,physicsClient?workerDiag:null);}finally{if(gpuMeasuring)captureGpu.end();}markStage("render");if(capture.active){const gpu=captureGpu?.average();if(gpu!=null)capture.record('gpu',gpu);capture.record('frames',{frameId,time:now,callbackStart:profileStart,stages:stageTimes,cameraRequestTick,cameraResultTick,frameRequest:workerSnapshot?.diagnostic?.frameRequest??null,accumulatorMs:acc*1000,cpuMs:performance.now()-profileStart,tick:profileTick(),alpha,position:pose.p.toArray(),rotation:pose.q.toArray(),camera:camera.position.toArray(),cameraRotation:camera.quaternion.toArray(),physicalSpeed:state.speed/3.6,input:{...applied},phase:frame.race.phase});}if(profiler.active)profiler.frame(now,performance.now()-profileStart,workerReady?'worker':'single');}
-const bundled=[impalaFbx(),impalaAtlas()];el('loadText').textContent='Loading 1979 Chevrolet Impala…';await car.loadModel(bundled);vehicle.reset();el('modelStatus').textContent='1979 Chevrolet Impala / Civil 1024²';
+const bundled=[impalaFbx(),impalaAtlas()];el('loadText').textContent='Loading 1979 Chevrolet Impala…';await car.loadModel(bundled);await bakeCar();vehicle.reset();el('modelStatus').textContent='1979 Chevrolet Impala / Civil 1024²';
 const reviewMode=new URLSearchParams(location.search).has('review');
 race=createRace({world,track,scene,player:vehicle,car,district,nodeMaterials,initialFree:reviewMode,onImpact:event=>{tireFX.impact(event);audio.impact(event);},onReset:()=>{graphics.resetAA();camReady=false;chaseRig.reset();camWeight=camShake=fallen=0;},onMode:mode=>{graphics.resetAA();el('modeLabel').textContent=mode==='race'?'ELIMINATION':'FREE DRIVE';},ui:{root:el('raceHUD'),count:el('raceCount'),speed:el('zoneSpeed'),margin:el('zoneMargin'),phase:el('racePhase'),message:el('raceMessage'),start:el('raceStart'),feed:el('raceFeed'),map:el('raceMap')}});syncWeightTransfer();syncTireModel();el('raceMode').value=race.mode;el('modeLabel').textContent=race.mode==='race'?'ELIMINATION':'FREE DRIVE';
 const simulation=new Simulation({world,track,race});
@@ -257,6 +298,7 @@ const presentation=createPresentationState(),workerPlayback=createEventPlayback(
 function readPresentation(playback){if(physicsClient&&workerSnapshot){const snapshot=playback?.b??workerSnapshot;workerFrame=presentation.read(snapshot,playback?.a??snapshot,playback?.prediction??0);track.weather.wetness=snapshot.wetness;district.setRacers(workerFrame.entries);return workerFrame;}let snapshot;try{snapshot=simulation.snapshot(snapshotBuffer);}catch(e){if(!(e instanceof RangeError)||e.message!=='Snapshot buffer size mismatch')throw e;snapshot=simulation.snapshot();}snapshotBuffer=snapshot.buffer;return presentation.read(snapshot);}
 district.setRacers(race.entries);
 classifyCars();
+lighting.setMode(el('vehicleLighting').value);car.setContact(lighting.mode!=='original');
 race.damage.setMode(el('vehicleDamage').value);
 scale.disabled=race.damage.mode==='off';
 scale.oninput();
@@ -265,14 +307,14 @@ scanCars=setupGarage(bundled,async files=>{
  const restartWorker=!!physicsClient;setTransition(true);clearControls();if(restartWorker)stopWorker();
  try{
   const result=await car.loadModel(files,old=>{race.damage.repair(vehicle);lighting.releaseModel(old);});
-  classifyCars();car.update(vehicle.pose(1),race.entries[0].input);graphics.resetAA();
+  await bakeCar();classifyCars();car.update(vehicle.pose(1),race.entries[0].input);graphics.resetAA();
   return result;
  }finally{
   try{if(restartWorker)await startWorker();}
   finally{setTransition(false);}
  }
 });
-district.updateLights(vehicle.current.p);window.nightshift={vehicle,track,world,renderer,car,district,tireFX,audio,camera,graphics,chaseRig,race,readInput,steeringLimit,lighting,build:'render23'};// Deterministic browser-only review harness, enabled by ?review=1.
+district.updateLights(vehicle.current.p);window.nightshift={vehicle,track,world,renderer,car,district,tireFX,audio,camera,graphics,chaseRig,race,readInput,steeringLimit,lighting,sceneHDR,build:'hdr2'};// Deterministic browser-only review harness, enabled by ?review=1.
 if(new URLSearchParams(location.search).has('review'))window.nightshift.review={
  snapshot(){return simulation.snapshot();},
  pause(){reviewPaused=true;clearControls();},

@@ -16,7 +16,7 @@ export function createNodeGraphics(renderer,scene,camera){
  const aa=new SceneAA(renderer,scene,camera,true,optics);
  const output=outputNodeMaterial(beauty.texture),palette=displayNodeMaterial(display.texture,beauty.texture);
  const bloom=new RoadBloom(output,true,true),quad=new QuadMesh(output);
- let hdr=true,style=1,lookIndex=0,resolutionScale=1,bloomMode='auto';
+ let hdr=true,style=1,lookIndex=0,resolutionScale=1,bloomMode='auto',resolutionMode='legacy',renderWidth=1,renderHeight=1;
  const fogDensity=scene.fog?.density||.006;
  function updateScaling(){
   const all=aa.cars==='fxaa'&&aa.world==='fxaa';
@@ -25,8 +25,8 @@ export function createNodeGraphics(renderer,scene,camera){
  }
  function resize(){
   const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight),limit=style===0?1000:style===2?900:650;
-  const ratio=resolutionScale*Math.min(1,limit/h),width=Math.max(1,Math.floor(w*ratio)),height=Math.max(1,Math.floor(h*ratio));
-  renderer.setSize(width,height,false);renderer.domElement.style.width=renderer.domElement.style.height='100%';
+  const ratio=resolutionScale*(resolutionMode==='native'?Math.min(2,Math.max(1,globalThis.devicePixelRatio||1)):Math.min(1,limit/h)),width=Math.max(1,Math.floor(w*ratio)),height=Math.max(1,Math.floor(h*ratio));
+  renderWidth=width;renderHeight=height;renderer.setSize(width,height,false);renderer.domElement.style.width=renderer.domElement.style.height='100%';
   for(const t of [beauty,optical,display])t.setSize(width,height);
   aa.setSize(width,height);optics.setSize(width,height);bloom.setSize(width,height);
   palette.uniforms.resolution.value.set(1/width,1/height);
@@ -68,9 +68,10 @@ export function createNodeGraphics(renderer,scene,camera){
   setStyle(s){style=Number(s);palette.uniforms.amount.value=style===0?0:style===2?.55:1;aa.reset();resize();},
   setAA(cars,world=cars){aa.setModes(cars,world);updateScaling();},
   setResolution(scale){resolutionScale=scale;aa.reset();resize();},
-  setVehicles(roots){aa.classify(roots);},resetAA(){aa.reset();},
+  supportsVehicleAO:false,setVehicleAO(){},setVehicles(roots){aa.classify(roots);},resetAA(){aa.reset();},
   cycleLook(){setLook((lookIndex+1)%LOOKS.length);},setFocus(p,dt){optics.setFocus(p,dt);},
+  setResolutionMode(mode){resolutionMode=mode==='native'?'native':'legacy';aa.reset();resize();},
   get aaOptions(){return aa.options;},get lookIndex(){return lookIndex;},
-  get info(){return {look:LOOKS[lookIndex].name,focus:optics.focus,depth:optics.enabled,fallback:false,hdr,bloom:bloom.enabled,resolutionScale,aa:aa.cars===aa.world?aa.cars:'mixed',cars:aa.cars,world:aa.world,history:aa.frames};}
+  get info(){return {look:LOOKS[lookIndex].name,focus:optics.focus,depth:optics.enabled,fallback:false,hdr,bloom:bloom.enabled,resolutionScale,resolutionMode,renderWidth,renderHeight,aa:aa.cars===aa.world?aa.cars:'mixed',cars:aa.cars,world:aa.world,history:aa.frames};}
  };
 }
