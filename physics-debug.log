@@ -1,0 +1,37 @@
+{"mode":"single","seconds":5.006200000001118,"ticks":171,"ticksPerSecond":34.15764452078659,"fps":3.1228391068680152,"frameMs":{"count":14,"mean":320.2214285714286,"p50":316.6999999999989,"p99":616.6999999999998,"max":616.6999999999998},"cpuMs":{"count":15,"mean":7.273333333184322,"p50":7,"p99":10.099999999627471,"max":10.099999999627471},"invalid":null}
+[physics-debug] Worker constructed
+[physics-debug] Worker entry evaluated @ 11.8 ms
+[physics-debug] Worker entry evaluated; worker 12.0 ms; client 19.8 ms
+[physics-debug] Init received; core import begin @ 12.6 ms
+[physics-debug] Init received; core import begin; worker 12.7 ms; client 20.3 ms
+[physics-debug] Three.js import begin @ 35.5 ms
+[physics-debug] Three.js import done; Rapier import begin @ 62.1 ms
+[physics-debug] Rapier import done @ 88.7 ms
+[physics-debug] Core import done @ 88.9 ms
+[physics-debug] Core import done; worker 88.9 ms; client 96.5 ms
+[physics-debug] Rapier init begin @ 89.1 ms
+[physics-debug] Rapier init begin; worker 89.3 ms; client 96.9 ms
+[physics-debug] Rapier init done @ 123.3 ms
+[physics-debug] World creation begin @ 123.5 ms
+[physics-debug] Rapier init done; worker 123.5 ms; client 131.1 ms
+[physics-debug] World creation begin; worker 123.7 ms; client 131.2 ms
+[physics-debug] Track ready; cars begin @ 124.9 ms
+[physics-debug] Track ready; cars begin; worker 124.9 ms; client 132.5 ms
+[physics-debug] Cars ready; damage begin @ 129.4 ms
+[physics-debug] Initial terrain streaming begin @ 130.3 ms
+[physics-debug] Cars ready; damage begin; worker 129.6 ms; client 137.4 ms
+[physics-debug] Initial terrain streaming begin; worker 130.5 ms; client 138.1 ms
+[physics-debug] Initial terrain streaming done; world.step begin @ 368.8 ms
+[physics-debug] Initial terrain streaming done; world.step begin; worker 368.9 ms; client 376.5 ms
+[physics-debug] Initial world.step done; race mode begin @ 371.2 ms
+[physics-debug] Initial world.step done; race mode begin; worker 371.3 ms; client 378.8 ms
+[physics-debug] Race mode ready @ 372.0 ms
+[physics-debug] First snapshot begin @ 372.2 ms
+[physics-debug] Race mode ready; worker 372.0 ms; client 379.6 ms
+[physics-debug] First snapshot posted @ 373.8 ms
+[physics-debug] First snapshot begin; worker 372.4 ms; client 381.1 ms
+[physics-debug] First snapshot posted; worker 373.9 ms; client 381.5 ms
+[physics-debug] Ready posted; worker 373.9 ms; client 381.6 ms
+[physics-debug] Ready posted @ 373.9 ms
+{"mode":"worker","seconds":5.002099999999627,"ticks":601,"ticksPerSecond":120.1495371943873,"fps":3.284863349684652,"frameMs":{"count":15,"mean":304.4266666666668,"p50":316.7000000000007,"p99":666.5999999999985,"max":666.5999999999985},"cpuMs":{"count":16,"mean":44.36249999993015,"p50":2.5,"p99":670.6999999992549,"max":670.6999999992549},"invalid":null}
+{"mode":"single","seconds":5.001599999999628,"ticks":193,"ticksPerSecond":38.58765195137843,"fps":3.356760725899507,"frameMs":{"count":16,"mean":297.90625,"p50":316.7000000000007,"p99":333.40000000000146,"max":333.40000000000146},"cpuMs":{"count":17,"mean":6.417647059020751,"p50":6.400000000372529,"p99":11.299999998882413,"max":11.299999998882413},"invalid":null}

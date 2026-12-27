@@ -4,11 +4,12 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "smoke": "node tests/smoke.mjs"
+    "smoke": "node tests/smoke.mjs",
+    "reference:capture": "node tools/capture-reference.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.51.1",
-    "three": "0.170.0",
-    "rapier": "npm:@dimforge/rapier3d-compat@0.18.0"
+    "rapier": "npm:@dimforge/rapier3d-compat@0.18.0",
+    "three": "0.188.0"
   }
 }

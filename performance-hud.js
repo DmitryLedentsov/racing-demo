@@ -46,45 +46,105 @@ function plot(canvas,history){
  }
 }
 
+// Keep at most one query pending. Never wait for the GPU or read an
+// unavailable result. The HUD is the only consumer of this extension.
+export function gpuTimer(gl){
+ const ext=gl?.getExtension('EXT_disjoint_timer_query_webgl2');
+ if(!ext)return null;
+ let pending=null,frame=0,sum=0,count=0;
+ function reset(){
+  if(pending)gl.deleteQuery(pending);
+  pending=null;sum=count=frame=0;
+ }
+ return {
+  reset,
+  begin(){
+   if(frame++%6!==0||gl.isContextLost())return false;
+   if(pending){
+    const ready=gl.getQueryParameter(pending,gl.QUERY_RESULT_AVAILABLE);
+    if(gl.getParameter(ext.GPU_DISJOINT_EXT))reset();
+    else if(!ready)return false;
+    else{
+     sum+=gl.getQueryParameter(pending,gl.QUERY_RESULT)/1e6;
+     count++;
+     gl.deleteQuery(pending);
+    }
+   }
+   pending=gl.createQuery();
+   if(!pending)return false;
+   gl.beginQuery(ext.TIME_ELAPSED_EXT,pending);
+   return true;
+  },
+  end(){gl.endQuery(ext.TIME_ELAPSED_EXT);},
+  average(){
+   const value=count?sum/count:null;
+   sum=count=0;
+   return value;
+  }
+ };
+}
+
 export function createPerformanceHUD(renderer,panel,toggle){
  const physics=new PhysicsTimes(),times=new FrameTimes(),find=id=>panel.querySelector('#'+id);
+ const label=panel.querySelector('small');
+ let timer;
+ renderer.domElement.addEventListener('webglcontextrestored',()=>{
+  timer=panel.hidden?null:gpuTimer(renderer.getContext?.());
+ });
  function reset(){
+  timer?.reset();
+  label.textContent='FRAME TIME';
   times.reset();physics.reset();
   find('perfFPS').textContent='—';
   find('perfTiming').textContent='Measuring…';
-  find('perfDraw').textContent='';find('perfPhysics').textContent='';
+  find('perfDraw').textContent='';find('perfPhysics').textContent='';find('perfWorker').textContent='';
   plot(find('perfGraph'),times);
  }
  function show(on){
   panel.hidden=!on;toggle.checked=on;
-  if(on)reset();
+  if(on){
+   timer=gpuTimer(renderer.getContext?.());
+   reset();
+  }else{
+   timer?.reset();
+   timer=null;
+  }
  }
- toggle.onchange=()=>{show(toggle.checked);toggle.blur();};
+ toggle.onchange=()=>{show(toggle.checked);api.onVisibility?.();toggle.blur();};
  window.addEventListener('keydown',e=>{
   if(e.code!=='F3'||e.ctrlKey||e.altKey||e.metaKey)return;
   e.preventDefault();
-  if(!e.repeat)show(panel.hidden);
+  if(!e.repeat){show(panel.hidden);api.onVisibility?.();}
  });
  document.addEventListener('visibilitychange',()=>{if(!panel.hidden)reset();});
  show(false);
- return {
+ const api={
   physics,
   get visible(){return !panel.hidden;},
-  render(now,draw,dt){
+  render(now,draw,dt,diagnostics){
    if(panel.hidden){draw(dt);return;}
    // Count the entire frame, including shadow, AA, optics and bloom passes.
    const info=renderer.info,autoReset=info.autoReset;
    info.autoReset=false;info.reset();
-   try{draw(dt);}finally{info.autoReset=autoReset;}
+   const measuring=timer?.begin();
+   try{draw(dt);}finally{
+    if(measuring)timer.end();
+    info.autoReset=autoReset;
+   }
    const stats=times.push(now);
    if(!stats)return;
    const {fps,mean,p99}=stats;
+   const gpu=timer?.average();
+   label.textContent=gpu==null?'FRAME TIME':'GPU '+gpu.toFixed(1)+' ms';
    const p=physics.snapshot();physics.reset();
    find('perfPhysics').textContent=p.steps?`Physics ${p.totalMs.toFixed(2)} ms/step · pre ${p.beforeMs.toFixed(2)} / world ${p.worldMs.toFixed(2)} / post ${p.afterMs.toFixed(2)}`:'';
+   const d=diagnostics?.drain();const fmt=v=>v==null?'—':v.toFixed(1);
+   find('perfWorker').textContent=d?`MT ${fmt(d.hz)} Hz · gap ${fmt(d.intervalMs?.p99)} ms · skip ${d.skipped}\nAge ${fmt(d.frameAgeMs?.p99)} · net ${fmt(d.deliveryMs?.p99)}\nPump ${fmt(d.pumpMax)} ms · pool ${d.poolMisses}\nClamp ${d.clamped}/${d.frames} · repeat ${d.repeated} · cam ${fmt(d.cameraMs?.p99)} ms`:'';
    find('perfFPS').textContent=fps.toFixed(1);
    find('perfTiming').textContent=mean.toFixed(1)+' ms  ·  P99 '+p99.toFixed(1)+' ms';
-   find('perfDraw').textContent=info.render.calls+' draws  ·  '+(info.render.triangles/1000).toFixed(1)+'k tris';
+   find('perfDraw').textContent=(info.render.drawCalls??info.render.calls)+' draws  ·  '+(info.render.triangles/1000).toFixed(1)+'k tris';
    plot(find('perfGraph'),times);
   }
  };
+ return api;
 }

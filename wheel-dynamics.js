@@ -24,9 +24,18 @@ export function stepWheel({omega, speed, radius, inertia=1.6, driveTorque=0,
   // The monotone residual has a unique root; bracket using bounded torques.
   const span=(radius*capacity+brakeTorque)*dt/inertia;
   let lo=free-span,hi=free+span;
+  let lowError,highError;
   for(let i=0;i<24;i++){
-   const mid=(lo+hi)*.5;
-   if(residual(mid)<target)lo=mid;else hi=mid;
+   // After 14 bisections the bracket is narrow. Try one interpolation
+   // inside it, accepting only a balanced torque (N m). Near a kink
+   // or saturation keep the original bisection accuracy.
+   if(i===14&&lowError<0&&highError>0){
+    const guess=lo+(hi-lo)*(-lowError/(highError-lowError));
+    if(Math.abs(residual(guess)-target)<1e-5){lo=hi=guess;break;}
+   }
+   const mid=(lo+hi)*.5,error=residual(mid)-target;
+   if(Math.abs(error)<1e-6){lo=hi=mid;break;}
+   if(error<0){lo=mid;lowError=error;}else{hi=mid;highError=error;}
   }
   next=(lo+hi)*.5;
  }

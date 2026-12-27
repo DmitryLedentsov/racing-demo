@@ -1,10 +1,17 @@
 import * as T from 'three';
+import {MeshBasicNodeMaterial,QuadMesh} from 'three/webgpu';
+import {texture,uv,vec4,uniform,mix,clamp,positionLocal} from 'three/tsl';
+import {NodeTemporalAA,nodeColorDepthTarget} from './temporal-aa-node.js';
 import {Pass,FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 import {TemporalAA,colorDepthTarget} from './temporal-aa.js?v=20261226b';
 
 const WORLD=0,CARS=1,EFFECTS=2,ALL=7;
 const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const quadOptions={vertexShader,depthTest:true,depthWrite:true,depthFunc:T.AlwaysDepth,blending:T.NoBlending};
+
+export function nodeAAOptions(){
+ return [{id:"off",label:"Off"},{id:"fxaa",label:"FXAA"},...[2,4,8].map(n=>({id:"msaa"+n,label:"MSAA "+n+"×",disabled:n!==4})),...[2,4,8,16].map(n=>({id:"taa"+n,label:"TAA · "+n+" frames"}))];
+}
 
 export function aaOptions(gl,hdr){
  // WebGL may round a requested sample count UP. Advertise only exact counts
@@ -18,10 +25,10 @@ export function aaOptions(gl,hdr){
  ];
 }
 
-function layer(width,height,type,mode,cars){
+function layer(width,height,type,mode,cars,webgpu){
  const msaa=mode.startsWith('msaa')?Number(mode.slice(4)):0;
- const target=colorDepthTarget(width,height,type,msaa);
- const temporal=mode.startsWith('taa')?new TemporalAA(width,height,type,Number(mode.slice(3)),cars):null;
+ const target=(webgpu?nodeColorDepthTarget:colorDepthTarget)(width,height,type,msaa);
+ const temporal=mode.startsWith('taa')?new (webgpu?NodeTemporalAA:TemporalAA)(width,height,type,Number(mode.slice(3)),cars):null;
  return {target,temporal,checked:false,dispose(){target.dispose();temporal?.dispose();}};
 }
 
@@ -31,7 +38,8 @@ export class SceneAA extends Pass{
   this.needsSwap=false;
   this.scene=scene;this.camera=camera;this.optics=optics;
   this.type=hdr?T.HalfFloatType:T.UnsignedByteType;
-  this.options=aaOptions(renderer.getContext(),hdr);
+  this.webgpu=renderer.isWebGPURenderer===true;
+  this.options=this.webgpu?nodeAAOptions():aaOptions(renderer.getContext(),hdr);
   this.cars='fxaa';this.world='fxaa';
   this.projection=new T.Matrix4();this.stableVP=new T.Matrix4();
   this.size=new T.Vector2();
@@ -60,6 +68,19 @@ export class SceneAA extends Pass{
      gl_FragDepth=texture2D(depth,vUv).r;
     }`
   }));
+  if(this.webgpu){
+   const placeholder=new T.Texture(),depthPlaceholder=new T.DepthTexture(1,1);
+   const seedDepth=texture(depthPlaceholder),worldColor=texture(placeholder),carColor=texture(placeholder),depth=texture(depthPlaceholder),split=uniform(false);
+   const seed=new MeshBasicNodeMaterial({depthFunc:T.AlwaysDepth,blending:T.NoBlending,toneMapped:false});
+   seed.vertexNode=vec4(positionLocal.xy,0,1);seed.fragmentNode=vec4(0);seed.depthNode=seedDepth.sample(uv()).r;
+   seed.uniforms={worldDepth:seedDepth};this.seed.material.dispose();this.seed.material=seed;
+   const combine=new MeshBasicNodeMaterial({depthFunc:T.AlwaysDepth,blending:T.NoBlending,toneMapped:false});
+   const w=worldColor.sample(uv()).rgb,c=carColor.sample(uv());
+   combine.fragmentNode=vec4(mix(w,c.rgb.add(w.mul(clamp(c.a,0,1).oneMinus())),split.select(1,0)),1);
+   combine.depthNode=depth.sample(uv()).r;combine.uniforms={worldColor,carColor,depth,split};
+   this.combine.material.dispose();this.combine.dispose();this.combine=new QuadMesh(combine);
+   this.nodePlaceholders={placeholder,depthPlaceholder};
+  }
   this.restored=()=>this.release();
   this.canvas=renderer.domElement;
   this.canvas.addEventListener('webglcontextrestored',this.restored);
@@ -91,9 +112,9 @@ export class SceneAA extends Pass{
  release(){
   this.environment?.dispose();this.vehicle?.dispose();
   this.environment=null;this.vehicle=null;this.carColor=null;
-  this.seed.material.uniforms.worldDepth.value=null;
+  this.seed.material.uniforms.worldDepth.value=this.nodePlaceholders?.depthPlaceholder||null;
   const u=this.combine.material.uniforms;
-  u.worldColor.value=u.carColor.value=u.depth.value=null;
+  u.worldColor.value=u.carColor.value=this.nodePlaceholders?.placeholder||null;u.depth.value=this.nodePlaceholders?.depthPlaceholder||null;
  }
  setSize(w,h){
   if(this.size.x===w&&this.size.y===h)return;
@@ -108,7 +129,7 @@ export class SceneAA extends Pass{
   camera.layers.mask=mask;
   if(part.temporal)part.temporal.begin(camera,this.projection);
   renderer.setRenderTarget(part.target);
-  if(!part.checked){
+  if(!part.checked&&!this.webgpu){
    const gl=renderer.getContext();
    if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE||
       (part.target.samples&&gl.getParameter(gl.SAMPLES)!==part.target.samples)){
@@ -127,6 +148,7 @@ export class SceneAA extends Pass{
  render(renderer,_write,read,dt){
   const camera=this.camera,mask=camera.layers.mask,auto=renderer.autoClear,alpha=renderer.getClearAlpha();
   const output=this.optics.enabled?this.optics.beauty:read;
+  if(this.webgpu&&camera.coordinateSystem!==renderer.coordinateSystem){camera.coordinateSystem=renderer.coordinateSystem;camera.updateProjectionMatrix();}
   this.projection.copy(camera.projectionMatrix);
   try{
    renderer.autoClear=true;
@@ -139,12 +161,12 @@ export class SceneAA extends Pass{
    camera.updateMatrixWorld();
    this.stableVP.multiplyMatrices(this.projection,camera.matrixWorldInverse);
    const {x:w,y:h}=this.size;
-   this.environment??=layer(w,h,this.type,this.world,false);
+   this.environment??=layer(w,h,this.type,this.world,false,this.webgpu);
    const u=this.combine.material.uniforms;
    u.split.value=this.split;
    u.worldColor.value=this.draw(renderer,this.environment,this.split?1<<WORLD:ALL);
    if(this.split){
-    this.vehicle??=layer(w,h,this.type,this.cars,true);
+    this.vehicle??=layer(w,h,this.type,this.cars,true,this.webgpu);
     renderer.setClearAlpha(0);
     this.seed.material.uniforms.worldDepth.value=this.environment.target.depthTexture;
     this.carColor=u.carColor.value=this.draw(renderer,this.vehicle,1<<CARS);
@@ -172,6 +194,7 @@ export class SceneAA extends Pass{
   this.canvas.removeEventListener('webglcontextrestored',this.restored);
   this.release();this.scene.remove(this.seed);
   this.seed.geometry.dispose();this.seed.material.dispose();
-  this.combine.material.dispose();this.combine.dispose();
+  this.combine.material.dispose();if(!this.webgpu)this.combine.dispose();
+  this.nodePlaceholders?.placeholder.dispose();this.nodePlaceholders?.depthPlaceholder.dispose();
  }
 }

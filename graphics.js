@@ -1,28 +1,46 @@
 import * as T from 'three';
+import {createNodeGraphics} from './graphics-node.js?v=gpudiag1';
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
-import {SceneAA} from './scene-aa.js?v=20261226b';
-import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {SceneAA,aaOptions} from './scene-aa.js?v=20261226b';
+import {RoadBloom} from './bloom.js';
 import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
+export {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {RoadOptics,LOOKS} from './optics.js?v=20261226b';
 // Inspired by TLS retro_studies: alter diffuse illumination and output palette,
 // but preserve shadow attenuation, specular lighting and geometric detail.
 export function pixelMaterial(m,strength=.19){
  const old=m.onBeforeCompile; m.onBeforeCompile=function(s,r){old.call(this,s,r);
- const chunk=T.ShaderChunk.lights_physical_pars_fragment, needle='reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );';
+ const name=m.isMeshLambertMaterial?'lights_lambert_pars_fragment':'lights_physical_pars_fragment';
+ const chunk=T.ShaderChunk[name], needle='reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );';
  if(!chunk.includes(needle))return;
  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nfloat nsB2(vec2 p){return 2.*p.x+3.*p.y-4.*p.x*p.y;}\nfloat nsB4(vec2 p){p=mod(floor(p),4.);return (4.*nsB2(mod(p,2.))+nsB2(floor(p*.5))+.5)/16.;}\n');
- s.fragmentShader=s.fragmentShader.replace('#include <lights_physical_pars_fragment>',chunk.replace(needle,'reflectedLight.directDiffuse += mix(irradiance,irradiance * (0.65+0.7*step(nsB4(gl_FragCoord.xy),clamp(dotNL,0.,1.))),'+strength.toFixed(3)+') * BRDF_Lambert( material.diffuseColor );'));
+ // Rough, non-metallic scenery: approximate the broad highlight at unit
+ // roughness without constructing a half-vector or evaluating full GGX.
+ const light=m.isMeshLambertMaterial?chunk
+  .replace('float dotNL =','if(!directLight.visible)return; float dotNL =')
+  .replace(needle,needle+`
+   float nv=saturate(dot(geometryNormal,geometryViewDir));
+   reflectedLight.directDiffuse+=irradiance*(.0064/max(.08,dotNL+nv));
+  `):chunk;
+ if(m.isMeshLambertMaterial&&m.emissiveMap&&m.map===m.emissiveMap){
+  s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','totalEmissiveRadiance *= sampledDiffuseColor.rgb;');
+ }
+ s.fragmentShader=s.fragmentShader.replace('#include <'+name+'>',light.replace(needle,'reflectedLight.directDiffuse += mix(irradiance,irradiance * (0.65+0.7*step(nsB4(gl_FragCoord.xy),clamp(dotNL,0.,1.))),'+strength.toFixed(3)+') * BRDF_Lambert( material.diffuseColor );'));
  };m.customProgramCacheKey=()=> 'nightshift-pixel-'+strength;return m;
 }
 export function createGraphics(renderer,scene,camera){
+ if(renderer.isWebGPURenderer)return createNodeGraphics(renderer,scene,camera);
  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;
- const hdr=renderer.extensions.has('EXT_color_buffer_float');const composer=new EffectComposer(renderer,new T.WebGLRenderTarget(1,1,{type:hdr?T.HalfFloatType:T.UnsignedByteType}));
+ const supportsHDR=renderer.extensions.has('EXT_color_buffer_float');
+ let hdr=supportsHDR,resolutionScale=1,bloomMode='auto';
+ const composer=new EffectComposer(renderer,new T.WebGLRenderTarget(1,1,{type:hdr?T.HalfFloatType:T.UnsignedByteType}));
  const optics=new RoadOptics(renderer,scene,camera);optics.enabled=false;
  const aa=new SceneAA(renderer,scene,camera,hdr,optics);
  composer.addPass(aa);composer.addPass(optics);
- const bloom=new UnrealBloomPass(new T.Vector2(1,1),.25,.42,.90);bloom.enabled=hdr;composer.addPass(bloom);composer.addPass(new OutputPass());
+ const output=new OutputPass(),bloom=new RoadBloom(output,hdr);
+ composer.addPass(bloom);composer.addPass(output);
  // FXAA needs display-space contrast. Run it after OutputPass, before grain
  // and quantization, in the existing final pass to avoid another framebuffer.
  const palette=new ShaderPass({
@@ -68,7 +86,7 @@ export function createGraphics(renderer,scene,camera){
  }
  function resize(){
   const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);
-  const target=style===0?1000:style===2?900:650,ratio=Math.min(1,target/h);
+  const target=style===0?1000:style===2?900:650,ratio=resolutionScale*Math.min(1,target/h);
   const width=Math.max(1,Math.floor(w*ratio)),height=Math.max(1,Math.floor(h*ratio));
   renderer.setSize(width,height,false);
   renderer.domElement.style.width=renderer.domElement.style.height='100%';
@@ -85,6 +103,29 @@ export function createGraphics(renderer,scene,camera){
   palette.uniforms.amount.value=style===0?0:style===2?.55:1;
   aa.reset();resize();
  }
+ function setBloom(mode){
+  bloomMode=mode;
+  bloom.configure(mode==='on'||(mode==='auto'&&hdr),hdr);
+ }
+ function setHDR(mode){
+  const next=mode==='auto'&&supportsHDR;
+  if(next===hdr)return true;
+  // Changing the framebuffer format must never overwrite the selected AA modes.
+  const formats=aaOptions(renderer.getContext(),next);
+  if([aa.cars,aa.world].some(id=>!formats.some(o=>o.id===id&&!o.disabled)))return false;
+  hdr=next;
+  const type=hdr?T.HalfFloatType:T.UnsignedByteType;
+  aa.release();aa.type=type;aa.options=formats;
+  const {width,height}=composer.renderTarget1;
+  composer.reset(new T.WebGLRenderTarget(width,height,{type}));
+  optics.beauty.dispose();optics.beauty.texture.type=type;optics.invalidate();
+  setBloom(bloomMode);
+  return true;
+ }
+ function setResolution(scale){
+  resolutionScale=scale;
+  aa.reset();resize();
+ }
  function render(dt){
   try{composer.render(dt);}
   catch(e){
@@ -99,12 +140,13 @@ export function createGraphics(renderer,scene,camera){
   }
  }
  const api={
-  resize,setStyle,setAA,setLook,render,aaOptions:aa.options,
+  resize,setStyle,setAA,setLook,render,setResolution,setHDR,setBloom,supportsHDR,
+  get aaOptions(){return aa.options;},
   setVehicles(roots){aa.classify(roots);},resetAA(){aa.reset();},
   cycleLook(){setLook((lookIndex+1)%LOOKS.length);},
   setFocus(p,dt){optics.setFocus(p,dt);},
   get lookIndex(){return lookIndex;},
-  get info(){return {look:LOOKS[lookIndex].name,focus:optics.focus,depth:optics.enabled,fallback,hdr,
+  get info(){return {look:LOOKS[lookIndex].name,focus:optics.focus,depth:optics.enabled,fallback,hdr,bloom:bloom.enabled,resolutionScale,
    aa:aa.cars===aa.world?aa.cars:'mixed',cars:aa.cars,world:aa.world,history:aa.frames};}
  };
  return api;

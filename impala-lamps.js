@@ -1,7 +1,9 @@
+import {nodeImpalaLamps} from './car-node-materials.js';
 import * as T from 'three';
 // Pixel-space UV rectangles measured on Civil.png (1024x1024).
 // The headlamp island is also reused at the rear, so local Z gates the masks.
 export function impalaLampMaterial(material,levels){
+ if(material.isNodeMaterial){nodeImpalaLamps(material,levels);return material;}
  const previous=material.onBeforeCompile,key=material.customProgramCacheKey?.();
  material.onBeforeCompile=function(shader,renderer){
   previous.call(this,shader,renderer);

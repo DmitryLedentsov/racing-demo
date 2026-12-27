@@ -1,4 +1,47 @@
 import * as T from 'three';
+import {MeshPhysicalNodeMaterial} from 'three/webgpu';
+import {materialReference,positionLocal,uv,vec2,vec3,select,smoothstep,mix} from 'three/tsl';
+
+// Apply panel fill only to indirect base-layer lighting, as in the GLSL path.
+class CarFinishNodeMaterial extends MeshPhysicalNodeMaterial {
+ constructor(){super();this.panelFill=false;}
+ setupLightingModel(builder){
+  const model=super.setupLightingModel(builder);
+  if(this.panelFill){
+   const indirect=model.indirect.bind(model);
+   model.indirect=b=>{
+    indirect(b);
+    const fill=mix(.32,.86,smoothstep(-.46,.56,positionLocal.y));
+    b.context.reflectedLight.indirectDiffuse.mulAssign(fill);
+    b.context.reflectedLight.indirectSpecular.mulAssign(mix(.68,1,fill));
+   };
+  }
+  return model;
+ }
+ customProgramCacheKey(){return super.customProgramCacheKey()+'|panel-fill:'+this.panelFill;}
+}
+
+function nodeFinish(material,finish,panelFill){
+ material.panelFill=panelFill;
+ if(finish!=='wheel'&&finish!=='body')return;
+ const mapUV=materialReference('map.matrix','mat3').mul(vec3(uv(material.map.channel),1)).xy;
+ const atlas=vec2(mapUV.x,mapUV.y.oneMinus()).mul(1024);
+ const x=atlas.x,y=atlas.y;
+ if(finish==='wheel'){
+  const rim=x.greaterThan(680).and(y.greaterThan(935));
+  material.roughnessNode=select(rim,.24,.87);
+  material.metalnessNode=select(rim,.82,0);
+ }else{
+  const paint=y.greaterThan(396).and(x.greaterThan(85));
+  const trim=y.greaterThan(329).and(y.lessThan(391)).and(x.lessThan(835))
+   .or(x.greaterThan(841).and(y.lessThan(153)))
+   .or(x.greaterThan(686).and(y.lessThan(150)));
+  material.roughnessNode=select(paint,.32,select(trim,.21,.78));
+  material.metalnessNode=select(paint,.12,select(trim,.78,.02));
+  material.clearcoatNode=select(paint,materialReference('clearcoat','float'),0);
+ }
+}
+
 
 // A shared, static dusk environment. Narrow, bright horizon bands survive the
 // roughness prefilter on polished trim, without six live cubemap renders.
@@ -59,9 +102,11 @@ const wheelFinish=`
 
 export function upgradeFinish(base,meshName,environment){
  if(!base.isMeshStandardMaterial)return base;
- const physical=new T.MeshPhysicalMaterial();
- T.MeshStandardMaterial.prototype.copy.call(physical,base);
- physical.defines.PHYSICAL='';
+ const physical=base.isNodeMaterial?new CarFinishNodeMaterial().copy(base):new T.MeshPhysicalMaterial();
+ if(!base.isNodeMaterial){
+  T.MeshStandardMaterial.prototype.copy.call(physical,base);
+  physical.defines.PHYSICAL='';
+ }
  physical.envMap=environment;
  physical.envMapIntensity=1.05;
  const wheel=/wheel|tyre|tire/i.test(meshName)&&!/steer/i.test(meshName);
@@ -79,6 +124,10 @@ export function upgradeFinish(base,meshName,environment){
  if(base.transparent)physical.envMapIntensity=1.45;
  else if(imported&&paint)physical.envMapIntensity=1.35;
  const finish=civil?(wheel?'wheel':paint?'body':'interior'):'generic';
+ if(base.isNodeMaterial){
+  nodeFinish(physical,finish,paint&&!imported);
+  return physical;
+ }
  physical.customProgramCacheKey=()=>base.customProgramCacheKey()+'|finish-'+finish;
  physical.onBeforeCompile=function(shader,renderer){
   base.onBeforeCompile.call(this,shader,renderer);
@@ -106,6 +155,7 @@ export function upgradeFinish(base,meshName,environment){
 
 export function createVehicleLighting(renderer,scene,keyLight){
  const shadow=keyLight.shadow,cam=shadow.camera;
+ const webgpu=renderer.isWebGPURenderer===true;
  const direction=keyLight.position.clone(),oldColor=new T.Color();
  const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide,blending:T.NoBlending});
  let mode='original',environment=null,roots=[];
@@ -138,10 +188,19 @@ export function createVehicleLighting(renderer,scene,keyLight){
   apply();
   renderer.shadowMap.enabled=keyLight.castShadow=mode==='shadows';
   if(keyLight.castShadow){
-   renderer.shadowMap.type=T.PCFSoftShadowMap;
-   if(!shadow.map)shadow.map=new T.WebGLRenderTarget(1024,1024,{minFilter:T.NearestFilter,magFilter:T.NearestFilter});
-  }else if(shadow.map){
-   shadow.map.dispose();shadow.map=null;
+   renderer.shadowMap.type=T.PCFShadowMap;
+   if(webgpu){
+    shadow.needsUpdate=true;
+   }else if(!shadow.map){
+    // r188 PCF samples a native comparison depth texture, not packed RGBA.
+    const depthTexture=new T.DepthTexture(1024,1024,T.UnsignedIntType);
+    depthTexture.compareFunction=T.LessEqualCompare;
+    depthTexture.minFilter=depthTexture.magFilter=T.LinearFilter;
+    shadow.map=new T.WebGLRenderTarget(1024,1024,{depthTexture,minFilter:T.NearestFilter,magFilter:T.NearestFilter});
+   }
+  }else{
+   if(!webgpu&&shadow.map){shadow.map.dispose();shadow.map=null;}
+   shadow.needsUpdate=false;
    keyLight.position.copy(direction);keyLight.target.position.set(0,0,0);
   }
  }
@@ -153,6 +212,8 @@ export function createVehicleLighting(renderer,scene,keyLight){
   keyLight.target.position.copy(centre);
   keyLight.position.copy(direction).setLength(32).add(centre);
   keyLight.updateMatrixWorld();keyLight.target.updateMatrixWorld();
+  // The native ShadowNode owns its render target and renders the car layer.
+  if(webgpu){shadow.needsUpdate=true;return;}
   shadow.updateMatrices(keyLight);
   const target=renderer.getRenderTarget(),auto=renderer.autoClear,alpha=renderer.getClearAlpha(),override=scene.overrideMaterial;
   renderer.getClearColor(oldColor);

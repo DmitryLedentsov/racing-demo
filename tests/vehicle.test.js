@@ -73,12 +73,12 @@ test('artificial weight transfer is opt-in and changes tire impulse points',()=>
   const input={gas:1,reverse:0,steer:.3,hand:false};
   const atContact=p=>vehicle.wheels.some(w=>w.contact&&Math.hypot(p.x-w.point.x,p.y-w.point.y,p.z-w.point.z)<1e-6);
   vehicle.step(1/120,input);
-  assert.ok(points.length>=9);assert.ok(points.every(atContact));
+  assert.equal(points.length,4);assert.ok(points.every(atContact));
   points.length=0;vehicle.tune.artificialWeightTransfer=true;
   vehicle.step(1/120,input);
-  assert.ok(points.some(p=>!atContact(p)));
+  assert.equal(points.length,12);assert.ok(points.some(p=>!atContact(p)));
   points.length=0;vehicle.tune.artificialWeightTransfer=false;
-  vehicle.step(1/120,input);assert.ok(points.every(atContact));
+  vehicle.step(1/120,input);assert.equal(points.length,4);assert.ok(points.every(atContact));
  }finally{world.free();}
 });
 
@@ -89,5 +89,25 @@ test('imported chassis uses full horizontal dimensions',()=>{
   const half=vehicle.collider.halfExtents();
   assert.ok(Math.abs(half.x-2.07/2)<1e-5);
   assert.ok(Math.abs(half.z-5.57/2)<1e-5);
+ }finally{world.free();}
+});
+
+// A model can configure physics using structured-cloneable data, without meshes.
+test('vehicle geometry configuration preserves mounts and copies rival dimensions',()=>{
+ const {vehicle,world}=sim();try{
+  const rival=new Vehicle(world,vehicle.track);
+  const wheels=[{x:-.9,z:1.6},{x:.9,z:1.6},{x:-.9,z:-1.5},{x:.9,z:-1.5}];
+  const nominal=vehicle.nominalWheelY,oldY=vehicle.wheels.map(w=>w.mount.y);
+  vehicle.configureGeometry({width:2.07,length:5.57,radius:.38,wheels});
+  assert.equal(vehicle.nominalWheelY,nominal);
+  assert.deepEqual(vehicle.wheels.map(w=>w.mount.y),oldY);
+  assert.equal(vehicle.radius,.38);
+  const config=structuredClone(vehicle.geometryConfig(2.07,5.57));
+  rival.configureGeometry(config);
+  assert.deepEqual(rival.geometryConfig(2.07,5.57),config);
+  assert.ok(Math.abs(rival.collider.halfExtents().z-5.57/2)<1e-5);
+  config.wheels[0].x=99;
+  assert.equal(rival.wheels[0].mount.x,-.9);
+  assert.equal(vehicle.wheels[0].mount.x,-.9);
  }finally{world.free();}
 });

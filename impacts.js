@@ -1,4 +1,4 @@
-import * as T from 'three';
+import {T} from './physics-dependencies.js';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=T.MathUtils.clamp;
 const vec=p=>V(p.x,p.y,p.z);
 // Contact impulses are already applied by Rapier. Do not apply a second

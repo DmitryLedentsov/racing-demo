@@ -24,6 +24,8 @@ Matching Off, FXAA or MSAA settings share one scene draw. Mixed modes and TAA us
 
 ## Performance and vehicle lighting
 
+The Workshop scales the 3D render resolution relative to the selected image quality. The default is 100%. The HUD stays at browser resolution. Original anisotropy preserves each texture’s setting (4× for scenery and 8× for the car atlas). Grass distance defaults to 175 m and can be set to zero. HDR defaults to Auto when the device supports floating-point colour buffers. Bloom follows HDR in Auto mode and can also be forced on or off. If the requested HDR format conflicts with your selected AA modes, the previous format stays active.
+
 Press F3 or use **Workshop → Performance panel** to show the frame graph. FPS and mean frame time use actual animation intervals over about half a second. P99 is the 99th percentile of the last 240 frame times. The graph shows the most recent 120 intervals, capped visually at 50 ms, with guides at 60 and 30 FPS. Larger displays also show draw calls and triangles for the latest sampled frame, including post-processing and shadow passes. The panel starts hidden. Toggle it off and on to start a fresh measurement after shaders have warmed up.
 
 Press T and choose **Vehicle lighting**. Changes apply immediately and reset temporal history.
@@ -105,7 +107,9 @@ Optical review refined after inspecting CI screenshots: stronger near/mid-depth 
 Six cars including the player, with five independent AI drivers using the same rigid-body and suspension model. W or START RUN begins a 3s countdown. A wide rear elimination line tracks the greatest forward Z reached by an active race leader, 95 m behind, never retreating. There is no forward or lateral limit. A car that falls behind the line is eliminated immediately; last survivor wins. At 145 s the furthest-forward survivor wins. R restarts; Workshop can switch to Free drive. Rival meshes share the imported Impala geometry/textures, with different tints and individual wheels/lights. AI uses lookahead steering, speed control, route preferences, obstacle sensing and stuck recovery, not scripted transforms. No network multiplayer yet.
 
 ### Streaming
-Terrain rows share cached profiles and normals use the expanded grid instead of redundant height queries. Runtime generation and disposal are resumable with a nominal 2.2 ms work budget per frame; initial loading and explicit restart may preload synchronously. Far grass batches are hidden beyond 175 m. Streaming statistics are exposed in district.streaming.
+A module worker generates terrain, obstacle placements and vegetation matrices. The main thread installs and retires tiles incrementally with a target budget of 1.5 ms per frame. An incremental local generator covers unavailable workers and synchronous replays. Initial loading and explicit resets can preload synchronously.
+
+Each terrain tile uses a Rapier heightfield matching its rendered triangles. Nearby obstacles activate within 64 m of any active racer and remain until all racers are more than 80 m away. Positions are sampled after 4 m of travel. Rendering and grass distance are independent of collider activation. Inspect `nightshift.district.streaming` for `workerTiles`, `activeProps`, `pending`, `maxSliceMs` and `maxPumpMs`.
 
 The browser regression also runs a 20-second real-physics AI-controlled race, verifies survival and actual elimination, and captures the chase view. The AI review driver is only invoked by the opt-in test harness.
 
@@ -121,3 +125,34 @@ Rear wall distance 160 m. Chassis contacts use Rapier contact manifold impulses 
 Web Audio: independent RPM/load engine voices for six cars, stereo distance panning, gear-shift dip, ground/skid noise and force-triggered collision transients. Uses one CC0 engine recording from domasx2 (OpenGameArt) and one CC0 plate impact from Kenney, layered with original synthesis. Radio uses the three user-supplied recordings, normalized and transcoded to mono Opus; N/B switches next/previous, P pauses, M mutes all. On-screen controls and separate SFX/radio volume in Workshop. Audio unlocks on driving or a click, as required by browser autoplay policy. See AUDIO-CREDITS.md for source and music rights notes.
 
 Audio and radio are enabled by default, starting with the Funtik song on the first permitted user interaction.
+
+### Experimental physics worker (MT-09)
+
+The default URL still runs the original single-thread simulation. Add
+`?physics=worker` to start the experimental worker-backed game (not combined
+with `?review=1`, which retains the deterministic local harness). The worker
+owns the running Rapier world, vehicle simulation, AI, race rules and damage.
+The main thread consumes snapshots and damage/impact events. Camera collision
+queries are asynchronous. `nightshift.physicsMode()` reports the active mode.
+On worker failure the game returns to the local simulation with a reset race;
+this is not a seamless state migration. Changing the imported model restarts
+the worker. The local world remains allocated for fallback and visual streaming.
+Worker timing, buffer reuse, interpolation across message arrivals, and input
+latency tuning remain follow-up work; the local physics HUD is not a measure
+of worker CPU time. Test on a real browser before enabling by default.
+
+### Physics mode (stage 11)
+
+Workshop → Physics mode selects Single-thread (default), Multi-thread or Auto.
+Auto uses Worker support and at least four reported logical processors; it is not
+an FPS benchmark. `?physics=worker` and `?physics=auto` select the initial mode.
+Changing backend restarts the run rather than migrating live Rapier state.
+The status reports the actual backend, including fallback on startup failure
+(30-second timeout) or worker error. Pause physics / Resume physics applies to
+both backends; hiding the document suspends simulation without catch-up.
+Changing cars suspends simulation and recreates the worker with new geometry.
+Review mode remains single-threaded. Mode selection is session-only.
+
+### Event-driven worker scheduling
+
+In multi-thread mode each animation-frame event supplies its elapsed seconds. One variable-duration Rapier step is executed per request. While a request is outstanding, elapsed time and event count are coalesced; frameDone immediately dispatches pending work. The delta is capped at 50 ms for solver safety, so overload can slow simulation. Presentation interpolates by simulation seconds and resumes immediately after underrun. Single-thread and deterministic review retain their fixed step. No timer drives worker physics.

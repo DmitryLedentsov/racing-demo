@@ -73,3 +73,22 @@ test('lighting handles new meshes, reuses finishes and releases the shadow targe
  assert.equal(car.material,upgraded);
  assert.throws(()=>lighting.setMode('unknown'),RangeError);
 });
+
+test('node finishes preserve existing color and emission graphs and clone atlas variants',async()=>{
+ const {MeshStandardNodeMaterial}=await import('three/webgpu');
+ const {vec4,vec3}=await import('three/tsl');
+ const atlas=new T.Texture(),env=new T.Texture();
+ const base=new MeshStandardNodeMaterial({name:'Impala Civil / Paint',map:atlas,color:0xbb7766});
+ base.colorNode=vec4(.1,.2,.3,1);base.emissiveNode=vec3(1,0,0);
+ const paint=upgradeFinish(base,'Paint',env),wheel=upgradeFinish(base,'Wheel_FL',env);
+ assert.ok(paint.isMeshPhysicalNodeMaterial);assert.equal(paint.map,atlas);
+ assert.equal(paint.envMap,env);assert.equal(paint.colorNode,base.colorNode);
+ assert.equal(paint.emissiveNode,base.emissiveNode);assert.equal(base.envMap,null);
+ assert.ok(paint.roughnessNode&&paint.metalnessNode&&paint.clearcoatNode);
+ assert.ok(wheel.roughnessNode&&wheel.metalnessNode);assert.equal(wheel.clearcoatNode,null);
+ assert.equal(paint.panelFill,true);assert.equal(wheel.panelFill,false);
+ const clone=paint.clone();assert.equal(clone.panelFill,true);assert.equal(clone.colorNode,base.colorNode);
+ assert.notEqual(paint.customProgramCacheKey(),wheel.customProgramCacheKey());
+ const imported=upgradeFinish(new MeshStandardNodeMaterial({name:'Original FBX / Paint'}),'Paint',env);
+ assert.equal(imported.panelFill,false);assert.equal(imported.envMapIntensity,1.35);
+});

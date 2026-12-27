@@ -18,13 +18,30 @@ body:has(#perfHUD:not([hidden])) .tag{visibility:hidden}
 @media(max-width:870px),(max-height:520px){
  #perfHUD{width:216px;top:9px;padding:6px 9px;font-size:10px}
  #perfHUD strong{font-size:16px}
- #perfGraph{height:16px;margin:3px 0}
- #perfDraw{display:none}
+ /* Keep the counters visible and fit the graph beside FPS and GPU time. */
+ #perfHUD:not([hidden]){
+  display:grid;
+  grid-template-columns:auto auto minmax(0,1fr) auto;
+  align-items:center;
+  column-gap:5px;
+  line-height:1.35;
+ }
+ #perfHUD small{grid-area:1/4;letter-spacing:0}
+ #perfGraph{grid-area:1/3;height:16px;margin:0}
+ #perfHUD div{grid-column:1/-1}
+ #perfDraw{color:#ffbf91}
 }
 @media(max-width:660px){
  body:has(#perfHUD:not([hidden])) .brand{visibility:hidden}
- #perfHUD{left:15px;transform:none;width:min(233px,calc(100vw - 83px));top:7px}
- #perfGraph{height:13px;margin:2px 0}
+}
+@media(min-width:560px) and (max-width:609px) and (pointer:coarse){
+ #perfHUD:not([hidden]) ~ #raceHUD{max-width:calc(50vw - 136px)}
+}
+@media(max-width:559px){
+ #perfHUD{left:15px;transform:none;width:min(310px,calc(100vw - 83px));top:7px;font-size:11px}
+ #perfHUD:not([hidden]) ~ #settings{right:15px}
+ #perfHUD:not([hidden]) ~ :is(#raceHUD,#radioHUD){top:108px}
+ #perfHUD:not([hidden]) ~ #raceHUD{max-width:calc(100vw - 192px)}
 }
 .garage{border-block:1px solid #79524180;padding:10px 0}
 #panel .garage label[for=carList]{margin:4px 0 10px}
@@ -41,3 +58,13 @@ body:has(#perfHUD:not([hidden])) .tag{visibility:hidden}
   -webkit-tap-highlight-color: transparent;
   touch-action: none;
 }
+
+#touch button.pressed {
+  background: #874321ed;
+  border-color: #ffb675;
+  color: #fff4dc;
+}
+
+#perfWorker{white-space:pre-line;font-size:10px;line-height:1.35;color:#ffbf91}
+#perfWorker:empty{display:none}
+@media(max-width:559px){#perfHUD:has(#perfWorker:not(:empty)) ~ :is(#raceHUD,#radioHUD){top:170px}}

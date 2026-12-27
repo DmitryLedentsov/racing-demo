@@ -47,8 +47,8 @@ export function createGameAudio(ui){
   // Audio parameter updates at 30Hz, not in every 120Hz physics step.
   const now=ctx.currentTime;if(now-updateAt<.031)return;updateAt=now;
   const q=camera.quaternion;listener={x:camera.position.x,z:camera.position.z,rightX:1-2*(q.y*q.y+q.z*q.z),rightZ:2*(q.x*q.z-q.y*q.w)};
-  const cars=[{id:0,vehicle:player,active:player.body.isEnabled()},...entries.filter(e=>e.id!==0)];
-  for(let i=0;i<voices.length;i++){const a=voices[i],e=cars.find(e=>e.id===i);if(!e||!e.active){smooth(a.out.gain,0);continue;}const v=e.vehicle,p=v.body.translation(),{pan,distance}=panAt(p),load=clamp(Math.abs(v.throttle||0),0,1),rpm=clamp(v.rpm||900,800,5500);
+  const cars=[{id:0,vehicle:player,active:player.active??player.body.isEnabled()},...entries.filter(e=>e.id!==0)];
+  for(let i=0;i<voices.length;i++){const a=voices[i],e=cars.find(e=>e.id===i);if(!e||!e.active){smooth(a.out.gain,0);continue;}const v=e.vehicle,p=v.position??v.body.translation(),{pan,distance}=panAt(p),load=clamp(Math.abs(v.throttle||0),0,1),rpm=clamp(v.rpm||900,800,5500);
    if(a.gear!==v.gear){a.gear=v.gear;a.shiftUntil=now+.10;}const shift=now<a.shiftUntil?.64:1;
    const rpmRatio=clamp(rpm/900,.88,5.6);a.rpm=rpm;
    smooth(a.pulse.playbackRate,rpmRatio,.055);if(a.sample)smooth(a.sample.playbackRate,clamp(.65+rpmRatio*.40,.85,2.75),.055);

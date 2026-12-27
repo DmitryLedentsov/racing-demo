@@ -1,4 +1,6 @@
+import {opticsNodeMaterial} from './postprocess-materials.js';
 import * as T from 'three';
+import {QuadMesh} from 'three/webgpu';
 import {Pass,FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 // Adapted from space-demo/src/optics.js: true depth, bilateral blur, grade
 // in linear space before bloom and the final PSX display pass.
@@ -39,24 +41,26 @@ const fragment=`
   gl_FragColor=vec4(max(col,vec3(0.)),1.);
  }`;
 export class RoadOptics extends Pass{
- constructor(renderer,scene,camera){super();this.scene=scene;this.camera=camera;this.look=LOOKS[0];this.focus=9;this.focusReady=false;
-  this.beauty=new T.WebGLRenderTarget(1,1,{type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,minFilter:T.NearestFilter,magFilter:T.NearestFilter,depthBuffer:true});
+ constructor(renderer,scene,camera,nodeMaterials=false){super();this.scene=scene;this.camera=camera;this.look=LOOKS[0];this.focus=9;this.focusReady=false;
+  this.nodeMaterials=nodeMaterials;
+  const Target=nodeMaterials?T.RenderTarget:T.WebGLRenderTarget;
+  this.beauty=new Target(1,1,{type:(nodeMaterials||renderer.extensions.has('EXT_color_buffer_float'))?T.HalfFloatType:T.UnsignedByteType,minFilter:T.NearestFilter,magFilter:T.NearestFilter,depthBuffer:true});
   this.beauty.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);this.beauty.depthTexture.minFilter=this.beauty.depthTexture.magFilter=T.NearestFilter;
   this.invalidate=()=>{this.checked=false;};
   this.canvas=renderer.domElement;this.canvas.addEventListener('webglcontextrestored',this.invalidate);
   this.u={beauty:{value:this.beauty.texture},depthMap:{value:this.beauty.depthTexture},pixel:{value:new T.Vector2(1,1)},nearPlane:{value:camera.near},farPlane:{value:camera.far},focus:{value:9},amount:{value:0},radius:{value:0},grade:{value:0},miniature:{value:0},gradeTint:{value:new T.Vector3(1,1,1)},haze:{value:0}};
-  this.material=new T.ShaderMaterial({uniforms:this.u,vertexShader:vertex,fragmentShader:fragment,depthTest:false,depthWrite:false,toneMapped:false});this.quad=new FullScreenQuad(this.material);
+  this.material=new T.ShaderMaterial({uniforms:this.u,vertexShader:vertex,fragmentShader:fragment,depthTest:false,depthWrite:false,toneMapped:false});if(nodeMaterials){this.material.dispose();this.material=opticsNodeMaterial(this.u);this.u=this.material.uniforms;}this.quad=nodeMaterials?new QuadMesh(this.material):new FullScreenQuad(this.material);
  }
  setSize(w,h){w=Math.max(1,Math.floor(w));h=Math.max(1,Math.floor(h));if(this.beauty.width!==w||this.beauty.height!==h)this.checked=false;this.beauty.setSize(w,h);this.u.pixel.value.set(1/w,1/h);}
  setFocus(point,dt){this.camera.updateMatrixWorld();const view=point.clone().applyMatrix4(this.camera.matrixWorldInverse),distance=Math.max(2,-view.z);this.focus=this.focusReady?T.MathUtils.lerp(this.focus,distance,1-Math.exp(-dt*5)):distance;this.focusReady=true;}
  render(renderer,writeBuffer){const l=this.look,u=this.u;renderer.setRenderTarget(this.beauty);
   // Checking status can force a synchronous GPU round trip.
-  if(!this.checked){
+  if(!this.checked&&!this.nodeMaterials){
    const gl=renderer.getContext();
    if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Optics depth framebuffer incomplete');
    this.checked=true;
   }
   // SceneAA has already populated both attachments, including mixed modes.
   u.focus.value=this.focus;u.amount.value=l.blur;u.radius.value=l.radius;u.grade.value=l.grade;u.miniature.value=l.miniature?1:0;u.gradeTint.value.set(...l.gradeTint);u.haze.value=l.haze;renderer.setRenderTarget(this.renderToScreen?null:writeBuffer);this.quad.render(renderer);}
- dispose(){this.canvas.removeEventListener('webglcontextrestored',this.invalidate);this.beauty.dispose();this.material.dispose();this.quad.dispose();}
+ dispose(){this.canvas.removeEventListener('webglcontextrestored',this.invalidate);this.beauty.dispose();this.material.dispose();if(!this.nodeMaterials)this.quad.dispose();}
 }

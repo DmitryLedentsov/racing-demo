@@ -1,7 +1,6 @@
-import * as T from 'three';
-import R from 'rapier';
+import {T,R} from './physics-dependencies.js';
 import {createCrushBounds,crushFace,crushBox} from './chassis-crush.js';
-import {stepWheel} from './wheel-dynamics.js?v=20261226tires2';
+import {stepWheel} from './wheel-dynamics.js?v=mobile1';
 import {prepareTire} from './tire-models.js?v=20261226surface2';
 import {rutsFor,contactDepth} from './soft-ground.js';
 import {rollingCoefficient} from './surface-physics.js';
@@ -21,9 +20,26 @@ export class Vehicle{
   this.crushBounds=createCrushBounds(.82,.31,1.91);
   this.wheels=[[-.80,1.35],[.80,1.35],[-.80,-1.34],[.80,-1.34]].map(([x,z],i)=>({mount:V(x,.08,z),front:i<2,length:this.rest,prevLength:this.rest,load:0,omega:0,rotation:0,slip:0,slipFiltered:0,launchSmoke:0,bump:0,contact:false,point:V(),normal:V(0,1,0),angle:0,origin:V(),compression:0,velocity:V()}));
   this.tmp=Object.fromEntries(['linear','angular','up','forward','right','planar','center','down','offset','fwd','side','longitudinal','lateral','impulse','pitchPoint','rollPoint'].map(k=>[k,V()]));
+  this.suspensionRay=new R.Ray(this.wheels[0].origin,this.tmp.down);
   this.lampHealth=new T.Vector4(1,1,1,1);
   this.scars=Array.from({length:4},()=>new T.Vector4(0,0,0,0));
   this.previous={p:V(),q:new T.Quaternion(),lengths:[],rotations:[]};this.current={p:V(),q:new T.Quaternion(),lengths:[],rotations:[]};this.reset();
+ }
+ // Model import supplies only dimensions in metres and plain wheel coordinates.
+ // Physics owns suspension mounts, wheel radius and the collision shape.
+ get nominalWheelY(){return .08-(this.rest-this.mass*9.81/(4*this.tune.spring));}
+ geometryConfig(width,length){
+  return {width,length,radius:this.radius,rest:this.rest,wheels:this.wheels.map(({mount})=>({x:mount.x,y:mount.y,z:mount.z}))};
+ }
+ configureGeometry({width,length,radius,rest,wheels}){
+  if(rest!==undefined)this.rest=rest;
+  for(let i=0;i<4;i++){
+   const mount=this.wheels[i].mount,point=wheels[i];
+   mount.x=point.x;mount.z=point.z;
+   if(point.y!==undefined)mount.y=point.y;
+  }
+  this.configureBody(width,length);
+  this.radius=radius;
  }
  configureBody(width,length){
   this.crushBounds=createCrushBounds(Math.max(.65,width*.5),.31,Math.max(1.5,length*.5));
@@ -96,15 +112,15 @@ export class Vehicle{
   // Phase 1: sample all contacts and loads from the same state, before applying impulses.
   for(const w of this.wheels){
    if(w.detached)continue;
-   const origin=w.origin.copy(w.mount).applyQuaternion(q).add(p);const ray=new R.Ray(origin,down),hit=this.world.castRayAndGetNormal(ray,this.rest+this.radius+.14,true,undefined,undefined,undefined,b);
+   const origin=w.origin.copy(w.mount).applyQuaternion(q).add(p);this.suspensionRay.origin=origin;const hit=this.world.castRayAndGetNormal(this.suspensionRay,this.rest+this.radius+.14,true,undefined,undefined,undefined,b);
    const previousLoad=w.load;w.groundSurface=null;w.rutDepth=0;const wasContact=w.contact;w.prevLength=w.length;w.contact=!!hit;w.bump=(w.bump||0)*bumpDecay;w.angle=0;if(w.front&&steering){w.angle=steerSign*Math.atan(wheelbase/Math.max(.4,steerRadius-w.mount.x*steerSign));}w.load=0;w.compression=0;
    w.angle+=Math.sign(w.mount.x)*.075*w.wear;
    if(hit){const toi=hit.timeOfImpact??hit.toi;w.normal.set(hit.normal.x,hit.normal.y,hit.normal.z);const cos=w.normal.dot(up);if(cos>.5&&w.normal.y>.48){
      w.point.copy(origin).addScaledVector(down,toi);// Only deform the terrain, not roofs, props or other cars.
      const x=w.point.x,z=w.point.z;
-     const profile=this.track.profile?.(z),info=profile&&this.track.roadInfo?.(x,z,profile);
-     const terrain=Math.abs(w.point.y-this.track.height(x,z,profile,info))<.20 && !hit.collider?.parent?.();
-     if(terrain){const surface=this.track.surface(x,z,roadSpeed,info);
+     const terrain=this.track.isTerrain?this.track.isTerrain(hit.collider):
+      Math.abs(w.point.y-this.track.height(x,z))<.20&&!hit.collider?.parent?.();
+     if(terrain){const surface=this.track.surface(x,z,roadSpeed);
       w.groundSurface=surface;w.groundX=w.point.x;w.groundZ=w.point.z;w.groundY=w.point.y;
       if(surface.softness>0){field??=rutsFor(this.track);w.rutDepth=contactDepth(surface,field.sample(x,z),wasContact?previousLoad/staticLoad:1);}
       w.point.addScaledVector(down,w.rutDepth);
@@ -131,7 +147,7 @@ export class Vehicle{
   let longitudinalForce=0,drivenForce=0;
   for(const w of this.wheels){
    if(!w.contact)continue;
-   b.applyImpulseAtPoint(t.impulse.copy(w.normal).multiplyScalar(w.load*dt),w.point,true);
+   if(artificial)b.applyImpulseAtPoint(t.impulse.copy(w.normal).multiplyScalar(w.load*dt),w.point,true);
    const vPoint=w.detached?w.velocity.copy(angular).cross(t.offset.copy(w.point).sub(center)).add(linear):w.velocity;
    const fwd=t.fwd.set(Math.sin(w.angle),0,Math.cos(w.angle)).applyQuaternion(q);fwd.addScaledVector(w.normal,-fwd.dot(w.normal)).normalize();const side=t.side.copy(w.normal).cross(fwd).normalize(),vf=vPoint.dot(fwd),vs=vPoint.dot(side);
    const surface=w.groundSurface||this.track.surface(w.point.x,w.point.z,Math.abs(vf)),hand=input.hand&&!w.front;
@@ -172,11 +188,17 @@ export class Vehicle{
    // Apply the same longitudinal/lateral tire forces as before. Only their
    // moments differ; no extra forward impulse or artificial wheel displacement.
    const longitudinal=t.longitudinal.copy(fwd).multiplyScalar(fx),lateral=t.lateral.copy(side).multiplyScalar(fy);
-   const actualY=artificial?t.offset.copy(w.point).sub(center).dot(up):0;
-   const pitchPoint=artificial?t.pitchPoint.copy(w.point).addScaledVector(up,-pitchArm-actualY):w.point;
-   const rollPoint=artificial?t.rollPoint.copy(w.point).addScaledVector(up,-rollArm-actualY):w.point;
-   b.applyImpulseAtPoint(t.impulse.copy(longitudinal).multiplyScalar(dt),pitchPoint,true);
-   b.applyImpulseAtPoint(t.impulse.copy(lateral).multiplyScalar(dt),rollPoint,true);
+   if(artificial){
+    const actualY=t.offset.copy(w.point).sub(center).dot(up);
+    const pitchPoint=t.pitchPoint.copy(w.point).addScaledVector(up,-pitchArm-actualY);
+    const rollPoint=t.rollPoint.copy(w.point).addScaledVector(up,-rollArm-actualY);
+    b.applyImpulseAtPoint(t.impulse.copy(longitudinal).multiplyScalar(dt),pitchPoint,true);
+    b.applyImpulseAtPoint(t.impulse.copy(lateral).multiplyScalar(dt),rollPoint,true);
+   }else{
+    // All three forces act at one point. Use one JS/WASM crossing.
+    const impulse=t.impulse.copy(w.normal).multiplyScalar(w.load).add(longitudinal).add(lateral);
+    b.applyImpulseAtPoint(impulse.multiplyScalar(dt),w.point,true);
+   }
    longitudinalForce+=longitudinal.dot(forward)+lateral.dot(forward);
    if(!w.front&&!brake&&!hand)drivenForce+=fx;
    w.slip=clamp(Math.abs(alpha)*2.1+Math.abs(spin.slip),0,1);

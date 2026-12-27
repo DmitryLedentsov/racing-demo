@@ -28,3 +28,14 @@ test('zero grip uses exact free spin and braking in both directions',()=>{
   assert.equal(w.slip,w.omega*base.radius/2);
  }
 });
+
+test('interpolated wheel speed reduces evaluations while balancing torque',()=>{
+ for(const sign of [-1,1]){
+  let calls=0;
+  const tireForce=s=>{calls++;return 4200*Math.tanh(s*6);};
+  const omega=sign*40,speed=sign*13,driveTorque=sign*150;
+  const w=stepWheel({...base,omega,speed,driveTorque,capacity:4200,tireForce});
+  assert.ok(calls<24);
+  assert.ok(Math.abs((w.omega-omega)*1.6/base.dt+base.radius*w.force-driveTorque)<1e-5);
+ }
+});
