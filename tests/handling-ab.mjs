@@ -30,15 +30,16 @@ try{
    function tick(cmd={}){race.beforeStep(dt,{...zero,...cmd});world.step();race.afterStep(dt);}
    review.pause();review.reset(4);for(let i=0;i<180;i++)tick();
    const geometry={half:{...v.collider.halfExtents()},radius:v.radius,mounts:v.wheels.map(w=>w.mount.toArray()),tune:{...v.tune},weather:track.weather?{wetness:track.weather.wetness,target:track.weather.target,override:track.weather.override}:null};
-   const variants=label==='original'?['original']:['integrated','old-collider','old-collider-no-skin'];
+   const variants=label==='original'?['original']:['integrated','old-collider-no-skin','recovery-experiment'];
    const cases=[];
    function prepare(z,km,offset,variant){
     review.reset(z);
     if(variant!=='original'){
      const half=variant==='integrated'?geometry.half:originalHalf;
+     v.tune.recoveryAssist=variant==='recovery-experiment';
      v.collider.setShape(new R.Cuboid(half.x,half.y,half.z));
-     v.collider.setContactSkin?.(variant==='old-collider-no-skin'?0:.005);
-     v.body.setAdditionalSolverIterations?.(variant==='old-collider-no-skin'?0:2);
+     v.collider.setContactSkin?.(variant!=='integrated'&&variant!=='old-collider'?0:.005);
+     v.body.setAdditionalSolverIterations?.(variant!=='integrated'&&variant!=='old-collider'?0:2);
     }
     if(offset){const spawn=track.spawnAt(z);v.reset({...spawn,x:spawn.x+offset});}
     world.step();for(let i=0;i<180;i++)tick();
@@ -46,7 +47,7 @@ try{
    }
    function run({name,z,km,offset=0,kind,variant}){
     prepare(z,km,offset,variant);
-    const start=state(),frames=[],cmds=[];let peakSlip=0,peakYaw=0,minContacts=4,minUp=1,shock=0,firstRecovery=null,recoverCount=0,loss=0;
+    const start=state(),frames=[],cmds=[];let peakSlip=0,peakYaw=0,minContacts=4,minUp=1,shock=0,peakMovingSlip=0,firstRecovery=null,recoverCount=0,loss=0;
     if(kind==='slip'||kind==='impact'){
      const yaw=heading(v.body.rotation()),angle=yaw-Math.PI/5;
      v.body.setLinvel({x:Math.sin(angle)*km/3.6,y:0,z:Math.cos(angle)*km/3.6},true);
@@ -60,13 +61,13 @@ try{
      else cmd={gas:.5,steer:clamp(s.slip/24-s.yawRate/180,-1,1)};
      if(i%30===0)cmds.push(cmd);
      tick(cmd);
-     const a=state();peakSlip=Math.max(peakSlip,Math.abs(a.slip));peakYaw=Math.max(peakYaw,Math.abs(a.yawRate));minContacts=Math.min(minContacts,a.contacts);minUp=Math.min(minUp,a.up);shock=Math.max(shock,a.shock);
+     const a=state();peakSlip=Math.max(peakSlip,Math.abs(a.slip));if(a.speed>15)peakMovingSlip=Math.max(peakMovingSlip,Math.abs(a.slip));peakYaw=Math.max(peakYaw,Math.abs(a.yawRate));minContacts=Math.min(minContacts,a.contacts);minUp=Math.min(minUp,a.up);shock=Math.max(shock,a.shock);
      const release=kind==='reversal'?120:kind==='handbrake'?54:0;
      if(i>=release&&Math.abs(a.slip)<8&&Math.abs(a.yawRate)<25&&a.speed>12){recoverCount++;if(recoverCount>=18&&firstRecovery===null)firstRecovery=(i-release-17)*dt;}else recoverCount=0;
      if(a.contacts<3)loss++;
      if(i%30===29)frames.push(a);
     }
-    cases.push({name,variant,z,km,offset,start,peakSlip,peakYaw,minContacts,minUp,shock,firstRecovery,contactLossSeconds:loss*dt,end:state(),frames,cmds});
+    cases.push({name,variant,z,km,offset,start,peakSlip,peakMovingSlip,peakYaw,minContacts,minUp,shock,firstRecovery,contactLossSeconds:loss*dt,end:state(),frames,cmds});
    }
    for(const variant of variants)for(const cfg of [
     {name:'reversal-road45',z:4,km:45,kind:'reversal'},
@@ -78,6 +79,8 @@ try{
     {name:'slip-road',z:4,km:60,kind:'slip'},
     {name:'slip-grass',z:60,km:60,offset:8,kind:'slip'},
     {name:'impact-recovery',z:4,km:60,kind:'impact'},
+    {name:'slip-road70',z:4,km:70,kind:'slip'},
+    {name:'impact-grass',z:60,km:55,offset:8,kind:'impact'},
    ])run({...cfg,variant});
    // Compare height, surface normal and grip across the actual colliders.
    review.reset(60);
@@ -107,7 +110,7 @@ try{
   results[label]=report;
   console.log('GEOMETRY',label,JSON.stringify(report.geometry));
   console.log('KEYBOARD',label,JSON.stringify({...report.keyboard,frameMs:undefined,medianFrameMs:report.keyboard.frameMs[Math.floor(report.keyboard.frameMs.length/2)],p95FrameMs:report.keyboard.frameMs[Math.floor(report.keyboard.frameMs.length*.95)]}));
-  for(const c of report.cases)console.log('CASE',JSON.stringify({name:c.name,variant:c.variant,peakSlip:c.peakSlip,peakYaw:c.peakYaw,minUp:c.minUp,firstRecovery:c.firstRecovery,contactLossSeconds:c.contactLossSeconds,end:c.end,shock:c.shock}));
+  for(const c of report.cases)console.log('CASE',JSON.stringify({name:c.name,variant:c.variant,peakSlip:c.peakSlip,peakMovingSlip:c.peakMovingSlip,peakYaw:c.peakYaw,minUp:c.minUp,firstRecovery:c.firstRecovery,contactLossSeconds:c.contactLossSeconds,end:c.end,shock:c.shock}));
   writeFileSync(out+'/results.json',JSON.stringify(results,null,2));
  }
  let maxHeight=0,maxNormalAngle=0,sumHeight=0,sumAngle=0,maxGrip=0;const a=results.original.terrain,b=results.integrated.terrain;

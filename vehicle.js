@@ -78,10 +78,15 @@ export class Vehicle{
   const roadSpeed=Math.hypot(linear.x,linear.z),roadKmh=roadSpeed*3.6;
   this.speed=roadKmh;this.preVelocity.copy(linear);this.preYaw=ang.y;this.rearShock=(this.rearShock||0)*Math.exp(-dt*2.7);this.hitRecovery=Math.max(0,(this.hitRecovery||0)-dt);this.impact=(this.impact||0)*Math.exp(-dt*9);
   const wheelbase=Math.max(1.9,Math.abs((this.wheels[0].mount.z+this.wheels[1].mount.z-this.wheels[2].mount.z-this.wheels[3].mount.z)*.5));
-  const lock=steeringLimit(roadSpeed,wheelbase,this.tune.steer);
-  const command=clamp(input.steer,-1,1);const tau=Math.abs(command)<.01?.105:.065;
-  this.steerCommand=approach(this.steerCommand,command,dt,tau);this.steer=this.steerCommand*lock;
   const arcade=this.tune.physicsPreset==='arcade';
+  const lock=steeringLimit(roadSpeed,wheelbase,this.tune.steer);
+  const command=clamp(input.steer,-1,1);
+  // Experimental, deliberately only active in a slide and with explicit countersteer.
+  const bodySide=linear.dot(right),bodySlip=Math.atan2(bodySide,Math.max(1.6,speed)),yawRate=angular.dot(up);
+  const catchWeight=arcade&&this.tune.recoveryAssist&&speed>3&&up.y>.65&&!input.hand&&command*bodySlip>0?
+   T.MathUtils.smoothstep(Math.abs(bodySlip),.10,.42)*T.MathUtils.smoothstep(roadSpeed,3,8)*Math.min(1,Math.abs(command)*2):0;
+  const tau=Math.abs(command)<.01?.105:T.MathUtils.lerp(.065,.025,catchWeight);
+  this.steerCommand=approach(this.steerCommand,command,dt,tau);this.steer=this.steerCommand*lock;
   const surfaceAt=(x,z,speed)=>arcade&&this.track.arcadeSurface?this.track.arcadeSurface(x,z,speed):this.track.surface(x,z,speed);
   let drive=input.gas-input.reverse,brake=(input.reverse&&speed>1.2)||(input.gas&&speed< -1.2);
   // Mechanical failure cuts propulsion, not the driver-controlled brakes.
@@ -117,7 +122,11 @@ export class Vehicle{
   // At speed a large wheel angle scrubs forward momentum instead of turning.
   // Retain full parking lock, then blend to a rolling angle based on lateral acceleration.
   const rollingLock=Math.atan(wheelbase*13.8/Math.max(1,roadSpeed*roadSpeed))+.045;
-  const effectiveSteer=this.steerCommand*T.MathUtils.lerp(lock,Math.min(lock,rollingLock),T.MathUtils.smoothstep(roadKmh,23,54));
+  const normalLock=T.MathUtils.lerp(lock,Math.min(lock,rollingLock),T.MathUtils.smoothstep(roadKmh,23,54));
+  const frontZ=(this.wheels[0].mount.z+this.wheels[1].mount.z)*.5;
+  const frontSlip=Math.atan2(bodySide+yawRate*frontZ,Math.max(1.6,speed));
+  const catchLock=command*frontSlip>0?Math.min(.68,Math.max(normalLock,Math.abs(frontSlip)+.13)):normalLock;
+  const effectiveSteer=this.steerCommand*T.MathUtils.lerp(normalLock,catchLock,catchWeight);
   const staticLoad=this.mass*9.81/4;
   // Limit upward travel relative to the model's nominal ride height. The
   // imported wheel pivots are aligned to that height in car.js.
@@ -275,6 +284,14 @@ export class Vehicle{
   if(grounded>=3&&gripSum>0&&!input.hand&&this.hitRecovery<=0){
    const yawRate=angular.dot(up),target=speed*Math.tan(effectiveSteer)/wheelbase,excess=yawRate-target;
    if(Math.abs(yawRate)>Math.abs(target)+.18&&Math.sign(excess)===Math.sign(yawRate))b.applyTorqueImpulse(up.clone().multiplyScalar(-clamp(excess*1250,-1800,1800)*this.tune.assist*dt),true);
+  }
+  // Countersteer has a bounded recovery channel even during the impact lockout.
+  // Never apply it without loaded tires or while intentionally holding the handbrake.
+  if(catchWeight>0&&grounded>=3&&contactLoad>0){
+   const authority=catchWeight*clamp(gripSum/Math.max(1,contactLoad),0,1)*clamp(contactLoad/(this.mass*9.81),0,1)*this.tune.turnAssist;
+   if(yawRate*command<0)b.applyTorqueImpulse(t.impulse.copy(up).multiplyScalar(-clamp(yawRate*2900,-3000,3000)*authority*dt),true);
+   const lateral=clamp(-bodySide*1.25,-2.4,2.4)*authority;
+   b.applyImpulse(t.impulse.copy(right).multiplyScalar(lateral*this.mass*dt),true);
   }
   }else this.assistTorque=0;
   // Passive roll/pitch damping, proportional to sprung chassis angular velocity.
