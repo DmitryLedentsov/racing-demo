@@ -46,12 +46,14 @@ export function makeTrack(){
  const weather=createSurfaceWeather();
  function surface(x,z,speed=0,r=roadInfo(x,z)){return resolveSurface(r.distance<.6?(r.branch?surfaces.gravel:surfaces.dirt):surfaces.grass,weather.wetness,weather.override,speed);}
  // Preserve the dry-road feel of the original arcade while keeping weather optional.
- function arcadeSurface(x,z,speed=0){
-  const r=roadInfo(x,z),surface=resolveSurface(r.distance<.6?(r.branch?surfaces.gravel:surfaces.dirt):surfaces.grass,weather.wetness,weather.override,speed);
-  if(weather.override!=='auto')return surface;
-  const oldGrip=r.distance<.6?(r.branch?.91:1):.70+.05*field(x,z);
-  const baseGrip=r.distance<.6?(r.branch?surfaces.gravel.grip:surfaces.dirt.grip):surfaces.grass.grip;
-  return {...surface,grip:surface.grip+(oldGrip-baseGrip)*(1-weather.wetness)};
+ function arcadeSurface(x,z,speed=0,grassBoost=0){
+  const r=roadInfo(x,z),base=r.distance<.6?(r.branch?surfaces.gravel:surfaces.dirt):surfaces.grass;
+  const selected=surfaces[weather.override]??base;
+  const surface=resolveSurface(base,weather.wetness,weather.override,speed);
+  // Explicit dry dirt/gravel/grass overrides use the same calibration as
+  // map surfaces. Ice, mud and other genuinely different surfaces stay distinct.
+  const oldGrip=selected===surfaces.dirt?1:selected===surfaces.gravel?.91:selected===surfaces.grass?.70+.05*field(x,z)+grassBoost:selected.grip;
+  return {...surface,grip:surface.grip+(oldGrip-selected.grip)*(1-weather.wetness)};
  }
  function spawnAt(z,x){const useBranch=Number.isFinite(x)&&Math.abs(branchEdge(x,z))<Math.abs(edge(x,z));return {x:useBranch?branch(z):center(z),z,yaw:Math.atan2(useBranch?branchSlope(z):slope(z),1)};}
  return {center,slope,branch,branchSlope,profile,feature,roadInfo,edge,height,surface,arcadeSurface,weather,spawnAt,spawn:spawnAt(4),period:PERIOD};

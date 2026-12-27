@@ -3,7 +3,7 @@ import {createDiagnosticCapture} from './diagnostic-capture.js?v=mt15';
 import {WorkerDiagnostics} from './worker-diagnostics.js?v=mt22';
 import {createProfiler} from './profiling.js?v=mt12';
 import {resolvePhysicsMode,initialPhysicsMode,physicsPaused} from './physics-mode.js?v=integration1';
-import {createPhysicsWorker} from './physics-worker-client.js?v=integration3';
+import {createPhysicsWorker} from './physics-worker-client.js?v=handling1';
 import {createPresentationState} from './presentation-state.js?v=mt20';
 import {createEventPlayback} from './worker-playback.js?v=mt20';
 import {Simulation,STEP} from './simulation.js?v=mt19';
@@ -13,12 +13,12 @@ import {createPerformanceHUD,PhysicsTimes,gpuTimer} from './performance-hud.js?v
 import {createVehicleLighting} from './vehicle-lighting.js?v=20261226e';
 import * as T from 'three';
 import R from 'rapier';
-import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=integration3';
-import {Vehicle,defaults,presetDefaults,steeringLimit} from './vehicle.js?v=integration3';
+import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=handling1';
+import {Vehicle,defaults,presetDefaults,steeringLimit} from './vehicle.js?v=handling1';
 import {createCar} from './car.js?v=integration2';
 import {createTireEffects} from './tire-effects.js?v=mt08';
 import {ChaseRig} from './chase-rig.js?v=20261225w';
-import {createRace} from './race.js?v=integration3';
+import {createRace} from './race.js?v=handling1';
 import {createGameAudio} from './audio.js?v=mt08';
 import {createGameRenderer} from './renderer-backend.js?v=gpudiag1';
 import {createGraphics} from './graphics.js?v=integration2';
@@ -92,7 +92,7 @@ function readInput(includeTaps=false){
   hand:down('Space')||!!pad?.buttons[0]?.pressed
  };
 }
-const sliders=[['spring','Spring rate',15000,46000,500],['damper','Damping',1800,7000,100],['grip','Tire grip',.65,1.65,.025],['power','Engine force',3500,12000,250],['steer','Steering lock',.32,.95,.01],['weightShift','Squat / weight transfer',0,1.5,.05],['launch','Launch punch',0,1.5,.05]];
+const sliders=[['spring','Spring rate',15000,46000,500],['damper','Damping',1800,7000,100],['grip','Tire grip',.65,1.65,.025],['power','Engine force',3500,12000,250],['steer','Steering lock',.32,.95,.01],['assist','Yaw stability',0,1,.05],['turnAssist','Arcade turn-in',0,1.4,.05],['recoveryAssist','Slide recovery',0,1,.05],['weightShift','Squat / weight transfer',0,1.5,.05],['launch','Launch punch',0,1.5,.05]];
 for(const [k,name,min,max,step] of sliders){const label=document.createElement('label'),o=document.createElement('output'),input=document.createElement('input');label.textContent=name;label.append(o,input);input.type='range';input.min=min;input.max=max;input.step=step;input.value=vehicle.tune[k];o.value=input.value;input.dataset.param=k;input.addEventListener('input',()=>{vehicle.tune[k]=Number(input.value);o.value=input.value;});el('sliders').append(label);}
 const weightTransfer=el('artificialWeightTransfer'),weightStrength=el('sliders').querySelector('[data-param="weightShift"]');
 const tireModel=el('tireModel');
@@ -117,7 +117,7 @@ function applyDrivingPreset(id){
  const values=presetDefaults(id);
  // One shared preset for all competitors and both simulation backends.
  for(const entry of race?.entries||[{vehicle}])Object.assign(entry.vehicle.tune,values);
- for(const input of el('sliders').querySelectorAll('input')){input.value=values[input.dataset.param];input.previousElementSibling.value=input.value;}
+ for(const input of el('sliders').querySelectorAll('input')){input.value=values[input.dataset.param];input.previousElementSibling.value=input.value;input.disabled=values.physicsPreset==='simulation'&&['assist','turnAssist','recoveryAssist'].includes(input.dataset.param);}
  syncWeightTransfer();syncTireModel();drivingPreset.value=values.physicsPreset;
 }
 drivingPreset.onchange=()=>{applyDrivingPreset(drivingPreset.value);if(workerReady){workerSettingsLast=workerSettings();physicsClient.settings(workerSettingsLast);}drivingPreset.blur();reset();};
@@ -289,7 +289,7 @@ scanCars=setupGarage(bundled,async files=>{
   finally{setTransition(false);}
  }
 });
-district.updateLights(vehicle.current.p);window.nightshift={vehicle,track,world,renderer,car,district,tireFX,audio,camera,graphics,chaseRig,race,readInput,steeringLimit,lighting,build:'render23'};// Deterministic browser-only review harness, enabled by ?review=1.
+district.updateLights(vehicle.current.p);window.nightshift={vehicle,track,world,renderer,car,district,tireFX,audio,camera,graphics,chaseRig,race,readInput,steeringLimit,lighting,build:'handling1'};// Deterministic browser-only review harness, enabled by ?review=1.
 if(new URLSearchParams(location.search).has('review'))window.nightshift.review={
  snapshot(){return simulation.snapshot();},
  pause(){reviewPaused=true;clearControls();},
@@ -327,7 +327,7 @@ function settingsChanged(){
 function stopWorker(){terrainBlocked=false;district.disconnectPhysics();workerDiag.reset();workerReady=false;physicsClient?.dispose();physicsClient=null;workerSnapshot=null;workerPlayback.clear();workerFrame=null;cameraPending=false;cameraReply=null;race.damage.clearPresentation();district.setRacers(race.entries);race.setMode(race.mode);if(race.mode==='free'){track.spawn=track.spawnAt(4);district.stream(track.spawn.z,track.spawn.x);world.step();vehicle.reset();}else{world.step();race.reset();}camReady=false;chaseRig.reset();graphics.resetAA();acc=0;last=performance.now();}
 async function startWorker(){
  const settings=workerSettings();workerSettingsLast=settings;
- const cars=race.entries.map(e=>({tune:{...e.vehicle.tune},geometry:e.vehicle.geometryConfig(e.vehicle.originalBodyExtent.x*2,e.vehicle.originalBodyExtent.z*2),damage:race.damage.geometry(e.id)}));
+ const cars=race.entries.map(e=>({tune:{...e.vehicle.tune},geometry:e.vehicle.geometryConfig(),damage:race.damage.geometry(e.id)}));
  let client;
  try{
   const tilePort=district.connectPhysics(error=>{

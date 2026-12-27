@@ -10,7 +10,7 @@ test('optional muscle-car launch squats on rear suspension and braking dives',()
 
 test('short-geared launch responds immediately and gains speed faster than old tuning',()=>{function run(old){const {vehicle,step,world}=sim();try{if(old){vehicle.tune.power=6200;vehicle.tune.launch=0;}step(360);step(6,{gas:1});const pedal=vehicle.throttle;step(54,{gas:1});const halfSecond=vehicle.body.linvel().z*3.6;step(60,{gas:1});const oneSecond=vehicle.body.linvel().z*3.6;const q=vehicle.body.rotation();assert.ok(1-2*(q.x*q.x+q.z*q.z)>.85);return {pedal,halfSecond,oneSecond};}finally{world.free();}}const old=run(true),now=run(false);console.log('Launch punch', {comparison:old,updated:now});assert.ok(now.pedal>.85,'throttle responds within 50 ms');assert.ok(now.halfSecond>old.halfSecond*1.12,'faster initial pull');assert.ok(now.oneSecond>old.oneSecond*1.08);});
 
-test('arcade steering responds promptly at technical racing speeds',()=>{for(const km of [25,40,60]){const {vehicle,step,world}=sim();try{step(360);vehicle.body.setLinvel({x:0,y:0,z:km/3.6},true);step(6,{steer:1});const ratio=vehicle.steer/steeringLimit(km/3.6,2.69,vehicle.tune.steer);assert.ok(ratio>.48&&ratio<.80,'progressive steering take-up, no snap');step(54,{steer:1});const q=vehicle.body.rotation(),heading=Math.atan2(2*(q.w*q.y+q.x*q.z),1-2*(q.x*q.x+q.y*q.y));console.log('Turn response', {km,headingDeg:heading*180/Math.PI,steerDeg:vehicle.steer*180/Math.PI});assert.ok(heading>.20,'car heading must respond, not just wheel angle');assert.ok(1-2*(q.x*q.x+q.z*q.z)>.8);}finally{world.free();}}});
+test('arcade steering responds promptly at technical racing speeds',()=>{for(const km of [25,40,60]){const {vehicle,step,world}=sim();try{step(360);vehicle.body.setLinvel({x:0,y:0,z:km/3.6},true);step(6,{steer:1});const ratio=vehicle.steer/steeringLimit(km/3.6,2.69,vehicle.tune.steer);assert.ok(ratio>.48&&ratio<.83,'progressive steering take-up, no snap');step(54,{steer:1});const q=vehicle.body.rotation(),heading=Math.atan2(2*(q.w*q.y+q.x*q.z),1-2*(q.x*q.x+q.y*q.y));console.log('Turn response', {km,headingDeg:heading*180/Math.PI,steerDeg:vehicle.steer*180/Math.PI});assert.ok(heading>.20,'car heading must respond, not just wheel angle');assert.ok(1-2*(q.x*q.x+q.z*q.z)>.8);}finally{world.free();}}});
 
 test('arcade turn-in changes the trajectory at 40–80 km/h without spinning out',()=>{for(const km of [40,60,80]){const {vehicle,step,world}=sim();try{step(360);vehicle.body.setLinvel({x:0,y:0,z:km/3.6},true);step(120,{steer:1,gas:.3});const q=vehicle.body.rotation(),p=vehicle.body.translation(),vel=vehicle.body.linvel();const heading=Math.atan2(2*(q.w*q.y+q.x*q.z),1-2*(q.x*q.x+q.y*q.y));const course=Math.atan2(vel.x,vel.z),slip=Math.abs(Math.atan2(Math.sin(heading-course),Math.cos(heading-course)));console.log('Arcade turn-in',{km,headingDeg:heading*180/Math.PI,courseDeg:course*180/Math.PI,slipDeg:slip*180/Math.PI,speed:vehicle.speed,x:p.x});assert.ok(heading>.42,'heading response must exceed previous ~19 degrees');assert.ok(course>.19&&p.x>.8,'actual trajectory must turn');assert.ok(slip<.65,'not just spinning the body');assert.ok(vehicle.speed>km*.55,'avoid excessive scrub');assert.ok(1-2*(q.x*q.x+q.z*q.z)>.8);}finally{world.free();}}});
 test('driven wheels develop angular velocity under throttle',()=>{const {vehicle,step,world}=sim();try{step(360);step(18,{gas:1});assert.ok(vehicle.wheels.slice(2).every(w=>w.omega>0));assert.ok(vehicle.wheels.slice(0,2).every(w=>w.launchSmoke===0));step(360,{gas:1});assert.ok(vehicle.wheels.every(w=>Number.isFinite(w.omega)));}finally{world.free();}});
@@ -84,12 +84,21 @@ test('artificial weight transfer is opt-in and changes tire impulse points',()=>
 });
 
 // Imported body collision dimensions must not be smaller than the model.
-test('imported chassis uses full horizontal dimensions',()=>{
+test('simulation chassis uses full dimensions; arcade uses original collision envelope',()=>{
  const {vehicle,world}=sim();try{
   vehicle.configureBody(2.07,5.57);
+  const original=vehicle.collider.halfExtents();
+  assert.ok(Math.abs(original.x-2.07*.45)<1e-5);
+  assert.ok(Math.abs(original.z-5.57*.46)<1e-5);
+  assert.equal(vehicle.body.additionalSolverIterations(),0);
+  assert.equal(vehicle.collider.contactSkin(),0);
+  Object.assign(vehicle.tune,simulationDefaults);vehicle.reset();
   const half=vehicle.collider.halfExtents();
   assert.ok(Math.abs(half.x-2.07/2)<1e-5);
   assert.ok(Math.abs(half.z-5.57/2)<1e-5);
+  assert.equal(vehicle.body.additionalSolverIterations(),2);
+  assert.ok(Math.abs(vehicle.collider.contactSkin()-.005)<1e-6);
+  assert.equal(vehicle.geometryConfig().width,2.07);
  }finally{world.free();}
 });
 
@@ -106,7 +115,7 @@ test('vehicle geometry configuration preserves mounts and copies rival dimension
   const config=structuredClone(vehicle.geometryConfig(2.07,5.57));
   rival.configureGeometry(config);
   assert.deepEqual(rival.geometryConfig(2.07,5.57),config);
-  assert.ok(Math.abs(rival.collider.halfExtents().z-5.57/2)<1e-5);
+  assert.ok(Math.abs(rival.collider.halfExtents().z-5.57*.46)<1e-5);
   config.wheels[0].x=99;
   assert.equal(rival.wheels[0].mount.x,-.9);
   assert.equal(vehicle.wheels[0].mount.x,-.9);

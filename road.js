@@ -5,8 +5,8 @@ import {createTerrainLOD} from './terrain-lod.js';
 import {QuadMesh} from 'three/webgpu';
 import {cloudFieldNodeMaterial,skyNodeMaterial} from './sky-materials.js';
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
-import {TILE,SEG,seeded,tileData} from './rural-data.js?v=integration1';
-export {makeTrack} from './rural-data.js';
+import {TILE,SEG,seeded,tileData} from './rural-data.js?v=handling1';
+export {makeTrack} from './rural-data.js?v=handling1';
 import * as T from 'three';
 import {createRoadPhysics} from './road-physics.js?v=mt09';
 import {pixelMaterial,setClean} from './world-shaders.js?v=integration2';
@@ -285,7 +285,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
  }
  if(typeof Worker!=='undefined'){
   try{
-   worker=new Worker(new URL('./rural-worker.js?v=integration3',import.meta.url),{type:'module'});
+   worker=new Worker(new URL('./rural-worker.js?v=handling1',import.meta.url),{type:'module'});
    worker.onerror=worker.onmessageerror=stopWorker;
    worker.onmessage=({data})=>{
     inFlight=null;

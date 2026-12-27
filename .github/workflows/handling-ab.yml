@@ -1,0 +1,30 @@
+name: Handling A-B road tests
+on:
+  push:
+    branches: [integration/2026-12-27-handling]
+  workflow_dispatch:
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: c5b006b3fd2fb1f24588887a71732a55fb00e224
+          path: original-build
+      - uses: actions/checkout@v4
+        with:
+          ref: ca4b9e2ce858b05a9f86460b759be1cc4a23d713
+          path: before-build
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/handling-ab.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: handling-ab
+          path: handling-ab/

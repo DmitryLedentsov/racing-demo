@@ -1,4 +1,4 @@
-import {makeTrack,tileData} from './rural-data.js?v=integration1';
+import {makeTrack,tileData} from './rural-data.js?v=handling1';
 
 // Each district has a fixed track and asset catalog. The two consumers may
 // request a tile in either order. Never transfer a buffer owned by the cache.
