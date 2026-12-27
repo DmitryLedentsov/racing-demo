@@ -1,5 +1,5 @@
 import {chromium} from '@playwright/test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';
-const server=spawn('python3',['-m','http.server','8071'],{stdio:'ignore'});let browser;
+const server=spawn(process.execPath,['tests/static-server.mjs','8071'],{stdio:'ignore'});let browser;
 try{
  for(let i=0;i<30;i++){try{await fetch('http://127.0.0.1:8071');break;}catch{await new Promise(r=>setTimeout(r,200));}}
  browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
