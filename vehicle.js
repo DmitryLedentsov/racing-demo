@@ -6,7 +6,7 @@ import {rutsFor,contactDepth} from './soft-ground.js';
 import {rollingCoefficient} from './surface-physics.js';
 import {createTransmission,stepTransmission} from './transmission.js?v=20261226gear1';
 // Road-car tuning in SI units; not a measured model of the supplied FBX.
-export const simulationDefaults=Object.freeze({spring:22500,damper:2650,grip:1.32,power:7600,steer:.83,tireModel:'brush',artificialWeightTransfer:false,weightShift:1.0,launch:1.0,physicsPreset:'simulation',assist:0,turnAssist:0,steerResponse:.065,grassBoost:0,recoveryAssist:0,rearGripBias:0});
+export const simulationDefaults=Object.freeze({spring:22500,damper:2650,grip:1.32,power:7600,steer:.83,tireModel:'brush',artificialWeightTransfer:false,weightShift:1.0,launch:1.0,physicsPreset:'simulation',assist:0,turnAssist:0,steerResponse:.065,grassBoost:0,recoveryAssist:0,rearGripBias:0,slideSideAssist:1,rearSlipAngle:.052,slideFalloff:.13,rearShockLoss:.68});
 export const arcadeOriginalDefaults=Object.freeze({...simulationDefaults,physicsPreset:'arcade',tireModel:'legacy',artificialWeightTransfer:true,assist:.24,turnAssist:.85});
 export const defaults=Object.freeze({...arcadeOriginalDefaults,grip:1.32,assist:.24,turnAssist:.85,steerResponse:.045,grassBoost:.02,recoveryAssist:.35,rearGripBias:0});
 export function presetDefaults(preset){return preset==='simulation'?simulationDefaults:defaults;}
@@ -189,7 +189,7 @@ export class Vehicle{
    const fwd=t.fwd.set(Math.sin(w.angle),0,Math.cos(w.angle)).applyQuaternion(q);fwd.addScaledVector(w.normal,-fwd.dot(w.normal)).normalize();const side=t.side.copy(w.normal).cross(fwd).normalize(),vf=vPoint.dot(fwd),vs=vPoint.dot(side);
    const surface=w.groundSurface||surfaceAt(w.point.x,w.point.z,Math.abs(vf)),hand=input.hand&&!w.front;
    gripSum+=surface.grip*w.load;contactLoad+=w.load;
-   const mu=this.tune.grip*(1-.44*w.wear)*surface.grip*(w.front?1.10:1.075+(arcade&&!input.hand?this.tune.rearGripBias:0))*(hand?.48:1);
+   const mu=this.tune.grip*(1-.44*w.wear)*surface.grip*(w.front?1.10-(arcade&&!input.hand?this.tune.rearGripBias:0):1.075+(arcade&&!input.hand?this.tune.rearGripBias:0))*(hand?.48:1);
    const capacity=mu*w.load*Math.pow(Math.max(.30,w.load/staticLoad),-.10);
    const alpha=Math.atan2(vs,Math.max(1.6,Math.abs(vf)));
    // Stiff tire at low slip; a shallow post-peak drop, not ice-like prolonged sliding.
@@ -200,9 +200,9 @@ export class Vehicle{
    const filtered=w.slipFiltered*alpha>0?w.slipFiltered:0;
    let fy=0;
    if(legacy){
-    const s=Math.abs(filtered)/(w.front?.043:.052);
-    const curve=Math.tanh(s)*(1-.13*(1-Math.exp(-Math.max(0,Math.abs(alpha)-.15)*4)));
-    const lateralLimit=Math.min(capacity*curve*(w.front?1:1-.68*this.rearShock),Math.abs(vs)*(w.front?125:105)/dt);
+    const s=Math.abs(filtered)/(w.front?.043:arcade?this.tune.rearSlipAngle:.052);
+    const curve=Math.tanh(s)*(1-(arcade?this.tune.slideFalloff:.13)*(1-Math.exp(-Math.max(0,Math.abs(alpha)-.15)*4)));
+    const lateralLimit=Math.min(capacity*curve*(w.front?1:1-(arcade?this.tune.rearShockLoss:.68)*this.rearShock),Math.abs(vs)*(w.front?125:105)/dt);
     fy=-Math.sign(vs)*lateralLimit;
    }
    let fx;
@@ -300,9 +300,8 @@ export class Vehicle{
   // loaded tire contact and expiration of the intentional impact lockout.
   if(catchWeight>0&&grounded>=3&&contactLoad>0){
    const authority=catchWeight*clamp(gripSum/Math.max(1,contactLoad),0,1)*clamp(contactLoad/(this.mass*9.81),0,1)*this.tune.turnAssist;
-   const hitScale=this.hitRecovery>0?.55:1;
-   if(yawRate*command<0)b.applyTorqueImpulse(t.impulse.copy(up).multiplyScalar(-clamp(yawRate*2400,-2400,2400)*authority*hitScale*dt),true);
-   b.applyImpulse(t.impulse.copy(right).multiplyScalar(clamp(-bodySide*1.1,-1.8,1.8)*authority*hitScale*this.mass*dt),true);
+   if(yawRate*command<0)b.applyTorqueImpulse(t.impulse.copy(up).multiplyScalar(-clamp(yawRate*2400,-2400,2400)*authority*dt),true);
+   b.applyImpulse(t.impulse.copy(right).multiplyScalar(clamp(-bodySide*1.1,-1.8,1.8)*authority*this.tune.slideSideAssist*this.mass*dt),true);
   }
   }else this.assistTorque=0;
   // Passive roll/pitch damping, proportional to sprung chassis angular velocity.
