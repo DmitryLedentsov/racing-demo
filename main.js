@@ -3,7 +3,7 @@ import {createDiagnosticCapture} from './diagnostic-capture.js?v=mt15';
 import {WorkerDiagnostics} from './worker-diagnostics.js?v=mt22';
 import {createProfiler} from './profiling.js?v=mt12';
 import {resolvePhysicsMode,initialPhysicsMode,physicsPaused} from './physics-mode.js?v=integration1';
-import {createPhysicsWorker} from './physics-worker-client.js?v=handling1';
+import {createPhysicsWorker} from './physics-worker-client.js?v=slidebalance1';
 import {createPresentationState} from './presentation-state.js?v=mt20';
 import {createEventPlayback} from './worker-playback.js?v=mt20';
 import {Simulation,STEP} from './simulation.js?v=mt19';
@@ -14,11 +14,11 @@ import {createVehicleLighting} from './vehicle-lighting.js?v=20261226e';
 import * as T from 'three';
 import R from 'rapier';
 import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=handling1';
-import {Vehicle,defaults,presetDefaults,steeringLimit} from './vehicle.js?v=handling1';
+import {Vehicle,defaults,presetDefaults,steeringLimit} from './vehicle.js?v=slidebalance1';
 import {createCar} from './car.js?v=integration2';
 import {createTireEffects} from './tire-effects.js?v=mt08';
 import {ChaseRig} from './chase-rig.js?v=20261225w';
-import {createRace} from './race.js?v=handling1';
+import {createRace} from './race.js?v=slidebalance1';
 import {createGameAudio} from './audio.js?v=mt08';
 import {createGameRenderer} from './renderer-backend.js?v=gpudiag1';
 import {createGraphics} from './graphics.js?v=integration2';
@@ -289,7 +289,7 @@ scanCars=setupGarage(bundled,async files=>{
   finally{setTransition(false);}
  }
 });
-district.updateLights(vehicle.current.p);window.nightshift={vehicle,track,world,renderer,car,district,tireFX,audio,camera,graphics,chaseRig,race,readInput,steeringLimit,lighting,build:'handling1'};// Deterministic browser-only review harness, enabled by ?review=1.
+district.updateLights(vehicle.current.p);window.nightshift={vehicle,track,world,renderer,car,district,tireFX,audio,camera,graphics,chaseRig,race,readInput,steeringLimit,lighting,build:'slidebalance1'};// Deterministic browser-only review harness, enabled by ?review=1.
 if(new URLSearchParams(location.search).has('review'))window.nightshift.review={
  snapshot(){return simulation.snapshot();},
  pause(){reviewPaused=true;clearControls();},

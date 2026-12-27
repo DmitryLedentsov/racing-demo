@@ -1,7 +1,5 @@
 name: Slide balance road tests
 on:
-  push:
-    branches: [integration/2026-12-27-slide-balance]
   workflow_dispatch:
 jobs:
   compare:

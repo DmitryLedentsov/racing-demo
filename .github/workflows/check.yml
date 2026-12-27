@@ -1,7 +1,7 @@
 name: Check driving demo
 on:
   push:
-    branches: [master, integration/2026-12-27-arcade, integration/2026-12-27-handling]
+    branches: [master, integration/2026-12-27-arcade, integration/2026-12-27-handling, integration/2026-12-27-slide-balance]
   workflow_dispatch:
 jobs:
   test:

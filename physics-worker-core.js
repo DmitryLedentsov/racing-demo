@@ -1,5 +1,5 @@
 import {T,R} from './physics-dependencies.js';
-import {Vehicle,steeringLimit} from './vehicle.js?v=handling1';
+import {Vehicle,steeringLimit} from './vehicle.js?v=slidebalance1';
 import {makeTrack} from './rural-data.js?v=handling1';
 import {createPhysicsStream} from './physics-stream.js?v=mt22';
 import {createRoadPhysics} from './road-physics.js?v=mt09';

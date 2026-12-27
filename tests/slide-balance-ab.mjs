@@ -30,7 +30,7 @@ try{
    function tick(cmd={}){race.beforeStep(dt,{...zero,...cmd});world.step();race.afterStep(dt);}
    review.pause();review.reset(4);for(let i=0;i<180;i++)tick();
    const geometry={half:{...v.collider.halfExtents()},radius:v.radius,mounts:v.wheels.map(w=>w.mount.toArray()),tune:{...v.tune},weather:track.weather?{wetness:track.weather.wetness,target:track.weather.target,override:track.weather.override}:null};
-   const baseline={...v.tune};
+   const baseline={...v.tune,slideSideAssist:1,rearGripBias:0,rearSlipAngle:.052,slideFalloff:.13,rearShockLoss:.68};
  const balanced={...baseline,grassBoost:.02,slideSideAssist:.45,rearGripBias:.02,rearSlipAngle:.049,rearShockLoss:.55,slideFalloff:.17};
  const profiles=label==='tuned'?{
  'current':baseline,

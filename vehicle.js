@@ -8,7 +8,7 @@ import {createTransmission,stepTransmission} from './transmission.js?v=20261226g
 // Road-car tuning in SI units; not a measured model of the supplied FBX.
 export const simulationDefaults=Object.freeze({spring:22500,damper:2650,grip:1.32,power:7600,steer:.83,tireModel:'brush',artificialWeightTransfer:false,weightShift:1.0,launch:1.0,physicsPreset:'simulation',assist:0,turnAssist:0,steerResponse:.065,grassBoost:0,recoveryAssist:0,rearGripBias:0,slideSideAssist:1,rearSlipAngle:.052,slideFalloff:.13,rearShockLoss:.68});
 export const arcadeOriginalDefaults=Object.freeze({...simulationDefaults,physicsPreset:'arcade',tireModel:'legacy',artificialWeightTransfer:true,assist:.24,turnAssist:.85});
-export const defaults=Object.freeze({...arcadeOriginalDefaults,grip:1.32,assist:.24,turnAssist:.85,steerResponse:.045,grassBoost:.02,recoveryAssist:.35,rearGripBias:0});
+export const defaults=Object.freeze({...arcadeOriginalDefaults,grip:1.32,assist:.24,turnAssist:.85,steerResponse:.045,grassBoost:.02,recoveryAssist:.35,rearGripBias:.02,slideSideAssist:.65,rearSlipAngle:.049,slideFalloff:.17,rearShockLoss:.55});
 export function presetDefaults(preset){return preset==='simulation'?simulationDefaults:defaults;}
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=T.MathUtils.clamp;
 const approach=(a,b,dt,t)=>b+(a-b)*Math.exp(-dt/t);

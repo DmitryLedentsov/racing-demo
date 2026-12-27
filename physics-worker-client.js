@@ -1,7 +1,7 @@
 import {createInputSender} from './worker-transport.js?v=mt14.1';
 // Main-thread transport and watchdog for the default worker backend.
 export function createPhysicsWorker(config,{onSnapshot=()=>{},onEvent=()=>{},onError=()=>{},onCamera=()=>{},onTrace=()=>{},onBlocked=()=>{}}={}){
- const worker=new Worker(new URL('./physics-worker.js?v=handling1',import.meta.url),{type:'module'});
+ const worker=new Worker(new URL('./physics-worker.js?v=slidebalance1',import.meta.url),{type:'module'});
  let closed=false,resolve,reject,previous=null;
  let frameSequence=0,pendingFrame=null,elapsed=0,events=0,running=false,blocked=false,overflow=0;
  let watchdog=null;
