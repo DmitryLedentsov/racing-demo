@@ -7,7 +7,13 @@ const simplified=new WeakMap();
 export function simplifyBody(geometry){
  if(simplified.has(geometry))return simplified.get(geometry);
  const p=geometry.attributes.position;
- if(geometry.index||geometry.groups.length||!p||p.count%3)return geometry;
+ if(geometry.groups.length||!p)return geometry;
+ if(geometry.index){
+  const low=simplifyBody(geometry.toNonIndexed());
+  simplified.set(geometry,low);
+  return low;
+ }
+ if(p.count%3)return geometry;
  const bins=new Map(),vertices=[];
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),y=p.getY(i),z=p.getZ(i);

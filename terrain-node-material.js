@@ -1,5 +1,5 @@
 import {attribute,uv,texture,textureMatrix,vec3,vec4,mix,sin,If,Fn} from 'three/tsl';
-import {RetroLambertNodeMaterial} from './retro-node-materials.js';
+import {RetroLambertNodeMaterial} from './retro-node-materials.js?v=wg1';
 
 // Match the original map_fragment, including explicit gradients outside
 // the non-uniform branches and the shared meadow texture UV transform.
@@ -13,9 +13,11 @@ export function terrainNodeMaterial(tex){
   const ground=vec4(0).toVar(),road=vec4(0).toVar();
   const sample=(map,scale)=>texture(map,p.mul(scale)).grad(dx.mul(scale),dy.mul(scale));
   If(blend.r.lessThan(1),()=>{
-   const meadow=sample(tex.ShortForestGrass,1);
-   const wild=sample(tex.WildForestGrass,.79),soil=sample(tex.WildGround,.87);
-   ground.assign(mix(meadow,mix(wild,soil,.42),blend.b));
+   If(blend.b.lessThan(1),()=>{ground.assign(sample(tex.ShortForestGrass,1));});
+   If(blend.b.greaterThan(0),()=>{
+    const wild=sample(tex.WildForestGrass,.79),soil=sample(tex.WildGround,.87);
+    ground.assign(mix(ground,mix(wild,soil,.42),blend.b));
+   });
    const macro=sin(p.x.mul(.38).add(p.y.mul(.21))).mul(sin(p.y.mul(.29).sub(p.x.mul(.18)))).mul(.14).add(.86);
    ground.rgb.mulAssign(vec3(.88,.81,.65).mul(macro));
   });

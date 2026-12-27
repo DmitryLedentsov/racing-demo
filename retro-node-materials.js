@@ -1,3 +1,4 @@
+import {localLighting} from './lighting-nodes.js';
 import {MeshLambertNodeMaterial,MeshStandardNodeMaterial,PhongLightingModel} from 'three/webgpu';
 import {BRDF_Lambert,diffuseColor,normalView,positionViewDirection,screenCoordinate,screenSize,vec2,mix,step} from 'three/tsl';
 
@@ -21,9 +22,12 @@ class RetroLambertLighting extends PhongLightingModel {
 }
 export class RetroLambertNodeMaterial extends MeshLambertNodeMaterial {
  constructor(parameters={},strength=.17){super(parameters);this.retroStrength=strength;}
- setupLightingModel(){return new RetroLambertLighting(this.retroStrength);}
- customProgramCacheKey(){return super.customProgramCacheKey()+'|retro-lambert:'+this.retroStrength;}
+ setupLightingModel(builder){return localLighting(this.defines?.NS_CLEAN?super.setupLightingModel(builder):new RetroLambertLighting(this.retroStrength));}
+ customProgramCacheKey(){return super.customProgramCacheKey()+'|retro-lambert:'+(this.defines?.NS_CLEAN?'clean':this.retroStrength);}
 }
 // r188 physical GLSL no longer contains the needle used by pixelMaterial.
 // Do not introduce a new diffuse quantization effect in the node PBR path.
-export function retroStandardNodeMaterial(parameters={}){return new MeshStandardNodeMaterial(parameters);}
+class WorldStandard extends MeshStandardNodeMaterial {
+ setupLightingModel(builder){return localLighting(super.setupLightingModel(builder));}
+}
+export function retroStandardNodeMaterial(parameters={}){return new WorldStandard(parameters);}

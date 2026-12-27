@@ -38,15 +38,44 @@ try{
   g.setStyle(0);capture('clean');
   g.setAA('off');g.setBloom('off');capture('base');
   g.setBloom('on');capture('bloom');
+  g.setStyle(1);capture('inline');
+  g.setStyle(0);
   lighting.setMode('shadows');capture('shadows');
   lighting.setMode('original');g.setHDR('off');g.setResolution(.5);capture('ldr');
   if(msaa&&g.aaOptions.some(o=>o.id===msaa&&!o.disabled)){g.setAA(msaa);capture('ldr-msaa');}
+  const {car,race}=window.nightshift;
+  g.setHDR('auto');g.setResolution(1,'native');g.setAA('off');lighting.setMode('shadows');
+  for(const key of ['indexed','frontFirst']){
+   const toggle=document.querySelector('#renderOptions [value='+key+']');
+   if(!toggle.checked)toggle.click();
+  }
+  g.setVehicleAO('gtao','player');capture('native-free');
+  race.setMode('race');review.cameraMode(0);review.raceAdvance(8);capture('native-grid');
+  g.setVehicleAO('ssao','all');capture('native-all');
+  g.setVehicleAO('gtao','all');g.setAA('fxaa');
+  review.cameraMode(3);review.raceAdvance(8);
+  const panes=body=>body.children.filter(m=>m.userData.generatedGlass);
+  if(panes(car.parts.body).length!==6)throw Error('Player glass changed');
+  const rivals=race.entries.slice(1).map(e=>e.view);
+  if(rivals.length!==5||rivals.some(v=>!v.root.visible||panes(v.parts.body).length!==1))
+   throw Error('Expected five optimized stock rivals');
+  const glows=car.root.parent.getObjectByName('Rival glows');
+  if(!glows.visible||glows.geometry.drawRange.count!==5*4*6)throw Error('Missing lamps');
+  capture('grid');
+  g.setAA('taa4','taa4');capture('grid-temporal');
+  race.setMode('free');capture('free');
+  if(glows.visible)throw Error('Stale rival glows');
   return frames;
  });
  console.table(frames);
- for(const frame of frames)assert.equal(frame.direct,['shared','restored','ldr-msaa'].includes(frame.label),frame.label);
+ for(const frame of frames)assert.equal(frame.direct,['shared','optics','restored','ldr-msaa'].includes(frame.label),frame.label);
  const byName=Object.fromEntries(frames.map(f=>[f.label,f]));
  assert.equal(byName.bloom.draws-byName.base.draws,5);
+ assert.equal(byName.inline.draws,byName.bloom.draws);
+ if(byName.shared){
+  assert.equal(byName.optics.draws,byName.shared.draws+1);
+  assert.equal(byName.restored.draws,byName.shared.draws);
+ }
  assert.equal(byName.ldr.w,byName.base.w/2);
  assert.deepEqual(errors,[]);
 }finally{await browser.close();}

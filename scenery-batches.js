@@ -34,6 +34,14 @@ function partition(source,cells){
 export function createSceneryBatches(scene){
  const batches=new Map(),frustum=new T.Frustum(),viewProjection=new T.Matrix4();
  let frame=0;
+ const eye=new T.Vector3(), treeSettings={mode:'adaptive',distance:250,lod:65};
+ const stats={near:0,far:0,crowns:0,trunks:0,triangles:0};
+ function setTrees(options={}){
+  const next={...treeSettings,...options};
+  if(!['adaptive','original','noTrees','unlitTrees','noCrowns','noTrunks'].includes(next.mode)||!Number.isFinite(next.distance)||next.distance<0||!Number.isFinite(next.lod)||next.lod<0)throw Error('Invalid tree settings');
+  Object.assign(treeSettings,next);
+ }
+
  function add(part,source,cells){
   let batch=batches.get(part);
   if(!batch){
@@ -48,11 +56,14 @@ export function createSceneryBatches(scene){
   });
  }
  function update(camera){
+  eye.setFromMatrixPosition(camera.matrixWorld);
+  for(const key of Object.keys(stats))stats[key]=0;
   viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-  frustum.setFromProjectionMatrix(viewProjection);
+  frustum.setFromProjectionMatrix(viewProjection,camera.coordinateSystem,camera.reversedDepth);
   frame++;
   for(const [part,batch] of batches){
    let count=0;
+   const tree=part.tree;
    for(const [source,ranges] of batch.sources){
     const inView=source.visible&&frustum.intersectsSphere(source.boundingSphere);
     if(!inView&&!source.inBatch)continue;
@@ -63,10 +74,21 @@ export function createSceneryBatches(scene){
       cell.frame=frame;
       cell.visible=frustum.intersectsBox(cell.box);
      }
-     const visible=inView&&(!cell||cell.visible);
+     let visible=inView&&(!cell||cell.visible);
+     if(visible&&tree){
+      const mode=treeSettings.mode;
+      const d=cell.box.distanceToPoint(eye);
+      const far=mode==='unlitTrees'||(mode==='adaptive'&&d>treeSettings.lod);
+      visible=mode!=='noTrees'&&treeSettings.distance>0&&d<treeSettings.distance&&!(mode==='noCrowns'&&tree.crown)&&!(mode==='noTrunks'&&!tree.crown)&&tree.far===far;
+     }
      if(visible!==range.visible){range.visible=visible;batch.dirty=true;}
      if(visible)count+=range.data.length/16;
     }
+   }
+   if(tree&&count){
+    stats[tree.far?'far':'near']+=count;
+    stats[tree.crown?'crowns':'trunks']+=count;
+    stats.triangles+=count*(part.g.index?.count??part.g.attributes.position.count)/3;
    }
    if(!batch.dirty)continue;
    batch.dirty=false;
@@ -78,6 +100,7 @@ export function createSceneryBatches(scene){
     mesh=batch.mesh=new T.InstancedMesh(part.g,part.m,capacity);
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.frustumCulled=mesh.matrixAutoUpdate=mesh.matrixWorldAutoUpdate=false;
+    if(tree){mesh.userData.treeBatch=true;mesh.castShadow=false;mesh.receiveShadow=false;}
     scene.add(mesh);
    }
    mesh.visible=true;
@@ -95,5 +118,5 @@ export function createSceneryBatches(scene){
   }
   return frustum;
  }
- return {add,update};
+ return {add,update,setTrees,get treeSettings(){return {...treeSettings};},get treeStats(){return {...stats};}};
 }

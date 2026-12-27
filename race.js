@@ -1,7 +1,7 @@
 import {createBoundaryMaterial} from './effect-materials.js';
 import * as T from 'three';
 import R from 'rapier';
-import {createDamage} from './damage.js?v=mt09b';
+import {createDamage} from './damage.js?v=wg1';
 import {createImpacts} from './impacts.js?v=mt09';
 import {Vehicle,steeringLimit} from './vehicle.js?v=mt09';
 import {clearance} from './race-core.js?v=20261225v';

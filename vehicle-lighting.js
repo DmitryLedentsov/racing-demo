@@ -1,4 +1,5 @@
-import {createGlassController} from './racing-glass.js';
+import {localLighting,vehiclePCF} from './lighting-nodes.js';
+import {createGlassController} from './racing-glass.js?v=wg1';
 import * as T from 'three';
 import {MeshPhysicalNodeMaterial} from 'three/webgpu';
 import {attribute,materialReference,positionLocal,uv,vec2,vec3,select,smoothstep,mix} from 'three/tsl';
@@ -7,7 +8,7 @@ import {attribute,materialReference,positionLocal,uv,vec2,vec3,select,smoothstep
 class CarFinishNodeMaterial extends MeshPhysicalNodeMaterial {
  constructor(){super();this.panelFill=false;}
  setupLightingModel(builder){
-  const model=super.setupLightingModel(builder);
+  const model=localLighting(super.setupLightingModel(builder),!!this.clearcoatNode);
   if(this.panelFill){
    const indirect=model.indirect.bind(model);
    model.indirect=b=>{
@@ -105,15 +106,16 @@ const wheelFinish=`
 export function upgradeFinish(base,meshName,environment){
  if(!base.isMeshStandardMaterial)return base;
  const physical=base.isNodeMaterial?new CarFinishNodeMaterial().copy(base):new T.MeshPhysicalMaterial();
+ if(base.userData.probeScars)physical.userData.probeScars=base.userData.probeScars;
  if(!base.isNodeMaterial){
   T.MeshStandardMaterial.prototype.copy.call(physical,base);
   physical.defines.PHYSICAL='';
  }
  physical.envMap=environment;
- physical.envMapIntensity=1.2;
  const wheel=/wheel|tyre|tire/i.test(meshName)&&!/steer/i.test(meshName);
  const civil=base.name.startsWith('Impala Civil /')&&!!base.map;
  const imported=base.name.startsWith('Original FBX /');
+ physical.envMapIntensity=imported?1.35:1.2;
  const name=meshName+' '+base.name;
  const trim=/interior|seat|trim|rubber|bottom|suspension|inner|steer|numberplate|bumper/i.test(name);
  const metal=/badge|caliper|chrome|rim/i.test(name);
@@ -129,7 +131,7 @@ export function upgradeFinish(base,meshName,environment){
   physical.opacity=.65;physical.roughness=.065;physical.clearcoat=1;
   physical.clearcoatRoughness=.035;physical.depthWrite=false;physical.side=T.DoubleSide;
  }
- if(base.map){base.map.anisotropy=8;base.map.needsUpdate=true;}
+
  const finish=civil?(wheel?'wheel':paint?'body':'interior'):'generic';
  if(base.isNodeMaterial){
   nodeFinish(physical,finish,paint&&!imported);
@@ -163,18 +165,19 @@ export function upgradeFinish(base,meshName,environment){
 export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=null){
  const shadow=keyLight.shadow,cam=shadow.camera;
  const webgpu=renderer.isWebGPURenderer===true;
- const direction=keyLight.position.clone(),oldColor=new T.Color();
- const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide,blending:T.NoBlending});
+ const direction=keyLight.position.clone();
  let mode='original',environment=sceneEnvironment,roots=[];
  const variants=new WeakMap();
  const glass=createGlassController(webgpu,()=>environment??=duskReflections());
  scene.add(keyLight.target);
+ if(webgpu)shadow.filterNode=vehiclePCF;
  shadow.autoUpdate=false;
  shadow.mapSize.set(1024,1024);
  shadow.bias=-.00032;shadow.normalBias=.023;shadow.intensity=.93;
  Object.assign(cam,{left:-11,right:11,top:11,bottom:-11,near:1,far:65});
  cam.updateProjectionMatrix();
  cam.layers.set(1); // Same car-only layer used by SceneAA.
+ const wheelFinishes=new WeakMap();
  function apply(){
   if(mode!=='original')environment??=duskReflections();
   for(const root of roots)root.traverse(o=>{
@@ -184,9 +187,20 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
    if(mode==='original'){o.material=pair.original;return;}
    if(!pair.enhanced){
     const upgrade=m=>{
+     if(o.userData.batchRivalWheel&&wheelFinishes.has(m))return wheelFinishes.get(m);
      const n=upgradeFinish(m,o.name,environment);
+     n.shadowSide=T.DoubleSide;
+     if(o.userData.batchRivalWheel&&!o.geometry.hasAttribute('bakedAO'))wheelFinishes.set(m,n);
      if(n===m||!o.geometry.hasAttribute('bakedAO')||n.transparent)return n;
-     if(n.isNodeMaterial)n.aoNode=attribute('bakedAO','float');
+     if(n.isNodeMaterial){
+      // r188 WebGPU supports scalar float32 attributes, but not scalar unorm8.
+      // Expand once per shared geometry. Keep the compact cache and WebGL stream.
+      const ao=o.geometry.getAttribute('bakedAO');
+      if(ao.normalized&&ao.array instanceof Uint8Array){
+       o.geometry.setAttribute('bakedAO',new T.BufferAttribute(Float32Array.from(ao.array,x=>x/255),1));
+      }
+      n.aoNode=attribute('bakedAO','float');
+     }
      else{const base=n.onBeforeCompile,key=n.customProgramCacheKey.bind(n);n.customProgramCacheKey=()=>key()+'|bakedAO';n.onBeforeCompile=function(sh,r){base.call(this,sh,r);sh.vertexShader='attribute float bakedAO; varying float vBakedAO;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvBakedAO=bakedAO;');sh.fragmentShader='varying float vBakedAO;\n'+sh.fragmentShader.replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=vBakedAO; reflectedLight.indirectSpecular*=mix(.65,1.,vBakedAO);');};}
      return n;
     };
@@ -203,14 +217,12 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
   renderer.shadowMap.enabled=keyLight.castShadow=mode==='shadows';
   if(keyLight.castShadow){
    renderer.shadowMap.type=T.PCFShadowMap;
-   if(webgpu){
-    shadow.needsUpdate=true;
-   }else if(!shadow.map){
+   if(!webgpu&&!shadow.map){
     // r188 PCF samples a native comparison depth texture, not packed RGBA.
     const depthTexture=new T.DepthTexture(1024,1024,T.UnsignedIntType);
     depthTexture.compareFunction=T.LessEqualCompare;
     depthTexture.minFilter=depthTexture.magFilter=T.LinearFilter;
-    shadow.map=new T.WebGLRenderTarget(1024,1024,{depthTexture,minFilter:T.NearestFilter,magFilter:T.NearestFilter});
+    shadow.map=new T.WebGLRenderTarget(1024,1024,{depthTexture,format:T.RedFormat,minFilter:T.NearestFilter,magFilter:T.NearestFilter});
    }
   }else{
    if(!webgpu&&shadow.map){shadow.map.dispose();shadow.map=null;}
@@ -220,29 +232,13 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
  }
  function update(){
   if(mode!=='shadows'||!roots.length)return;
-  // Render once before the layer split. The first AA pass can see only the
-  // world, so letting it update shadows automatically would omit cars.
+  if(renderer.renderProbe?.noShadows)return;
+  // In r188 both backends use shadow.camera.layers when a non-default
+  // layer is set. The first draw can update all car casters even in split AA.
   const centre=roots[0].position;
   keyLight.target.position.copy(centre);
   keyLight.position.copy(direction).setLength(32).add(centre);
-  keyLight.updateMatrixWorld();keyLight.target.updateMatrixWorld();
-  // The native ShadowNode owns its render target and renders the car layer.
-  if(webgpu){shadow.needsUpdate=true;return;}
-  shadow.updateMatrices(keyLight);
-  const target=renderer.getRenderTarget(),auto=renderer.autoClear,alpha=renderer.getClearAlpha(),override=scene.overrideMaterial;
-  renderer.getClearColor(oldColor);
-  try{
-   renderer.setRenderTarget(shadow.map);
-   renderer.autoClear=true;
-   renderer.setClearColor(0xffffff,1);
-   scene.overrideMaterial=depth;
-   renderer.render(scene,cam);
-  }finally{
-   scene.overrideMaterial=override;
-   renderer.setClearColor(oldColor,alpha);
-   renderer.autoClear=auto;
-   renderer.setRenderTarget(target);
-  }
+  shadow.needsUpdate=true;
  }
  function releaseModel(parts){
   const textures=new Set();

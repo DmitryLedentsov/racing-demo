@@ -1,4 +1,4 @@
-import {bloomNodeFilters} from './postprocess-materials.js';
+import {bloomNodeFilters} from './postprocess-materials.js?v=wg1';
 import * as T from 'three';
 import {QuadMesh} from 'three/webgpu';
 import {Pass,FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
@@ -25,11 +25,13 @@ export class RoadBloom extends Pass{
   }));
   const [,near,mid,far]=this.targets;
   this.extract=filter(`
-   uniform sampler2D source;
+   uniform sampler2D source,vehicleAO;
+   uniform bool useAO;
    void main(){
     vec3 c=texture2D(source,vUv).rgb;
+    if(useAO)c*=texture2D(vehicleAO,vUv).r;
     gl_FragColor=vec4(c*smoothstep(.90,.91,luminance(c)),1.);
-   }`,{source:{value:null}});
+   }`,{source:{value:null},vehicleAO:{value:null},useAO:{value:false}});
   this.down=filter(`
    uniform sampler2D source;
    uniform vec2 stepUV;
@@ -67,16 +69,27 @@ export class RoadBloom extends Pass{
    .replace('gl_FragColor = texture2D( tDiffuse, vUv );','$&\nif(glowAmount>0.) gl_FragColor.rgb+=glowAmount*texture2D(roadGlow,vUv).rgb;');
   }
   this.nodeMaterials=nodeMaterials;
+  this.packed=false;
   this.configure(hdr,hdr);
  }
  configure(enabled,hdr){
   this.enabled=enabled;
   this.amount.value=0;
   this.glow.value=enabled||this.nodeMaterials?this.targets[4].texture:null;
-  const type=hdr?T.HalfFloatType:T.UnsignedByteType;
+  this.hdr=hdr;
+  const type=this.nodeMaterials&&this.packed?T.UnsignedInt101111Type:hdr?T.HalfFloatType:T.UnsignedByteType;
   for(const target of this.targets){
    if(!enabled||target.texture.type!==type)target.dispose();
    target.texture.type=type;
+  }
+ }
+ setPacked(enabled){
+  if(this.packed===enabled)return;
+  this.packed=enabled;
+  for(const target of this.targets){
+   target.dispose();target.texture.format=enabled?(T.RGBFormat??T.RGBAFormat):T.RGBAFormat;
+   if(this.nodeMaterials)target.texture.type=enabled?T.UnsignedInt101111Type:this.hdr?T.HalfFloatType:T.UnsignedByteType;
+   else target.texture.internalFormat=enabled?'R11F_G11F_B10F':null;
   }
  }
  setSize(w,h){
@@ -85,7 +98,9 @@ export class RoadBloom extends Pass{
    target.setSize(Math.ceil(w/scale),Math.ceil(h/scale));
   });
  }
- render(renderer,write,read){
+ render(renderer,write,read,ao=null){
+  this.extract.uniforms.vehicleAO.value=ao??(this.nodeMaterials?read.texture:null);
+  this.extract.uniforms.useAO.value=!!ao;
   this.extract.uniforms.source.value=read.texture;
   for(let i=0;i<this.targets.length;i++){
    if(i>0&&i<4){

@@ -1,5 +1,5 @@
-import {terrainNodeMaterial} from './terrain-node-material.js';
-import {RetroLambertNodeMaterial,retroStandardNodeMaterial} from './retro-node-materials.js';
+import {terrainNodeMaterial} from './terrain-node-material.js?v=wg1';
+import {RetroLambertNodeMaterial,retroStandardNodeMaterial} from './retro-node-materials.js?v=wg1';
 import {createTerrainLOD} from './terrain-lod.js';
 import {QuadMesh} from 'three/webgpu';
 import {cloudFieldNodeMaterial,skyNodeMaterial} from './sky-materials.js';
@@ -8,8 +8,8 @@ import {TILE,SEG,seeded,tileData} from './rural-data.js';
 export {makeTrack} from './rural-data.js';
 import * as T from 'three';
 import {createRoadPhysics} from './road-physics.js?v=mt09';
-import {pixelMaterial,setClean} from './world-shaders.js?v=render23';
-import {createSceneryBatches} from './scenery-batches.js?v=render1';
+import {pixelMaterial,setClean} from './world-shaders.js?v=native1';
+import {createSceneryBatches} from './scenery-batches.js?v=frame5';
 import {meshData,images} from './assets/rural-environment-v1.js';
 
 const TAU=Math.PI*2;
@@ -102,8 +102,8 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
  // All streamed chunks share this small, fixed material set.
  const worldMaterials=[];
  function sceneryMaterial(color,options){
-  if(nodeMaterials)return new RetroLambertNodeMaterial({color,...options});
-  const m=pixelMaterial(new T.MeshLambertMaterial({color,...options}),.17);
+  const m=nodeMaterials?new RetroLambertNodeMaterial({color,...options})
+   :pixelMaterial(new T.MeshLambertMaterial({color,...options}),.17);
   worldMaterials.push(m);
   return m;
  }
@@ -111,6 +111,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
   for(const m of worldMaterials)setClean(m,style===0);
  }
  const groundMat=nodeMaterials?terrainNodeMaterial(tex):terrainMaterial(tex,sceneryMaterial);
+ if(nodeMaterials)worldMaterials.push(groundMat);
  const Standard=nodeMaterials?retroStandardNodeMaterial:(p)=>new T.MeshStandardMaterial(p);
  const scenery=createSceneryBatches(scene);
  // Three updates camera matrices before this hook, including in review mode.
@@ -122,6 +123,13 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
   for(const chunk of chunks.values())chunk.updateTerrain(frustum,eye);
  };
  const trees=['PSX_Tree1','PSX_Tree2','PSX_Tree3','PSX_Tree4'].map(k=>makeMeshParts(meshData[k],tex,sceneryMaterial));
+ // Keep the original close-up material; distant cutouts retain alpha, UVs and fog.
+ for(const parts of trees)for(const part of parts){
+  const m=part.m,crown=m.alphaTest>0;
+  part.tree={crown,far:false};
+  const cheap=new T.MeshBasicMaterial({map:m.map,color:new T.Color().setRGB(.60,.65,.76),side:m.side,alphaTest:m.alphaTest,fog:true});
+  part.far={g:part.g,m:cheap,tree:{crown,far:true}};
+ }
  const rock=makeMeshParts(meshData.PSX_Rock,tex,sceneryMaterial),log=makeMeshParts(meshData.PSX_Treetrunk,tex,sceneryMaterial);
  const plants=[['GrassMeadow',1.45,.64],['GrassShort',1.7,.30],['GrassTall',.85,.94],['GrassDry',1.3,.76],['meadowAtlas',1.15,.84],['flowerAtlas',1.1,.69],['longAtlas',1.05,.95],['Daisy',.65,.62],['Hazel',1.6,1.05],['Fern',.9,.55],['Buttercup',.68,.64]].map(([k,w,h])=>({g:plantGeometry(w,h),m:sceneryMaterial(0xffffff,{map:tex[k],alphaTest:.36,side:T.DoubleSide,emissive:0xffffff,emissiveMap:tex[k],emissiveIntensity:.13})}));
  const wood=sceneryMaterial(0xa6a09a,{map:tex[meshData.PSX_Treetrunk[0].texture]}),box=new T.BoxGeometry(1,1,1);
@@ -129,10 +137,11 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
  const lampMat=Standard({color:0xffd5a2,emissive:0xffa65e,emissiveIntensity:2.1});
  const sun=new T.DirectionalLight(0xb1c8f2,1.25);sun.position.set(-80,100,60);scene.add(sun,new T.HemisphereLight(0xa7b9df,0x69734d,1.3));scene.fog=new T.FogExp2(0x282e40,.006);const {mesh:dome,prepareSky}=sky(scene,nodeMaterials);
  const distant=new T.Group();scene.add(distant);
- // Low, layered rolling hills keep a broad sky and a recognizable horizon.
+ // Draw opaque hills after the terrain and cars, just before the sky.
+ // Foreground depth rejects covered fragments in all three layers.
  for(let layer=0;layer<3;layer++){const N=180,p=[],ix=[],rad=235+layer*115,rs=seeded(555+layer);let phase=rs()*6;
   for(let i=0;i<=N;i++){const a=i/N*TAU,h=6+layer*7+9*Math.sin(a*4+phase)**2+5*Math.sin(a*9+phase)**2+rs()*1.5;p.push(Math.cos(a)*rad,-15,Math.sin(a)*rad,Math.cos(a)*rad,h,Math.sin(a)*rad);if(i<N){const k=i*2;ix.push(k,k+1,k+2,k+1,k+3,k+2);}}
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(ix);const m=new T.MeshBasicMaterial({color:[0x1d2b2c,0x293449,0x35384b][layer],side:T.DoubleSide,fog:false});const mesh=new T.Mesh(g,m);mesh.renderOrder=-80+layer;distant.add(mesh);}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(ix);const m=new T.MeshBasicMaterial({color:[0x1d2b2c,0x293449,0x35384b][layer],side:T.DoubleSide,fog:false});const mesh=new T.Mesh(g,m);mesh.renderOrder=80+layer;distant.add(mesh);}
  // A heightfield hit identifies the terrain exactly, including steep ramps.
  const physics=createRoadPhysics(world);
  track.isTerrain=physics.isTerrain;
@@ -228,8 +237,8 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
    m.position.set(x,y,z);m.rotation.z=angle;group.add(m);
   }
   for(const args of signs){sign(group,posts,...args);yield;}
-  const sources=[],cells=new Map();
-  for(let i=0;i<trees.length;i++){for(const p of trees[i]){batch(p,treeLists[i],sources);yield;}}
+  const sources=[],cells=new Map(),treeCells=new Map();
+  for(let i=0;i<trees.length;i++){for(const p of trees[i]){batch(p,treeLists[i],sources,treeCells);yield;batch(p.far,treeLists[i],sources,treeCells);yield;}}
   for(const p of rock){batch(p,rocks,sources);yield;}for(const p of log){batch(p,logs,sources);yield;}
   const detail=[];for(let i=0;i<plants.length;i++){const m=batch(plants[i],plantLists[i],sources,cells);if(m){detail.push(m);m.visible=false;}yield;}
   const lists=[posts.concat(fences),heads,barns,doors,windows,hay];
@@ -371,5 +380,5 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
   pump();
  }
  function updateLights(p,replan=true){if(replan)plan(p.z,p.x,true);refreshDetail(p.x,p.z);dome.position.copy(p);distant.position.set(p.x,0,p.z);const a=[...chunks.values()].flatMap(c=>c.lights).sort((a,b)=>(a.x-p.x)**2+(a.z-p.z)**2-((b.x-p.x)**2+(b.z-p.z)**2));lights.forEach((l,i)=>{if(!a[i]){l.intensity=0;return;}l.position.set(a[i].x,a[i].y,a[i].z);l.intensity=83;});}
- stream(track.spawn.z,track.spawn.x);return {keyLight:sun,setWorldStyle,prepareSky,connectPhysics,disconnectPhysics,setRacers,setGrassDistance,groundHeight,updateLights,updateStreaming,stream,plan,pump,get streaming(){return {...stats,remote,activeProps:physics.activeProps,grassDistance,worker:!!worker,pending:pending.length+(job?1:0)+(cleanup?1:0)+retire.length+(!remote&&physics.pending?1:0),retiring:retire.length,loaded:chunks.size};},chunkCount:()=>chunks.size,assetInfo:{trees:trees.length,plants:plants.length,textures:Object.keys(tex).length},get sceneInfo(){return {tiles:chunks.size,objects:[...chunks.values()].reduce((s,c)=>s+c.group.children.length+c.sources.length,0)}}};
+ stream(track.spawn.z,track.spawn.x);return {keyLight:sun,setWorldStyle,prepareSky,connectPhysics,disconnectPhysics,setRacers,setGrassDistance,setTrees:scenery.setTrees,get treeSettings(){return scenery.treeSettings;},get treeStats(){return scenery.treeStats;},groundHeight,updateLights,updateStreaming,stream,plan,pump,get streaming(){return {...stats,remote,activeProps:physics.activeProps,grassDistance,worker:!!worker,pending:pending.length+(job?1:0)+(cleanup?1:0)+retire.length+(!remote&&physics.pending?1:0),retiring:retire.length,loaded:chunks.size};},chunkCount:()=>chunks.size,assetInfo:{trees:trees.length,plants:plants.length,textures:Object.keys(tex).length},get sceneInfo(){return {tiles:chunks.size,objects:[...chunks.values()].reduce((s,c)=>s+c.group.children.length+c.sources.length,0)}}};
 }

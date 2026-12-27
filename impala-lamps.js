@@ -1,4 +1,4 @@
-import {nodeImpalaLamps} from './car-node-materials.js';
+import {nodeImpalaLamps} from './car-node-materials.js?v=wg1';
 import * as T from 'three';
 // Pixel-space UV rectangles measured on Civil.png (1024x1024).
 // The headlamp island is also reused at the rear, so local Z gates the masks.

@@ -1,21 +1,32 @@
+import {localLighting} from './lighting-nodes.js';
 import {MeshStandardNodeMaterial} from 'three/webgpu';
-import {materialColor,materialEmissive,materialReference,positionLocal,reference,uv,vec2,vec3,vec4,float,mix,step,smoothstep,select} from 'three/tsl';
+import {Fn,If,materialColor,materialEmissive,materialReference,positionLocal,reference,uv,vec2,vec3,vec4,float,mix,step,smoothstep,select} from 'three/tsl';
 
 // Keep the same material properties and texture references as the WebGL path.
-export function carStandardMaterial(material){return new MeshStandardNodeMaterial().copy(material);}
+class VehicleStandard extends MeshStandardNodeMaterial {
+ setupLightingModel(builder){return localLighting(super.setupLightingModel(builder));}
+}
+export function carStandardMaterial(material){return new VehicleStandard().copy(material);}
 const live=(holder,type)=>reference('value',type,holder);
 const baseColor=m=>m.colorNode??materialColor;
 const baseEmission=m=>m.emissiveNode??materialEmissive;
 export function nodeScratches(m,vehicle){
  const base=baseColor(m),p=positionLocal;
  const scars=vehicle.scars.map((_,i)=>reference(String(i),'vec4',vehicle.scars));
- let wear=float(0);
- for(const scar of scars)wear=wear.max(scar.w.sub(p.sub(scar.xyz).length()).mul(3.5).clamp());
- wear=select(scars[0].w.greaterThan(0),wear,0);
- const along=p.x.add(p.z),lines=p.y.mul(112).add(along.mul(5)).add(along.mul(19).sin().mul(.24));
- const flake=p.mul(80).floor().dot(vec3(19.2,81.7,43.6)).sin().mul(4021).fract();
- const cut=smoothstep(.55,1,lines.sin().mul(.7).add(lines.mul(1.63).sin().mul(.25)).add(flake.mul(.35)));
- m.colorNode=vec4(mix(mix(base.rgb,vec3(.052,.045,.04),wear.mul(.62)),vec3(.48,.43,.38),wear.mul(cut)),base.a);
+ const probe={disabled:false};m.userData.probeScars=probe;
+ const enabled=reference('disabled','bool',probe).not();
+ m.colorNode=Fn(()=>{
+  const result=base.toVar();
+  If(enabled.and(scars[0].w.greaterThan(0)),()=>{
+    let wear=float(0);
+    for(const scar of scars)wear=wear.max(scar.w.sub(p.sub(scar.xyz).length()).mul(3.5).clamp());
+    const along=p.x.add(p.z),lines=p.y.mul(112).add(along.mul(5)).add(along.mul(19).sin().mul(.24));
+    const flake=p.mul(80).floor().dot(vec3(19.2,81.7,43.6)).sin().mul(4021).fract();
+    const cut=smoothstep(.55,1,lines.sin().mul(.7).add(lines.mul(1.63).sin().mul(.25)).add(flake.mul(.35)));
+    result.assign(vec4(mix(mix(base.rgb,vec3(.052,.045,.04),wear.mul(.62)),vec3(.48,.43,.38),wear.mul(cut)),base.a));
+  });
+  return result;
+ })();
 }
 export function nodeBrake(m,levels){
  const health=live(levels.health,'vec4');

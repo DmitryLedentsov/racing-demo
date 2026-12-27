@@ -1,6 +1,6 @@
 import {Vector2} from 'three';
 import {MeshBasicNodeMaterial} from 'three/webgpu';
-import {texture,uniform,uv,vec2,vec3,vec4,float,smoothstep,luminance,textureSize,Fn,If,max,abs,mix,clamp,sqrt,dot,screenCoordinate,screenSize,acesFilmicToneMapping,sRGBTransferOETF} from 'three/tsl';
+import {texture,uniformTexture,uniform,uv,vec2,vec3,vec4,float,smoothstep,luminance,textureSize,Fn,If,max,abs,mix,clamp,sqrt,dot,screenCoordinate,screenSize,acesFilmicToneMapping,sRGBTransferOETF} from 'three/tsl';
 
 import {fxaa} from 'three/addons/tsl/display/FXAANode.js';
 
@@ -11,8 +11,11 @@ function material(fragmentNode,uniforms){
 }
 export function bloomNodeFilters(near,mid,far){
  const v=uv(),source=texture(near),stepUV=uniform(new Vector2());
- const c=source.sample(v).rgb;
- const extract=material(vec4(c.mul(smoothstep(.90,.91,luminance(c))),1),{source});
+ const vehicleAO=uniformTexture(mid),useAO=uniform(false);
+ const extract=material(Fn(()=>{
+  const c=sceneColor(source,vehicleAO,useAO).rgb;
+  return vec4(c.mul(smoothstep(.90,.91,luminance(c))),1);
+ })(),{source,vehicleAO,useAO});
  const downSource=texture(near),d=stepUV,e=vec2(d.x,d.y.negate());
  const taps=(tex,d,e)=>tex.sample(v.add(d)).rgb.add(tex.sample(v.sub(d)).rgb).add(tex.sample(v.add(e)).rgb).add(tex.sample(v.sub(e)).rgb);
  const down=material(vec4(downSource.sample(v).rgb.mul(4).add(taps(downSource,d,e)).mul(.125),1),{source:downSource,stepUV});
@@ -56,14 +59,39 @@ export function opticsNodeMaterial(u){
  return material(fragment,n);
 }
 
-// OutputPass equivalent for the existing ACES / sRGB pipeline. The target
-// must be a NoColorSpace intermediate; the values are already display encoded.
-export function outputNodeMaterial(source,exposure=1.13,glow=source){
+// Shared by the inline output and the post-FXAA display pass.
+function applyPalette(c,amount,v){
+ const b2=p=>p.x.mul(2).add(p.y.mul(3)).sub(p.x.mul(p.y).mul(4));
+   const l=dot(c,vec3(.2126,.7152,.0722));
+   // GLSL gl_FragCoord uses a bottom-left origin, unlike WebGPU.
+   const coord=vec2(screenCoordinate.x,screenSize.y.sub(screenCoordinate.y)).floor();
+   const hash=dot(coord,vec2(12.9898,78.233)).sin().mul(43758.5453).fract();
+   const noise=hash.sub(.5).mul(float(.008).add(float(.025).mul(float(1).sub(smoothstep(.15,.82,l)))));
+   const p=coord.mod(4),threshold=b2(p.mod(2)).mul(4).add(b2(p.mul(.5).floor())).add(.5).div(16);
+   const quant=clamp(c.add(noise),0,1).mul(63).add(threshold).floor().div(63);
+   const vignette=float(1).sub(smoothstep(.22,.72,v.sub(.5).mul(vec2(1,.8)).length()).mul(.24));
+   return vec4(mix(c,quant,amount.mul(.78)).mul(mix(1,vignette,amount)),1);
+}
+// AO multiplies scene radiance before bloom, ACES and the display transfer.
+// When a pass is disabled it can bind the source as a placeholder. Keep
+// those bindings independent so later toggles can replace just one input.
+function sceneColor(source,vehicleAO,useAO){
+ const color=source.sample(uv()).toVar();
+ If(useAO,()=>{color.rgb.mulAssign(vehicleAO.sample(uv()).r);});
+ return color;
+}
+export function outputNodeMaterial(source,exposure=1.13,glow=source,ao=source){
  const tDiffuse=texture(source),toneMappingExposure=uniform(exposure);
- const roadGlow=texture(glow),glowAmount=uniform(0);
- const c=tDiffuse.sample(uv());
- const linear=c.rgb.add(roadGlow.sample(uv()).rgb.mul(glowAmount));
- return material(vec4(sRGBTransferOETF(acesFilmicToneMapping(linear,toneMappingExposure)),c.a),{tDiffuse,toneMappingExposure,roadGlow,glowAmount});
+ const roadGlow=uniformTexture(glow),glowAmount=uniform(0),inlinePalette=uniform(0);
+ const vehicleAO=uniformTexture(ao),useAO=uniform(false);
+ const fragment=Fn(()=>{
+  const c=sceneColor(tDiffuse,vehicleAO,useAO);
+  If(glowAmount.greaterThan(0),()=>{c.rgb.addAssign(roadGlow.sample(uv()).rgb.mul(glowAmount));});
+  const result=vec4(sRGBTransferOETF(acesFilmicToneMapping(c.rgb,toneMappingExposure)),c.a).toVar();
+  If(inlinePalette.greaterThan(0),()=>{result.assign(applyPalette(result.rgb.toVar(),inlinePalette,uv()));});
+  return result;
+ })();
+ return material(fragment,{tDiffuse,toneMappingExposure,roadGlow,glowAmount,vehicleAO,useAO,inlinePalette});
 }
 
 // Display-space FXAA and palette, matching NightshiftDisplay. The final
@@ -72,7 +100,6 @@ export function displayNodeMaterial(source,coverage){
  const tDiffuse=texture(source),carMask=texture(coverage),resolution=uniform(new Vector2(1,1));
  const amount=uniform(1),fxaaScope=uniform(1,'int'),v=uv();
  const filtered=fxaa(tDiffuse);
- const b2=p=>p.x.mul(2).add(p.y.mul(3)).sub(p.x.mul(p.y).mul(4));
  const fragment=Fn(()=>{
   const filterPixel=fxaaScope.equal(1).toVar();
   If(fxaaScope.greaterThanEqual(2),()=>{
@@ -84,15 +111,7 @@ export function displayNodeMaterial(source,coverage){
   const result=tDiffuse.sample(v).toVar();
   If(filterPixel,()=>{result.assign(filtered);});
   If(amount.notEqual(0),()=>{
-   const c=result.rgb.toVar(),l=dot(c,vec3(.2126,.7152,.0722));
-   // GLSL gl_FragCoord uses a bottom-left origin, unlike WebGPU.
-   const coord=vec2(screenCoordinate.x,screenSize.y.sub(screenCoordinate.y)).floor();
-   const hash=dot(coord,vec2(12.9898,78.233)).sin().mul(43758.5453).fract();
-   const noise=hash.sub(.5).mul(float(.008).add(float(.025).mul(float(1).sub(smoothstep(.15,.82,l)))));
-   const p=coord.mod(4),threshold=b2(p.mod(2)).mul(4).add(b2(p.mul(.5).floor())).add(.5).div(16);
-   const quant=clamp(c.add(noise),0,1).mul(63).add(threshold).floor().div(63);
-   const vignette=float(1).sub(smoothstep(.22,.72,v.sub(.5).mul(vec2(1,.8)).length()).mul(.24));
-   result.assign(vec4(mix(c,quant,amount.mul(.78)).mul(mix(1,vignette,amount)),1));
+   result.assign(applyPalette(result.rgb.toVar(),amount,v));
   });
   return result;
  })();

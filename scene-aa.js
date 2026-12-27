@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {MeshBasicNodeMaterial,QuadMesh} from 'three/webgpu';
-import {texture,uv,vec4,uniform,mix,clamp,positionLocal} from 'three/tsl';
-import {NodeTemporalAA,nodeColorDepthTarget} from './temporal-aa-node.js';
+import {texture,uv,vec4,clamp,positionLocal} from 'three/tsl';
+import {NodeTemporalAA,nodeColorDepthTarget} from './temporal-aa-node.js?v=wg1';
 import {Pass,FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 import {TemporalAA,colorDepthTarget} from './temporal-aa.js?v=20261226b';
 
@@ -41,18 +41,18 @@ export class SceneAA extends Pass{
   this.webgpu=renderer.isWebGPURenderer===true;
   this.options=this.webgpu?nodeAAOptions():aaOptions(renderer.getContext(),hdr);
   this.cars='fxaa';this.world='fxaa';
-  this.projection=new T.Matrix4();this.stableVP=new T.Matrix4();
+  this.projection=new T.Matrix4();this.inverseProjection=new T.Matrix4();this.stableVP=new T.Matrix4();
   this.size=new T.Vector2();
   // Seed the car depth buffer in the same render as the geometry, including
   // MSAA. Terrain and fences occlude the vehicles without a second world draw.
-  this.seed=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+  this.seed=new T.Mesh(new T.PlaneGeometry(2,2),this.webgpu?null:new T.ShaderMaterial({
    ...quadOptions,uniforms:{worldDepth:{value:null}},
    fragmentShader:`varying vec2 vUv;uniform sampler2D worldDepth;
     void main(){gl_FragColor=vec4(0.);gl_FragDepth=texture2D(worldDepth,vUv).r;}`
   }));
   this.seed.renderOrder=-10000;this.seed.frustumCulled=false;this.seed.visible=false;
   this.seed.layers.set(CARS);scene.add(this.seed);
-  this.combine=new FullScreenQuad(new T.ShaderMaterial({
+  this.combine=this.webgpu?new QuadMesh(null):new FullScreenQuad(new T.ShaderMaterial({
    ...quadOptions,uniforms:{worldColor:{value:null},carColor:{value:null},depth:{value:null},split:{value:false}},
    fragmentShader:`
     varying vec2 vUv;
@@ -68,22 +68,32 @@ export class SceneAA extends Pass{
      gl_FragDepth=texture2D(depth,vUv).r;
     }`
   }));
-  if(this.webgpu){
-   const placeholder=new T.Texture(),depthPlaceholder=new T.DepthTexture(1,1);
-   const seedDepth=texture(depthPlaceholder),worldColor=texture(placeholder),carColor=texture(placeholder),depth=texture(depthPlaceholder),split=uniform(false);
-   const seed=new MeshBasicNodeMaterial({depthFunc:T.AlwaysDepth,blending:T.NoBlending,toneMapped:false});
-   seed.vertexNode=vec4(positionLocal.xy,0,1);seed.fragmentNode=vec4(0);seed.depthNode=seedDepth.sample(uv()).r;
-   seed.uniforms={worldDepth:seedDepth};this.seed.material.dispose();this.seed.material=seed;
-   const combine=new MeshBasicNodeMaterial({depthFunc:T.AlwaysDepth,blending:T.NoBlending,toneMapped:false});
-   const w=worldColor.sample(uv()).rgb,c=carColor.sample(uv());
-   combine.fragmentNode=vec4(mix(w,c.rgb.add(w.mul(clamp(c.a,0,1).oneMinus())),split.select(1,0)),1);
-   combine.depthNode=depth.sample(uv()).r;combine.uniforms={worldColor,carColor,depth,split};
-   this.combine.material.dispose();this.combine.dispose();this.combine=new QuadMesh(combine);
-   this.nodePlaceholders={placeholder,depthPlaceholder};
-  }
   this.restored=()=>this.release();
   this.canvas=renderer.domElement;
   this.canvas.addEventListener('webglcontextrestored',this.restored);
+ }
+ // WGSL declares single-sample and multisampled depth as different types.
+ // Build the bindings from the live targets and retire them with those targets.
+ setupNodeLayers(){
+  const world=this.environment.target,car=this.vehicle?.target;
+  const make=()=>new MeshBasicNodeMaterial({depthFunc:T.AlwaysDepth,blending:T.NoBlending,toneMapped:false});
+  const combine=make(),worldColor=texture(world.texture);
+  let color=worldColor.sample(uv()).rgb;
+  combine.uniforms={worldColor};
+  if(car){
+   const seed=make();
+   seed.vertexNode=vec4(positionLocal.xy,0,1);
+   seed.fragmentNode=vec4(0);
+   // PlaneGeometry has bottom-left UVs, unlike the WebGPU QuadMesh.
+   seed.depthNode=texture(world.depthTexture).sample(uv().flipY()).r;
+   this.seed.material=seed;
+   const carColor=texture(car.texture),c=carColor.sample(uv());
+   combine.uniforms.carColor=carColor;
+   color=c.rgb.add(color.mul(clamp(c.a,0,1).oneMinus()));
+  }
+  combine.fragmentNode=vec4(color,1);
+  combine.depthNode=texture((car??world).depthTexture).sample(uv()).r;
+  this.combine.material=combine;
  }
  // Called after the race grid is created and after custom FBX imports.
  classify(roots){
@@ -97,8 +107,9 @@ export class SceneAA extends Pass{
  }
  get split(){return this.cars!==this.world||this.cars.startsWith('taa');}
  get fast(){return !this.split&&!this.cars.startsWith('msaa');}
- // The WebGL frame pipeline can feed resolved color directly to the next pass.
- get directMSAA(){return !this.webgpu&&!this.split&&!this.optics.enabled&&this.world.startsWith('msaa');}
+ // WebGPU optics needs the single-sample depth written by combine.
+ get directMSAA(){return !this.split&&this.world.startsWith('msaa')&&!(this.webgpu&&this.optics.enabled);}
+ get jittered(){return this.cars.startsWith('taa')||this.world.startsWith('taa');}
  get coverage(){return this.carColor||null;}
  get frames(){return {cars:this.vehicle?.temporal?.frame||0,world:this.environment?.temporal?.frame||0};}
  setModes(cars,world){
@@ -114,9 +125,14 @@ export class SceneAA extends Pass{
  release(){
   this.environment?.dispose();this.vehicle?.dispose();
   this.environment=null;this.vehicle=null;this.carColor=null;
-  this.seed.material.uniforms.worldDepth.value=this.nodePlaceholders?.depthPlaceholder||null;
-  const u=this.combine.material.uniforms;
-  u.worldColor.value=u.carColor.value=this.nodePlaceholders?.placeholder||null;u.depth.value=this.nodePlaceholders?.depthPlaceholder||null;
+  if(this.webgpu){
+   this.seed.material?.dispose();this.combine.material?.dispose();
+   this.seed.material=this.combine.material=null;
+  }else{
+   this.seed.material.uniforms.worldDepth.value=null;
+   const u=this.combine.material.uniforms;
+   u.worldColor.value=u.carColor.value=u.depth.value=null;
+  }
  }
  setSize(w,h){
   if(this.size.x===w&&this.size.y===h)return;
@@ -124,7 +140,7 @@ export class SceneAA extends Pass{
  }
  restoreProjection(){
   this.camera.projectionMatrix.copy(this.projection);
-  this.camera.projectionMatrixInverse.copy(this.projection).invert();
+  this.camera.projectionMatrixInverse.copy(this.inverseProjection);
  }
  draw(renderer,part,mask){
   const camera=this.camera;
@@ -147,49 +163,63 @@ export class SceneAA extends Pass{
   this.restoreProjection();
   return color;
  }
- render(renderer,_write,read,dt){
+ render(renderer,_write,read,dt,needDepth=false){
   const camera=this.camera,mask=camera.layers.mask,auto=renderer.autoClear,alpha=renderer.getClearAlpha();
   const output=this.optics.enabled?this.optics.beauty:read;
   if(this.webgpu&&camera.coordinateSystem!==renderer.coordinateSystem){camera.coordinateSystem=renderer.coordinateSystem;camera.updateProjectionMatrix();}
-  this.projection.copy(camera.projectionMatrix);
+  const background=this.scene.background,jittered=this.jittered;
+  if(jittered){
+   this.projection.copy(camera.projectionMatrix);
+   this.inverseProjection.copy(camera.projectionMatrixInverse);
+  }
   try{
    renderer.autoClear=true;
    if(this.directMSAA){
-    if(!this.environment?.colorOnly){
+    const optical=this.optics.enabled,depth=optical||needDepth;
+    if(this.environment?.optical!==optical||this.environment?.depth!==depth){
      this.release();
      const {x:w,y:h}=this.size;
-     const target=new T.WebGLRenderTarget(w,h,{
-      type:this.type,samples:Number(this.world.slice(4)),depthBuffer:true,
-      resolveDepthBuffer:false,storeMultisampledDepthBuffer:false
+     const Target=this.webgpu?T.RenderTarget:T.WebGLRenderTarget;
+     const filter=optical?T.NearestFilter:T.LinearFilter;
+     const target=new Target(w,h,{
+      type:this.type,samples:Number(this.world.slice(4)),minFilter:filter,magFilter:filter,
+      depthTexture:depth?new T.DepthTexture(w,h):null,resolveDepthBuffer:depth,
+      storeMultisampledColorBuffer:false,storeMultisampledDepthBuffer:this.webgpu&&depth
      });
-     this.environment={target,colorOnly:true,checked:false,dispose:()=>target.dispose()};
+     this.environment={target,direct:true,optical,depth,checked:false,dispose:()=>target.dispose()};
     }
     this.draw(renderer,this.environment,ALL);
     return this.environment.target;
    }
-   // Optics can turn on without changing the AA selector.
-   if(this.environment?.colorOnly)this.release();
+   if(this.environment?.direct)this.release();
    if(this.fast){
     camera.layers.mask=ALL;
     renderer.setRenderTarget(output);
     renderer.render(this.scene,camera);
-    return;
+    return output;
    }
-   camera.updateMatrixWorld();
-   this.stableVP.multiplyMatrices(this.projection,camera.matrixWorldInverse);
+   if(jittered){
+    camera.updateMatrixWorld();
+    this.stableVP.multiplyMatrices(this.projection,camera.matrixWorldInverse);
+   }
    const {x:w,y:h}=this.size;
    this.environment??=layer(w,h,this.type,this.world,false,this.webgpu);
+   if(this.split)this.vehicle??=layer(w,h,this.type,this.cars,true,this.webgpu);
+   if(this.webgpu&&!this.combine.material)this.setupNodeLayers();
    const u=this.combine.material.uniforms;
-   u.split.value=this.split;
+   if(!this.webgpu)u.split.value=this.split;
    u.worldColor.value=this.draw(renderer,this.environment,this.split?1<<WORLD:ALL);
    if(this.split){
-    this.vehicle??=layer(w,h,this.type,this.cars,true,this.webgpu);
+    // A Color background forces a clear even with autoClear=false.
+    // Only the world owns it. Preserve alpha and the composite for effects.
+    this.scene.background=null;
     renderer.setClearAlpha(0);
-    this.seed.material.uniforms.worldDepth.value=this.environment.target.depthTexture;
+    if(!this.webgpu)this.seed.material.uniforms.worldDepth.value=this.environment.target.depthTexture;
     this.carColor=u.carColor.value=this.draw(renderer,this.vehicle,1<<CARS);
     renderer.setClearAlpha(alpha);
    }
-   u.depth.value=(this.vehicle||this.environment).target.depthTexture;
+   // History depth is dilated at silhouettes. Effects need actual geometry depth.
+   if(!this.webgpu)u.depth.value=(this.vehicle||this.environment).target.depthTexture;
    renderer.setRenderTarget(output);
    this.combine.render(renderer);
    if(this.split){
@@ -199,19 +229,22 @@ export class SceneAA extends Pass{
     renderer.autoClear=false;
     renderer.render(this.scene,camera);
    }
+   return output;
   }finally{
+   this.scene.background=background;
    this.seed.visible=false;
    camera.layers.mask=mask;
-   this.restoreProjection();
+   if(jittered)this.restoreProjection();
    renderer.autoClear=auto;
-   renderer.setClearAlpha(alpha);
+   if(this.split&&renderer.getClearAlpha()!==alpha)renderer.setClearAlpha(alpha);
   }
  }
  dispose(){
   this.canvas.removeEventListener('webglcontextrestored',this.restored);
   this.release();this.scene.remove(this.seed);
-  this.seed.geometry.dispose();this.seed.material.dispose();
-  this.combine.material.dispose();if(!this.webgpu)this.combine.dispose();
-  this.nodePlaceholders?.placeholder.dispose();this.nodePlaceholders?.depthPlaceholder.dispose();
+  this.seed.geometry.dispose();
+  if(!this.webgpu){
+   this.seed.material.dispose();this.combine.material.dispose();this.combine.dispose();
+  }
  }
 }

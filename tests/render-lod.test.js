@@ -131,6 +131,7 @@ test('bloom performs five reduced draws and detaches its output when disabled',(
 
 test('optional GPU timing never reads pending or disjoint results',()=>{
  assert.equal(gpuTimer({getExtension:()=>null}),null);
+ assert.equal(gpuTimer({}),null); // GPUCanvasContext has no WebGL extensions.
  let ready=false,disjoint=false,reads=0;
  const gl={
   getExtension:()=>({}),createQuery:()=>({}),deleteQuery(){},isContextLost:()=>false,
@@ -147,4 +148,22 @@ test('optional GPU timing never reads pending or disjoint results',()=>{
  disjoint=false;frames();
  assert.equal(timer.average(),2.5);
  timer.reset();
+});
+
+test('WebGPU timestamps never block and late results cannot pollute the next capture',async()=>{
+ const resolve=[];
+ const backend={hasTimestamp:true,beginTimer(){return {};},endTimer(){return new Promise(done=>resolve.push(done));}};
+ const renderer={isWebGPURenderer:true,backend};
+ const timer=gpuTimer(renderer);
+ assert.equal(timer.begin(),true);timer.end();
+ for(let i=0;i<6;i++)assert.equal(timer.begin(),false);
+ assert.equal(timer.average(),null);
+ timer.reset();
+ assert.equal(timer.begin(),true);timer.end();
+ resolve[0]({delta:99});resolve[1]({delta:4.5});
+ await Promise.resolve();
+ assert.equal(timer.average(),4.5);
+ assert.equal(timer.average(),null);
+ backend.hasTimestamp=false;
+ assert.equal(gpuTimer(renderer),null);
 });

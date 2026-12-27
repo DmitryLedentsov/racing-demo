@@ -92,3 +92,20 @@ test('node finishes preserve existing color and emission graphs and clone atlas 
  const imported=upgradeFinish(new MeshStandardNodeMaterial({name:'Original FBX / Paint'}),'Paint',env);
  assert.equal(imported.panelFill,false);assert.equal(imported.envMapIntensity,1.35);
 });
+
+test('WebGPU car finishes upload scalar baked AO as float32 and keep the original values',async()=>{
+ const {MeshStandardNodeMaterial}=await import('three/webgpu');
+ const scene=new T.Scene(),sun=new T.DirectionalLight();
+ const lighting=createVehicleLighting({shadowMap:{},isWebGPURenderer:true},scene,sun,new T.Texture());
+ const g=new T.PlaneGeometry();
+ g.setAttribute('bakedAO',new T.Uint8BufferAttribute([0,80,170,255],1,true));
+ const car=new T.Mesh(g,new MeshStandardNodeMaterial());
+ car.castShadow=true;
+ lighting.setVehicles([car]);lighting.setMode('shadows');lighting.update();
+ const ao=g.getAttribute('bakedAO');
+ assert.deepEqual(ao.array,new Float32Array([0,80/255,170/255,1]));
+ assert.ok(!ao.normalized&&car.material.aoNode);
+ assert.equal(sun.shadow.camera.layers.mask,2);
+ assert.equal(sun.shadow.autoUpdate,false);
+ assert.equal(sun.shadow.needsUpdate,true);
+});

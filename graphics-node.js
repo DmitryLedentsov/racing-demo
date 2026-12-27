@@ -1,22 +1,24 @@
+import {createVehicleAO} from './vehicle-ao.js?v=wg1';
 import * as T from 'three';
 import {QuadMesh} from 'three/webgpu';
-import {SceneAA} from './scene-aa.js?v=20261226b';
-import {RoadBloom} from './bloom.js';
-import {RoadOptics,LOOKS} from './optics.js?v=20261226b';
-import {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js';
+import {SceneAA} from './scene-aa.js?v=wg1';
+import {RoadBloom} from './bloom.js?v=wg1';
+import {RoadOptics,LOOKS} from './optics.js?v=wg1';
+import {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js?v=wg1';
 
-export function createNodeGraphics(renderer,scene,camera){
+export function createNodeGraphics(renderer,scene,camera,setWorldStyle){
  // The final graph already encodes ACES and sRGB; disable automatic output conversion.
  renderer.outputColorSpace=T.LinearSRGBColorSpace;
  renderer.toneMapping=T.NoToneMapping;
  const target=(type)=>new T.RenderTarget(1,1,{type,depthBuffer:false});
- const beauty=target(T.HalfFloatType);beauty.depthBuffer=true;
+ const beauty=target(T.HalfFloatType);beauty.depthBuffer=true;beauty.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
  const optical=target(T.HalfFloatType),display=target(T.UnsignedByteType);
  const optics=new RoadOptics(renderer,scene,camera,true);optics.enabled=false;
  const aa=new SceneAA(renderer,scene,camera,true,optics);
- const output=outputNodeMaterial(beauty.texture),palette=displayNodeMaterial(display.texture,beauty.texture);
+ const ao=createVehicleAO(renderer,scene,camera);
+ const output=outputNodeMaterial(beauty.texture,1.13,beauty.texture,ao.texture),palette=displayNodeMaterial(display.texture,beauty.texture);
  const bloom=new RoadBloom(output,true,true),quad=new QuadMesh(output);
- let hdr=true,style=1,lookIndex=0,resolutionScale=1,bloomMode='auto',resolutionMode='legacy',renderWidth=1,renderHeight=1;
+ let hdr=true,style=1,lookIndex=0,resolutionScale=1,bloomMode='auto',resolutionMode='legacy',renderWidth=0,renderHeight=0;
  const fogDensity=scene.fog?.density||.006;
  function updateScaling(){
   const all=aa.cars==='fxaa'&&aa.world==='fxaa';
@@ -26,9 +28,10 @@ export function createNodeGraphics(renderer,scene,camera){
  function resize(){
   const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight),limit=style===0?1000:style===2?900:650;
   const ratio=resolutionScale*(resolutionMode==='native'?Math.min(2,Math.max(1,globalThis.devicePixelRatio||1)):Math.min(1,limit/h)),width=Math.max(1,Math.floor(w*ratio)),height=Math.max(1,Math.floor(h*ratio));
-  renderWidth=width;renderHeight=height;renderer.setSize(width,height,false);renderer.domElement.style.width=renderer.domElement.style.height='100%';
+  if(renderWidth!==width||renderHeight!==height)renderer.setSize(width,height,false);
+  renderWidth=width;renderHeight=height;renderer.domElement.style.width=renderer.domElement.style.height='100%';
   for(const t of [beauty,optical,display])t.setSize(width,height);
-  aa.setSize(width,height);optics.setSize(width,height);bloom.setSize(width,height);
+  aa.setSize(width,height);optics.setSize(width,height);bloom.setSize(width,height);ao.setSize(width,height);
   palette.uniforms.resolution.value.set(1/width,1/height);
   camera.aspect=w/h;camera.updateProjectionMatrix();updateScaling();
  }
@@ -38,40 +41,79 @@ export function createNodeGraphics(renderer,scene,camera){
   output.uniforms.toneMappingExposure.value=l.exposure;if(scene.fog)scene.fog.density=fogDensity*l.fog;
  }
  function setBloom(mode){bloomMode=mode;bloom.configure(mode==='on'||(mode==='auto'&&hdr),hdr);}
+ // Match the WebGL buffer API. Alpha is required for split AA and motion history.
+ let packedRequested=false,packedActive=false;
+ const packedSupported=renderer.hasFeature('rg11b10ufloat-renderable');
+ function syncBuffers(){
+  const active=packedRequested&&packedSupported&&hdr&&aa.fast&&!optics.enabled;
+  if(active===packedActive)return;
+  packedActive=active;
+  beauty.dispose();
+  // RGBFormat makes r188 emit vec3 in WGSL, dropping the source alpha
+  // needed by glass and beams. Keep vec4 output and pack only the storage.
+  beauty.texture.internalFormat=active?'rg11b10ufloat':null;
+  beauty.texture.type=active?T.UnsignedInt101111Type:hdr?T.HalfFloatType:T.UnsignedByteType;
+  bloom.setPacked(active);
+ }
+ function bufferInfo(){
+  return {packedRequested,packedSupported,packedActive,inlineActive:style!==0&&!palette.uniforms.fxaaScope.value,
+   beautyFormat:packedActive?'R11F_G11F_B10F':hdr?'RGBA16F':'RGBA8'};
+ }
+ function setBuffers({packed=packedRequested}={}){
+  packedRequested=!!packed;syncBuffers();return bufferInfo();
+ }
  function setHDR(mode){
   const next=mode==='auto';if(next===hdr)return true;hdr=next;
+  syncBuffers();
   const type=hdr?T.HalfFloatType:T.UnsignedByteType;
   aa.release();aa.type=type;
-  for(const t of [beauty,optical,optics.beauty]){t.dispose();t.texture.type=type;}
+  if(!packedActive){beauty.dispose();beauty.texture.type=type;}
+  for(const t of [optical,optics.beauty]){t.dispose();t.texture.type=type;}
   optics.invalidate();setBloom(bloomMode);return true;
  }
  function render(dt){
-  const debug=renderer.webgpuDebug,run=(name,fn)=>debug?debug.run(name,fn):fn();
-  const previous=renderer.getRenderTarget();
+  syncBuffers();
+  const debug=renderer.webgpuDebug,probe=renderer.renderProbe;
+  const run=(name,fn)=>{
+   const draw=probe?.active?()=>probe.pass(name,fn):fn;
+   return debug?debug.run(name,draw):draw();
+  };
+  const previous=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();
   try{
-   run('SceneAA / beauty',()=>aa.render(renderer,null,beauty,dt));
+   const shareDepth=ao.enabled&&!aa.jittered;
+   const sceneTarget=run('SceneAA / beauty',()=>aa.render(renderer,null,beauty,dt,shareDepth));
+   let source=sceneTarget;
    if(debug?.stage==='beauty'){
-    output.uniforms.tDiffuse.value=(optics.enabled?optics.beauty:beauty).texture;
+    output.uniforms.tDiffuse.value=source.texture;output.uniforms.useAO.value=false;output.uniforms.inlinePalette.value=0;
     run('beauty to canvas',()=>{quad.material=output;renderer.setRenderTarget(null);quad.render(renderer);});
     return;
    }
-   let source=beauty;
    if(optics.enabled){run('optics',()=>optics.render(renderer,optical));source=optical;}
-   if(bloom.enabled)run('bloom',()=>bloom.render(renderer,null,source));
+   // AO measures its depth and receiver passes separately. Avoid nested timers.
+   const renderAO=()=>ao.render(shareDepth?sceneTarget.depthTexture:null);
+   const aoTexture=debug?debug.run('vehicle AO',renderAO):renderAO();
+   output.uniforms.useAO.value=!!aoTexture;
+   output.uniforms.vehicleAO.value=aoTexture??source.texture;
+   if(bloom.enabled)run('bloom',()=>bloom.render(renderer,null,source,aoTexture));
+   else output.uniforms.roadGlow.value=source.texture;
    output.uniforms.tDiffuse.value=source.texture;
-   const usePalette=debug?.stage!=='output'&&(style!==0||palette.uniforms.fxaaScope.value!==0);
+   const usePalette=debug?.stage!=='output'&&palette.uniforms.fxaaScope.value!==0;
+   output.uniforms.inlinePalette.value=!usePalette&&debug?.stage!=='output'?palette.uniforms.amount.value:0;
    run('output / ACES',()=>{quad.material=output;renderer.setRenderTarget(usePalette?display:null);quad.render(renderer);});
    if(usePalette){palette.uniforms.carMask.value=aa.coverage||beauty.texture;run('display / palette',()=>{quad.material=palette;renderer.setRenderTarget(null);quad.render(renderer);});}
-  }finally{renderer.setRenderTarget(previous);}
+  }finally{renderer.setRenderTarget(previous,face,mip);}
  }
- return {resize,render,setLook,setHDR,setBloom,supportsHDR:true,
-  setStyle(s){style=Number(s);palette.uniforms.amount.value=style===0?0:style===2?.55:1;aa.reset();resize();},
+ return {resize,render,setLook,setHDR,setBloom,supportsHDR:true,setBuffers,
+  get bufferInfo(){return bufferInfo();},
+  setStyle(s){style=Number(s);setWorldStyle?.(style);palette.uniforms.amount.value=style===0?0:style===2?.55:1;aa.reset();resize();},
   setAA(cars,world=cars){aa.setModes(cars,world);updateScaling();},
-  setResolution(scale){resolutionScale=scale;aa.reset();resize();},
-  supportsVehicleAO:false,setVehicleAO(){},setVehicles(roots){aa.classify(roots);},resetAA(){aa.reset();},
+  setResolution(scale,mode=resolutionMode){resolutionMode=mode==='native'?'native':'legacy';resolutionScale=scale;aa.reset();resize();},
+  get temporalCars(){return aa.cars.startsWith('taa');},
+  supportsVehicleAO:true,setVehicleAO(algorithm,scope){ao.setMode(algorithm,scope);aa.reset();},
+  setVehicles(roots){aa.classify(roots);ao.setVehicles(roots);},resetAA(){aa.reset();},
   cycleLook(){setLook((lookIndex+1)%LOOKS.length);},setFocus(p,dt){optics.setFocus(p,dt);},
   setResolutionMode(mode){resolutionMode=mode==='native'?'native':'legacy';aa.reset();resize();},
   get aaOptions(){return aa.options;},get lookIndex(){return lookIndex;},
-  get info(){return {look:LOOKS[lookIndex].name,focus:optics.focus,depth:optics.enabled,fallback:false,hdr,bloom:bloom.enabled,resolutionScale,resolutionMode,renderWidth,renderHeight,aa:aa.cars===aa.world?aa.cars:'mixed',cars:aa.cars,world:aa.world,history:aa.frames};}
+  get info(){return {vehicleAO:ao.enabled,inlinePalette:output.uniforms.inlinePalette.value>0,look:LOOKS[lookIndex].name,focus:optics.focus,depth:optics.enabled,fallback:false,hdr,bloom:bloom.enabled,resolutionScale,resolutionMode,renderWidth,renderHeight,directMSAA:aa.directMSAA,aa:aa.cars===aa.world?aa.cars:'mixed',cars:aa.cars,world:aa.world,history:aa.frames};}
  };
 }

@@ -31,10 +31,11 @@ const aa=await page.evaluate(()=>{
  const msaa=n.graphics.aaOptions.find(o=>o.id.startsWith('msaa')&&!o.disabled)?.id;
  if(msaa){capture(msaa,'taa2',2);capture('taa2',msaa,2);capture(msaa,msaa);}
  const fxaa=difference(capture('fxaa','fxaa'));
- return {initial,scaling,fxaa,vehicle,environment,msaa,frames,reset:n.graphics.info.history};
+ const preferred=n.graphics.aaOptions.some(o=>o.id==='msaa4'&&!o.disabled)?'msaa4':'fxaa';
+ return {initial,preferred,scaling,fxaa,vehicle,environment,msaa,frames,reset:n.graphics.info.history};
 });
 console.log('Anti-aliasing',aa);
-assert.deepEqual(aa.initial,['fxaa','fxaa']);
+assert.deepEqual(aa.initial,[aa.preferred,aa.preferred]);
 assert.equal(aa.scaling,'pixelated');
 assert.deepEqual(aa.frames,{cars:4,world:0});
 assert.deepEqual(aa.reset,{cars:0,world:0});

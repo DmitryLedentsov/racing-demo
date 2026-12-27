@@ -126,19 +126,48 @@ Web Audio: independent RPM/load engine voices for six cars, stereo distance pann
 
 Audio and radio are enabled by default, starting with the Funtik song on the first permitted user interaction.
 
-### WebGL frame pipeline
+### Frame pipeline
 
-The default WebGL 2 backend renders matching MSAA modes with the PSX look
-into a single multisampled target. Depth testing stays enabled for geometry.
-Only the resolved colour reaches Bloom and Output. Mixed modes, temporal AA
-and depth-based looks retain the depth-aware path. Clean 3D omits the retro
-Lambert dither and broad highlight. Pixel cinema and Fine grain keep them.
-Point and spot lights skip dark or out-of-range contributions. Terrain
-keeps explicit texture gradients and skips layers with zero weight.
+Both renderers update the scene matrices once per frame. The first scene
+draw updates the vehicle shadow map using the car layer of the shadow camera.
+Shadow work is included in the scene/AA measurement.
 
-With the game server running, use `node tests/render-pipeline.mjs` to check
-the frame paths in Playwright. `nightshift.graphics.info.directMSAA` reports
-the active fast path in WebGL. WebGPU remains optional.
+Stock rivals share indexed body and wheel geometry. Each rival uses a
+single window mesh sampled from the original curves. The player retains
+the full six panes. One draw renders the rival lamp glows. The projected
+beams omit triangles completely outside their visible falloff.
+Both renderers batch intact rival bodies for directional shadows. Dented
+bodies use their deformed geometry until repaired. Camera visibility and
+shadow visibility are checked separately for wheel instances.
+
+WebGL 2 remains the default. Open `?renderer=webgpu` on localhost or HTTPS
+to use native WebGPU. Both backends expose Indexed Impala, opaque
+front-to-back sorting, the spotlight switch and vehicle AO in the Workshop.
+The F3 panel and `nightshift.renderProbe` collect GPU timings asynchronously
+when the device supports timestamp queries.
+
+Matching MSAA modes share the scene draw. WebGPU supports 4× MSAA and
+uses a separate depth resolve for optical presets. The base look can
+read multisampled depth directly for AO. Mixed modes composite the two
+layers before drawing transient effects. TAA tracks wheel transforms
+individually and uses a separate unjittered depth pass for AO.
+
+GTAO and SSAO use 32 samples at quarter width and height. Only opaque
+vehicle geometry receives screen-space AO. Both the bloom extractor and
+the ACES output pass use the result. Without FXAA the output pass also
+applies the palette after sRGB encoding. Clean 3D omits the retro Lambert
+dither and highlight. Pixel cinema and Fine grain keep them.
+
+Local lights skip inactive contributions. Five PCF shadow taps share one
+rotation. Terrain keeps explicit gradients and skips zero-weight layers.
+The optional `nightshift.graphics.setBuffers({packed:true})` API uses
+compact HDR storage on compatible devices for matching Off or FXAA modes
+without optics. WebGPU requires `rg11b10ufloat-renderable`. Check
+`nightshift.graphics.bufferInfo` for the active format.
+
+With the server running, use `node tests/render-pipeline.mjs` for WebGL 2
+and `node tests/render-webgpu.mjs` for WebGPU. The WebGPU test requires
+a WebGPU-capable Chromium installation and checks the actual AO mask.
 
 ### Physics mode
 

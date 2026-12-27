@@ -7,7 +7,8 @@ export function nodeColorDepthTarget(w,h,type,samples=0){
  return new T.RenderTarget(w,h,{type,samples,depthTexture:new T.DepthTexture(w,h,T.UnsignedIntType)});
 }
 
-// UVs are expressed in the same bottom-left convention as the legacy shader.
+// QuadMesh addresses texture rows from the top. Clip space, the encoded
+// velocity and the projection jitter still use a positive upward Y axis.
 export class NodeTemporalAA{
  constructor(w,h,type,count,cars){
   this.pattern=jitterPattern(count);this.pixel=new T.Vector2(1/w,1/h);this.jitter=new T.Vector2();this.prevVP=new T.Matrix4();
@@ -65,11 +66,11 @@ export class NodeTemporalAA{
     if(cars){
      const flow=velocity.sample(source),motion=flow.xy.mul(255).sub(128).div(127);
      valid.assign(coverage.greaterThan(0).and(flow.a.greaterThanEqual(.5)));
-     oldUV.assign(v.add(sign(motion).mul(motion).mul(motion)));expected.assign(exp2(flow.z.mul(10)).sub(1));
+     oldUV.assign(v.add(sign(motion).mul(motion).mul(motion).mul(vec2(1,-1))));expected.assign(exp2(flow.z.mul(10)).sub(1));
     }else{
      // WebGPU clip depth is [0,1], unlike the legacy [-1,1] range.
-     const prev=reprojection.mul(vec4(v.sub(jitter).mul(2).sub(1),d,1)).toVar();
-     valid.assign(prev.w.greaterThan(0));oldUV.assign(prev.xy.div(prev.w).mul(.5).add(.5).add(jitter));
+     const prev=reprojection.mul(vec4(v.flipY().sub(jitter).mul(2).sub(1),d,1)).toVar();
+     valid.assign(prev.w.greaterThan(0));oldUV.assign(prev.xy.div(prev.w).mul(.5).add(.5).add(jitter).flipY());
      expected.assign(distanceAt(clamp(prev.z.div(prev.w),0,1)));
     }
     If(valid.and(oldUV.x.greaterThanEqual(0)).and(oldUV.y.greaterThanEqual(0)).and(oldUV.x.lessThanEqual(1)).and(oldUV.y.lessThanEqual(1)),()=>{

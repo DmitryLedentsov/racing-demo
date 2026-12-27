@@ -1,4 +1,4 @@
-import {nodeScratches} from './car-node-materials.js';
+import {nodeScratches} from './car-node-materials.js?v=wg1';
 import * as T from 'three';
 import {createDamagePhysics} from './damage-physics.js?v=mt09';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -40,14 +40,16 @@ function dent(original,geometry,point,inward,radius,depth,limit){
 export function scratchMaterial(material,vehicle){
  if(material.isNodeMaterial){nodeScratches(material,vehicle);return material;}
  const previous=material.onBeforeCompile,key=material.customProgramCacheKey();
+ const probe={disabled:false};material.userData.probeScars=probe;
+ const enabled={get value(){return !probe.disabled;}};
  material.onBeforeCompile=function(shader,renderer){
   previous.call(this,shader,renderer);
-  shader.uniforms.scars={value:vehicle.scars};
+  shader.uniforms.scars={value:vehicle.scars};shader.uniforms.probeDamageEnabled=enabled;
   shader.vertexShader='varying vec3 scarPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
    '#include <begin_vertex>\nscarPos=position;');
-  shader.fragmentShader='varying vec3 scarPos; uniform vec4 scars[4];\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+  shader.fragmentShader='varying vec3 scarPos; uniform vec4 scars[4]; uniform bool probeDamageEnabled;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
-   if(scars[0].w>0.){
+   if(probeDamageEnabled&&scars[0].w>0.){
     float wear=0.;
     for(int i=0;i<4;i++){
      vec3 d=scarPos-scars[i].xyz;

@@ -1,3 +1,5 @@
+import {GPUTimer} from 'three/webgpu';
+
 export class PhysicsTimes{
  constructor(){this.reset();}
  reset(){this.steps=0;this.before=0;this.world=0;this.after=0;}
@@ -46,10 +48,35 @@ function plot(canvas,history){
  }
 }
 
-// Keep at most one query pending. Never wait for the GPU or read an
-// unavailable result. The HUD is the only consumer of this extension.
-export function gpuTimer(gl){
- const ext=gl?.getExtension('EXT_disjoint_timer_query_webgl2');
+// r188 resolves timestamp queries asynchronously on the renderer's next frame.
+// Ignore late results if the HUD or capture has since been reset.
+function nodeTimer(renderer){
+ if(!renderer.backend.hasTimestamp)return null;
+ const timer=new GPUTimer(renderer);
+ let pending=null,frame=0,sum=0,count=0;
+ return {
+  reset(){pending=null;frame=sum=count=0;},
+  begin(){
+   if(frame++%6!==0||pending)return false;
+   timer.begin();return true;
+  },
+  end(){
+   const result=pending=timer.end();
+   result.then(sample=>{
+    if(pending!==result)return;
+    pending=null;
+    if(sample){sum+=sample.delta;count++;}
+   },()=>{if(pending===result)pending=null;});
+  },
+  average(){const value=count?sum/count:null;sum=count=0;return value;}
+ };
+}
+
+// Keep at most one query pending. Never wait for the GPU.
+export function gpuTimer(renderer){
+ if(renderer?.isWebGPURenderer)return nodeTimer(renderer);
+ const gl=renderer?.getContext?.()??renderer;
+ const ext=gl?.getExtension?.('EXT_disjoint_timer_query_webgl2');
  if(!ext)return null;
  let pending=null,frame=0,sum=0,count=0;
  function reset(){
@@ -89,7 +116,7 @@ export function createPerformanceHUD(renderer,panel,toggle){
  const label=panel.querySelector('small');
  let timer;
  renderer.domElement.addEventListener('webglcontextrestored',()=>{
-  timer=panel.hidden?null:gpuTimer(renderer.getContext?.());
+  timer=panel.hidden?null:gpuTimer(renderer);
  });
  function reset(){
   timer?.reset();
@@ -103,7 +130,7 @@ export function createPerformanceHUD(renderer,panel,toggle){
  function show(on){
   panel.hidden=!on;toggle.checked=on;
   if(on){
-   timer=gpuTimer(renderer.getContext?.());
+   timer=gpuTimer(renderer);
    reset();
   }else{
    timer?.reset();
@@ -126,7 +153,7 @@ export function createPerformanceHUD(renderer,panel,toggle){
    // Count the entire frame, including shadow, AA, optics and bloom passes.
    const info=renderer.info,autoReset=info.autoReset;
    info.autoReset=false;info.reset();
-   const measuring=timer?.begin();
+   const measuring=!renderer.renderProbe?.active&&timer?.begin();
    try{draw(dt);}finally{
     if(measuring)timer.end();
     info.autoReset=autoReset;

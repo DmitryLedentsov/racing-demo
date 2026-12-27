@@ -1,4 +1,4 @@
-import {opticsNodeMaterial} from './postprocess-materials.js';
+import {opticsNodeMaterial} from './postprocess-materials.js?v=wg1';
 import * as T from 'three';
 import {QuadMesh} from 'three/webgpu';
 import {Pass,FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
@@ -53,9 +53,12 @@ export class RoadOptics extends Pass{
  }
  setSize(w,h){w=Math.max(1,Math.floor(w));h=Math.max(1,Math.floor(h));if(this.beauty.width!==w||this.beauty.height!==h)this.checked=false;this.beauty.setSize(w,h);this.u.pixel.value.set(1/w,1/h);}
  setFocus(point,dt){this.camera.updateMatrixWorld();const view=point.clone().applyMatrix4(this.camera.matrixWorldInverse),distance=Math.max(2,-view.z);this.focus=this.focusReady?T.MathUtils.lerp(this.focus,distance,1-Math.exp(-dt*5)):distance;this.focusReady=true;}
- render(renderer,writeBuffer){const l=this.look,u=this.u;renderer.setRenderTarget(this.beauty);
+ render(renderer,writeBuffer,source=this.beauty){
+  const l=this.look,u=this.u;
+  u.beauty.value=source.texture;u.depthMap.value=source.depthTexture;
   // Checking status can force a synchronous GPU round trip.
-  if(!this.checked&&!this.nodeMaterials){
+  if(source===this.beauty&&!this.checked&&!this.nodeMaterials){
+   renderer.setRenderTarget(source);
    const gl=renderer.getContext();
    if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Optics depth framebuffer incomplete');
    this.checked=true;

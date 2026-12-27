@@ -17,10 +17,20 @@
  <option value="0">Original · World 4× / Cars 8×</option><option value="1">Off</option>
  <option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="16">16×</option>
 </select></label>
+<div id="renderOptions" hidden>
+<small>Rendering options</small>
+<label class="perfToggle"><input type="checkbox" value="indexed"> Indexed Impala</label>
+<small id="indexStats" role="status"></small>
+<label class="perfToggle"><input type="checkbox" value="frontFirst"> Opaque front-to-back</label>
+<label class="perfToggle"><input type="checkbox" value="noSpots"> Disable spotlights</label>
+</div>
 <label>Grass distance <output id="grassValue">175 m</output>
  <input id="grassDistance" type="range" min="0" max="250" step="5" value="175">
 </label>
+<label>Tree distance <output id="treeValue">250 m</output><input id="treeDistance" type="range" min="0" max="500" step="5" value="250"></label>
+<label>Tree rendering<select id="treeMode"><option value="adaptive">Adaptive materials</option><option value="original">Original materials</option><option value="noTrees">No trees</option><option value="unlitTrees">Unlit trees</option><option value="noCrowns">No crowns</option><option value="noTrunks">No trunks</option></select></label>
+<label>Tree material LOD <output id="treeLODValue">65 m</output><input id="treeLOD" type="range" min="0" max="250" step="5" value="65"></label>
 <label>HDR<select id="hdrMode"><option value="auto">Auto · When supported</option><option value="off">Off</option></select></label>
 <label>Bloom<select id="bloomMode"><option value="auto">Auto · With HDR</option><option value="on">On</option><option value="off">Off</option></select></label>
 <small id="graphicsStatus" role="status"></small>
-<label>Anti-aliasing · Cars<select id="aaCars"></select></label><label>Anti-aliasing · Environment<select id="aaWorld"></select></label><small id="aaStatus" role="status"></small><label>Camera <select id="camera"><option value="0">Chase</option><option value="1">High chase</option><option value="2">Hood</option><option value="3">Front three-quarter / inspect</option></select></label><button id="defaults">Restore tuning</button></section><div id="touch"><div><button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button></div><div><button data-key="Space">HB</button><button data-key="ArrowDown">▼</button><button data-key="ArrowUp">▲</button></div></div></div><script type="module">import('./main.js?v=glass5').catch(e=>{console.error(e);document.querySelector('#loadText').textContent='Startup failed: '+e.message;});</script></body></html>
+<label>Anti-aliasing · Cars<select id="aaCars"></select></label><label>Anti-aliasing · Environment<select id="aaWorld"></select></label><small id="aaStatus" role="status"></small><label>Camera <select id="camera"><option value="0">Chase</option><option value="1">High chase</option><option value="2">Hood</option><option value="3">Front three-quarter / inspect</option></select></label><button id="defaults">Restore tuning</button></section><div id="touch"><div><button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button></div><div><button data-key="Space">HB</button><button data-key="ArrowDown">▼</button><button data-key="ArrowUp">▲</button></div></div></div><script type="module">import('./main.js?v=wg1').catch(e=>{console.error(e);document.querySelector('#loadText').textContent='Startup failed: '+e.message;});</script></body></html>
