@@ -69,3 +69,14 @@ test('frame events coalesce and dispatch immediately on completion',async()=>{
  assert.equal(worker.messages.at(-1).type,'pause');client.dispose();
  }finally{globalThis.Worker=old;}
 });
+
+test('snapshot callback failure terminates the worker instead of leaving an unacknowledged publication',async()=>{
+ const old=globalThis.Worker;let worker,failure;
+ globalThis.Worker=class{constructor(){worker=this;}postMessage(){}terminate(){this.closed=true;}};
+ try{
+  const client=createPhysicsWorker({}, {onSnapshot(){throw Error('callback');},onError:e=>{failure=e;}});
+  worker.onmessage({data:{type:'ready'}});await client.ready;
+  worker.onmessage({data:{type:'snapshot',sequence:1,snapshot:{tick:1}}});
+  assert.equal(failure.message,'callback');assert(worker.closed);
+ }finally{globalThis.Worker=old;}
+});

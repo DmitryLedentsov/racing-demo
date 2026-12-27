@@ -6,7 +6,7 @@ A static Three.js / Rapier browser prototype. Enable GitHub Pages from **master 
 Run `python3 -m http.server 8000 --bind 127.0.0.1` from the directory containing `index.html`. Open http://127.0.0.1:8000/ in a WebGL 2 browser. Press W or click START RUN to start the elimination race. For solo driving, open Workshop (T) and select Game mode → Free drive.
 
 ## Anti-aliasing
-Press T and choose **Anti-aliasing · Cars** and **Anti-aliasing · Environment** separately. Both default to FXAA. Cars include the player, imported bodies, wheels and AI rivals. Environment covers terrain, vegetation, buildings and sky. HUD text remains at browser resolution.
+Press T and choose **Anti-aliasing · Cars** and **Anti-aliasing · Environment** separately. Both prefer MSAA 4× and fall back to FXAA. Cars include the player, imported bodies, wheels and AI rivals. Environment covers terrain, vegetation, buildings and sky. HUD text remains at browser resolution.
 
 | Cars | Environment | Use |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ Matching Off, FXAA or MSAA settings share one scene draw. Mixed modes and TAA us
 
 ## Performance and vehicle lighting
 
-The Workshop scales the 3D render resolution relative to the selected image quality. The default is 100%. The HUD stays at browser resolution. Original anisotropy preserves each texture’s setting (4× for scenery and 8× for the car atlas). Grass distance defaults to 175 m and can be set to zero. HDR defaults to Auto when the device supports floating-point colour buffers. Bloom follows HDR in Auto mode and can also be forced on or off. If the requested HDR format conflicts with your selected AA modes, the previous format stays active.
+The Workshop scales the 3D render resolution relative to the selected image quality. The default is 100%. The HUD stays at browser resolution. Original anisotropy preserves each texture’s setting. Three.js r188 skips anisotropy for nearest magnification, including the rural textures. Grass distance defaults to 175 m and can be set to zero. HDR defaults to Auto when the device supports floating-point colour buffers. Bloom follows HDR in Auto mode and can also be forced on or off. If the requested HDR format conflicts with your selected AA modes, the previous format stays active.
 
 Press F3 or use **Workshop → Performance panel** to show the frame graph. FPS and mean frame time use actual animation intervals over about half a second. P99 is the 99th percentile of the last 240 frame times. The graph shows the most recent 120 intervals, capped visually at 50 ms, with guides at 60 and 30 FPS. Larger displays also show draw calls and triangles for the latest sampled frame, including post-processing and shadow passes. The panel starts hidden. Toggle it off and on to start a fresh measurement after shaders have warmed up.
 
@@ -126,33 +126,35 @@ Web Audio: independent RPM/load engine voices for six cars, stereo distance pann
 
 Audio and radio are enabled by default, starting with the Funtik song on the first permitted user interaction.
 
-### Experimental physics worker (MT-09)
+### WebGL frame pipeline
 
-The default URL still runs the original single-thread simulation. Add
-`?physics=worker` to start the experimental worker-backed game (not combined
-with `?review=1`, which retains the deterministic local harness). The worker
-owns the running Rapier world, vehicle simulation, AI, race rules and damage.
-The main thread consumes snapshots and damage/impact events. Camera collision
-queries are asynchronous. `nightshift.physicsMode()` reports the active mode.
-On worker failure the game returns to the local simulation with a reset race;
-this is not a seamless state migration. Changing the imported model restarts
-the worker. The local world remains allocated for fallback and visual streaming.
-Worker timing, buffer reuse, interpolation across message arrivals, and input
-latency tuning remain follow-up work; the local physics HUD is not a measure
-of worker CPU time. Test on a real browser before enabling by default.
+The default WebGL 2 backend renders matching MSAA modes with the PSX look
+into a single multisampled target. Depth testing stays enabled for geometry.
+Only the resolved colour reaches Bloom and Output. Mixed modes, temporal AA
+and depth-based looks retain the depth-aware path. Clean 3D omits the retro
+Lambert dither and broad highlight. Pixel cinema and Fine grain keep them.
+Point and spot lights skip dark or out-of-range contributions. Terrain
+keeps explicit texture gradients and skips layers with zero weight.
 
-### Physics mode (stage 11)
+With the game server running, use `node tests/render-pipeline.mjs` to check
+the frame paths in Playwright. `nightshift.graphics.info.directMSAA` reports
+the active fast path in WebGL. WebGPU remains optional.
 
-Workshop → Physics mode selects Single-thread (default), Multi-thread or Auto.
-Auto uses Worker support and at least four reported logical processors; it is not
-an FPS benchmark. `?physics=worker` and `?physics=auto` select the initial mode.
-Changing backend restarts the run rather than migrating live Rapier state.
-The status reports the actual backend, including fallback on startup failure
-(30-second timeout) or worker error. Pause physics / Resume physics applies to
-both backends; hiding the document suspends simulation without catch-up.
-Changing cars suspends simulation and recreates the worker with new geometry.
-Review mode remains single-threaded. Mode selection is session-only.
+### Physics mode
 
-### Event-driven worker scheduling
+Multi-thread is the default. The physics worker owns the active Rapier world,
+vehicle simulation, AI, race rules and damage. A separate worker builds terrain.
+Presentation uses snapshots and asynchronous camera collision queries.
+No browser flags, shared memory or cross-origin isolation headers are needed.
 
-In multi-thread mode each animation-frame event supplies its elapsed seconds. One variable-duration Rapier step is executed per request. While a request is outstanding, elapsed time and event count are coalesced; frameDone immediately dispatches pending work. The delta is capped at 50 ms for solver safety, so overload can slow simulation. Presentation interpolates by simulation seconds and resumes immediately after underrun. Single-thread and deterministic review retain their fixed step. No timer drives worker physics.
+Workshop → Physics mode selects Multi-thread, Single-thread or Auto.
+The URL accepts `?physics=worker`, `?physics=single` or `?physics=auto`.
+Auto requires at least four reported logical processors. Deterministic
+`?review=1` uses local physics. Switching modes, replacing the car or losing
+a worker restarts the run. If workers cannot start or fail, local simulation
+takes over. `nightshift.physicsMode()` reports the active mode.
+
+Animation frames supply elapsed time. The worker integrates up to six fixed
+1/120 s steps per request, keeping up to 100 ms of debt. Overload can slow the
+simulation. Pause and hidden tabs suspend physics without catch-up. See
+[WORKER-MT22.md](WORKER-MT22.md) for scheduling and replay tests.

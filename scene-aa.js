@@ -97,6 +97,8 @@ export class SceneAA extends Pass{
  }
  get split(){return this.cars!==this.world||this.cars.startsWith('taa');}
  get fast(){return !this.split&&!this.cars.startsWith('msaa');}
+ // The WebGL frame pipeline can feed resolved color directly to the next pass.
+ get directMSAA(){return !this.webgpu&&!this.split&&!this.optics.enabled&&this.world.startsWith('msaa');}
  get coverage(){return this.carColor||null;}
  get frames(){return {cars:this.vehicle?.temporal?.frame||0,world:this.environment?.temporal?.frame||0};}
  setModes(cars,world){
@@ -152,6 +154,21 @@ export class SceneAA extends Pass{
   this.projection.copy(camera.projectionMatrix);
   try{
    renderer.autoClear=true;
+   if(this.directMSAA){
+    if(!this.environment?.colorOnly){
+     this.release();
+     const {x:w,y:h}=this.size;
+     const target=new T.WebGLRenderTarget(w,h,{
+      type:this.type,samples:Number(this.world.slice(4)),depthBuffer:true,
+      resolveDepthBuffer:false,storeMultisampledDepthBuffer:false
+     });
+     this.environment={target,colorOnly:true,checked:false,dispose:()=>target.dispose()};
+    }
+    this.draw(renderer,this.environment,ALL);
+    return this.environment.target;
+   }
+   // Optics can turn on without changing the AA selector.
+   if(this.environment?.colorOnly)this.release();
    if(this.fast){
     camera.layers.mask=ALL;
     renderer.setRenderTarget(output);

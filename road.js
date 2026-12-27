@@ -8,15 +8,14 @@ import {TILE,SEG,seeded,tileData} from './rural-data.js';
 export {makeTrack} from './rural-data.js';
 import * as T from 'three';
 import {createRoadPhysics} from './road-physics.js?v=mt09';
-import {pixelMaterial} from './graphics.js?v=render1';
+import {pixelMaterial,setClean} from './world-shaders.js?v=render23';
 import {createSceneryBatches} from './scenery-batches.js?v=render1';
 import {meshData,images} from './assets/rural-environment-v1.js';
 
 const TAU=Math.PI*2;
 function loadTexture(key){return new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>{const t=new T.Texture(image);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.magFilter=T.NearestFilter;t.minFilter=T.LinearMipmapLinearFilter;t.anisotropy=4;t.needsUpdate=true;resolve(t);};image.onerror=()=>reject(Error('Missing rural asset '+key));image.src='data:image/webp;base64,'+images[key];});}
 export async function loadRuralAssets(){const entries=await Promise.all(Object.keys(images).map(async k=>[k,await loadTexture(k)]));return Object.fromEntries(entries);}
-function material(c,options={},nodeMaterials=false){if(nodeMaterials)return new RetroLambertNodeMaterial({color:c,...options});return pixelMaterial(new T.MeshLambertMaterial({color:c,...options}),.17);}
-function terrainMaterial(tex){
+function terrainMaterial(tex,material){
  const m=material(0xffffff,{map:tex.ShortForestGrass});
  const prev=m.onBeforeCompile,key=m.customProgramCacheKey?.();
  m.onBeforeCompile=function(s,r){prev.call(this,s,r);
@@ -27,10 +26,14 @@ function terrainMaterial(tex){
    vec2 dx=dFdx(vMapUv),dy=dFdy(vMapUv);
    vec4 ground=vec4(0.),road=vec4(0.);
    if(vSurfaceBlend.r<1.){
-    vec4 meadow=textureGrad(map,vMapUv,dx,dy);
-    vec4 wild=textureGrad(nsWild,vMapUv*.79,dx*.79,dy*.79);
-    vec4 soil=textureGrad(nsSoil,vMapUv*.87,dx*.87,dy*.87);
-    ground=mix(meadow,mix(wild,soil,.42),vSurfaceBlend.b);
+    // Large patches have a constant weight. Keep the explicit gradients
+    // above both branches so neighboring pixels can choose different paths.
+    if(vSurfaceBlend.b<1.)ground=textureGrad(map,vMapUv,dx,dy);
+    if(vSurfaceBlend.b>0.){
+     vec4 wild=textureGrad(nsWild,vMapUv*.79,dx*.79,dy*.79);
+     vec4 soil=textureGrad(nsSoil,vMapUv*.87,dx*.87,dy*.87);
+     ground=mix(ground,mix(wild,soil,.42),vSurfaceBlend.b);
+    }
     float macro=.86+.14*sin(vMapUv.x*.38+vMapUv.y*.21)*sin(vMapUv.y*.29-vMapUv.x*.18);
     ground.rgb*=vec3(.88,.81,.65)*macro;
    }
@@ -45,8 +48,8 @@ function terrainMaterial(tex){
  };
  m.customProgramCacheKey=()=>String(key)+'|rural-ground-v1';return m;
 }
-function makeMeshParts(data,tex,nodeMaterials=false){
- return data.map(p=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p.p,3));g.setAttribute('normal',new T.Float32BufferAttribute(p.n,3));g.setAttribute('uv',new T.Float32BufferAttribute(p.uv,2));g.computeBoundingSphere();return {g,m:material(0xffffff,{map:tex[p.texture],side:p.cutout?T.DoubleSide:T.FrontSide,alphaTest:p.cutout?.42:0,emissive:p.cutout?0xffffff:0x000000,emissiveMap:p.cutout?tex[p.texture]:null,emissiveIntensity:p.cutout?.11:0},nodeMaterials)};});
+function makeMeshParts(data,tex,material){
+ return data.map(p=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p.p,3));g.setAttribute('normal',new T.Float32BufferAttribute(p.n,3));g.setAttribute('uv',new T.Float32BufferAttribute(p.uv,2));g.computeBoundingSphere();return {g,m:material(0xffffff,{map:tex[p.texture],side:p.cutout?T.DoubleSide:T.FrontSide,alphaTest:p.cutout?.42:0,emissive:p.cutout?0xffffff:0x000000,emissiveMap:p.cutout?tex[p.texture]:null,emissiveIntensity:p.cutout?.11:0})};});
 }
 // Actual source grass/flower cutouts on crossed cards, not solid triangular blades.
 function plantGeometry(width,height){const p=[],uv=[],ix=[];for(let i=0;i<3;i++){const a=i*Math.PI/3,dx=Math.cos(a)*width*.5,dz=Math.sin(a)*width*.5,k=p.length/3;p.push(-dx,0,-dz,dx,0,dz,dx,height,dz,-dx,height,-dz);uv.push(0,0,1,0,1,1,0,1);ix.push(k,k+1,k+2,k,k+2,k+3);}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(ix);g.computeVertexNormals();return g;}
@@ -96,8 +99,18 @@ function sky(scene,nodeMaterials=false){
 }
 
 export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
- const groundMat=nodeMaterials?terrainNodeMaterial(tex):terrainMaterial(tex);
- const sceneryMaterial=(c,options)=>material(c,options,nodeMaterials);
+ // All streamed chunks share this small, fixed material set.
+ const worldMaterials=[];
+ function sceneryMaterial(color,options){
+  if(nodeMaterials)return new RetroLambertNodeMaterial({color,...options});
+  const m=pixelMaterial(new T.MeshLambertMaterial({color,...options}),.17);
+  worldMaterials.push(m);
+  return m;
+ }
+ function setWorldStyle(style){
+  for(const m of worldMaterials)setClean(m,style===0);
+ }
+ const groundMat=nodeMaterials?terrainNodeMaterial(tex):terrainMaterial(tex,sceneryMaterial);
  const Standard=nodeMaterials?retroStandardNodeMaterial:(p)=>new T.MeshStandardMaterial(p);
  const scenery=createSceneryBatches(scene);
  // Three updates camera matrices before this hook, including in review mode.
@@ -108,8 +121,8 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
   eye.setFromMatrixPosition(camera.matrixWorld);
   for(const chunk of chunks.values())chunk.updateTerrain(frustum,eye);
  };
- const trees=['PSX_Tree1','PSX_Tree2','PSX_Tree3','PSX_Tree4'].map(k=>makeMeshParts(meshData[k],tex,nodeMaterials));
- const rock=makeMeshParts(meshData.PSX_Rock,tex,nodeMaterials),log=makeMeshParts(meshData.PSX_Treetrunk,tex,nodeMaterials);
+ const trees=['PSX_Tree1','PSX_Tree2','PSX_Tree3','PSX_Tree4'].map(k=>makeMeshParts(meshData[k],tex,sceneryMaterial));
+ const rock=makeMeshParts(meshData.PSX_Rock,tex,sceneryMaterial),log=makeMeshParts(meshData.PSX_Treetrunk,tex,sceneryMaterial);
  const plants=[['GrassMeadow',1.45,.64],['GrassShort',1.7,.30],['GrassTall',.85,.94],['GrassDry',1.3,.76],['meadowAtlas',1.15,.84],['flowerAtlas',1.1,.69],['longAtlas',1.05,.95],['Daisy',.65,.62],['Hazel',1.6,1.05],['Fern',.9,.55],['Buttercup',.68,.64]].map(([k,w,h])=>({g:plantGeometry(w,h),m:sceneryMaterial(0xffffff,{map:tex[k],alphaTest:.36,side:T.DoubleSide,emissive:0xffffff,emissiveMap:tex[k],emissiveIntensity:.13})}));
  const wood=sceneryMaterial(0xa6a09a,{map:tex[meshData.PSX_Treetrunk[0].texture]}),box=new T.BoxGeometry(1,1,1);
  const wall=sceneryMaterial(0xb3a38b,{map:tex[meshData.PSX_Treetrunk[0].texture]}),roof=sceneryMaterial(0x76504a,{map:tex.Gravel}),hayMat=sceneryMaterial(0xb7a06a,{map:tex.DryGround}),hayGeo=new T.CylinderGeometry(.68,.68,1.35,12).rotateZ(Math.PI/2),windowMat=Standard({color:0xffc182,emissive:0xffad59,emissiveIntensity:1.0}),doorMat=sceneryMaterial(0x4b4239,{map:tex[meshData.PSX_Treetrunk[0].texture]});
@@ -123,8 +136,43 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
  // A heightfield hit identifies the terrain exactly, including steep ramps.
  const physics=createRoadPhysics(world);
  track.isTerrain=physics.isTerrain;
- let racers=[];
- function setRacers(entries){racers=entries;physics.markDirty();}
+ let racers=[],remote=false,onTerrainFailure=null;
+ function setRacers(entries){
+  if(entries===racers)return;
+  racers=entries;if(!remote)physics.markDirty();
+ }
+ function install(key,{tx,tz,grid,props}){
+  const terrain=physics.createTerrain(tx,tz,grid);
+  physics.registerTerrain(terrain);physics.addTile(key,tx,tz,terrain,props);
+ }
+ // Only switch ownership during a mode transition. A partially built mesh
+ // installs its collider at commit, never across a yield.
+ function switchOwnership(next){
+  if(next===remote)return;
+  if(cleanup){while(!cleanup.next().done){}cleanup=null;}
+  physics.resetAnchors(track.spawn.x,track.spawn.z);
+  remote=next;last='';
+  if(remote){
+   for(const key of chunks.keys())for(const _ of physics.removeTile(key)){}
+  }else{
+   for(const [key,chunk] of chunks)install(key,chunk);
+  }
+ }
+ function connectPhysics(onFailure){
+  if(!worker||remote)throw Error('Terrain worker unavailable');
+  const {port1,port2}=new MessageChannel();
+  const seed=Array.from(chunks,([key,{grid,props}])=>({key,grid,props}));
+  worker.postMessage({type:'connect',port:port1,seed},[port1]);
+  onTerrainFailure=onFailure;
+  switchOwnership(true);
+  return port2;
+ }
+ function disconnectPhysics(){
+  onTerrainFailure=null;
+  if(!remote)return;
+  worker?.postMessage({type:'disconnect'});
+  switchOwnership(false);
+ }
  function* activePositions(){for(const entry of racers)if(entry.active)yield entry.vehicle.current.p;}
  const chunks=new Map(),dummy=new T.Object3D(),lights=Array.from({length:3},()=>{const l=new T.PointLight(0xffbb79,0,25,1.8);scene.add(l);return l;});
  const shared=new Set([box,hayGeo,...trees.flat().map(p=>p.g),...rock.map(p=>p.g),...log.map(p=>p.g),...plants.map(p=>p.g)]);
@@ -175,9 +223,6 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
   const ground=new T.Mesh(g,groundMat);ground.receiveShadow=true;group.add(ground);
   const updateTerrain=createTerrainLOD(ground);
   yield;
-  const terrain=physics.createTerrain(tx,tz,grid);
-  yield;
-  physics.registerTerrain(terrain);
   for(const [x,y,z,length,angle] of roofs){
    const m=new T.Mesh(box,roof);m.scale.set(3.05,.17,length);
    m.position.set(x,y,z);m.rotation.z=angle;group.add(m);
@@ -192,14 +237,15 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
   group.updateMatrixWorld(true);
   group.traverse(o=>{o.matrixAutoUpdate=o.matrixWorldAutoUpdate=false;});
   scene.add(group);
-  chunks.set(key,{group,updateTerrain,lights:localLights,tx,tz,detail,sources,positions:p});
-  physics.addTile(key,tx,tz,terrain,props);
+  const chunk={group,updateTerrain,lights:localLights,tx,tz,detail,sources,positions:p,grid,props};
+  chunks.set(key,chunk);
+  if(!remote)install(key,chunk);
  }
  function* removeChunk(key,c){
   if(cachedTile===c)cachedTile=null;
   chunks.delete(key);
   scene.remove(c.group);
-  yield* physics.removeTile(key);
+  if(!remote)yield* physics.removeTile(key);
   for(const source of c.sources)source.dispose();
   for(const o of c.group.children){
    if(o.geometry&&!shared.has(o.geometry))o.geometry.dispose();
@@ -213,10 +259,12 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
  let worker=null,inFlight=null,ready=null;
  function stopWorker(){
   worker?.terminate();worker=null;inFlight=null;
+  const fail=onTerrainFailure;
+  if(fail)queueMicrotask(()=>{if(fail===onTerrainFailure)fail(Error('Terrain worker failed'));});
  }
  if(typeof Worker!=='undefined'){
   try{
-   worker=new Worker(new URL('./rural-worker.js',import.meta.url),{type:'module'});
+   worker=new Worker(new URL('./rural-worker.js?v=mt22',import.meta.url),{type:'module'});
    worker.onerror=worker.onmessageerror=stopWorker;
    worker.onmessage=({data})=>{
     inFlight=null;
@@ -256,7 +304,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
  }
  function stepJob(sync){
   if(cleanup){if(cleanup.next().done)cleanup=null;return true;}
-  if(!sync&&physics.pumpProps())return true;
+  if(!remote&&!sync&&physics.pumpProps())return true;
   if(job){
    if(job.it.next().done){
     if(!wanted.has(job.key))retire.push(job.key);
@@ -284,7 +332,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
     catch{stopWorker();}
    }
    // A stalled worker or a synchronous replay must never starve terrain.
-   if(inFlight&&++inFlight.wait<=12)return false;
+   if(remote||(inFlight&&++inFlight.wait<=12))return false;
   }
   const p=pending.shift();
   job={key:p.key,it:createChunk(p.tx,p.tz,data)};
@@ -301,6 +349,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
  }
  // Only startup, teleport and explicit resets drain the queue synchronously.
  function stream(z,x=track.center(z)){
+  if(remote){plan(z,x);return;}
   physics.resetAnchors(x,z);
   plan(z,x);
   while(stepJob(true)){}
@@ -322,5 +371,5 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
   pump();
  }
  function updateLights(p,replan=true){if(replan)plan(p.z,p.x,true);refreshDetail(p.x,p.z);dome.position.copy(p);distant.position.set(p.x,0,p.z);const a=[...chunks.values()].flatMap(c=>c.lights).sort((a,b)=>(a.x-p.x)**2+(a.z-p.z)**2-((b.x-p.x)**2+(b.z-p.z)**2));lights.forEach((l,i)=>{if(!a[i]){l.intensity=0;return;}l.position.set(a[i].x,a[i].y,a[i].z);l.intensity=83;});}
- stream(track.spawn.z,track.spawn.x);return {keyLight:sun,prepareSky,setRacers,setGrassDistance,groundHeight,updateLights,updateStreaming,stream,plan,pump,get streaming(){return {...stats,activeProps:physics.activeProps,grassDistance,worker:!!worker,pending:pending.length+(job?1:0)+(cleanup?1:0)+retire.length+(physics.pending?1:0),retiring:retire.length,loaded:chunks.size};},chunkCount:()=>chunks.size,assetInfo:{trees:trees.length,plants:plants.length,textures:Object.keys(tex).length},get sceneInfo(){return {tiles:chunks.size,objects:[...chunks.values()].reduce((s,c)=>s+c.group.children.length+c.sources.length,0)}}};
+ stream(track.spawn.z,track.spawn.x);return {keyLight:sun,setWorldStyle,prepareSky,connectPhysics,disconnectPhysics,setRacers,setGrassDistance,groundHeight,updateLights,updateStreaming,stream,plan,pump,get streaming(){return {...stats,remote,activeProps:physics.activeProps,grassDistance,worker:!!worker,pending:pending.length+(job?1:0)+(cleanup?1:0)+retire.length+(!remote&&physics.pending?1:0),retiring:retire.length,loaded:chunks.size};},chunkCount:()=>chunks.size,assetInfo:{trees:trees.length,plants:plants.length,textures:Object.keys(tex).length},get sceneInfo(){return {tiles:chunks.size,objects:[...chunks.values()].reduce((s,c)=>s+c.group.children.length+c.sources.length,0)}}};
 }

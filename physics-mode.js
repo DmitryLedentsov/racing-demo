@@ -4,7 +4,7 @@ export function resolvePhysicsMode(mode,{workerAvailable=false,cores=0}={}){
 }
 export function initialPhysicsMode(query){
  const mode=new URLSearchParams(query).get('physics');
- return ['single','worker','auto'].includes(mode)?mode:'single';
+ return ['single','worker','auto'].includes(mode)?mode:'worker';
 }
 export function physicsPaused({hidden=false,paused=false,transition=false}={}){
  return hidden||paused||transition;

@@ -1,6 +1,6 @@
 # Stage 12 validation
 
-This patch adds opt-in measurements and a real-browser lifecycle regression test. It does not change physics, worker transport or graphics. Single-thread remains the default.
+This patch adds opt-in measurements and a real-browser lifecycle regression test. It does not change physics, worker transport or graphics. Single-thread was the default at stage 12. Render 23 starts in Multi-thread with automatic fallback.
 
 ## Automated checks
 
@@ -27,4 +27,4 @@ Compare median run FPS, frame P99, CPU P99 and ticks/second. CPU is main-loop el
 - Check touch response (high-speed video of touch and screen, same device/settings), restart, car change, Auto, background/foreground and injected Worker failure. Record actual mode and errors.
 - Run 20–30 minutes per mode, compare browser memory snapshots after warmup and at end, look for sustained growth, stalls or detached buffers. Browser heap does not measure total GPU/WASM memory.
 - If startup remains at Starting physics worker, capture status and console/network errors after 30 seconds; do not treat fallback as worker performance. No fix for stage 11 startup is included here.
-- Keep single-thread default until these gates pass. No performance gain or physics parity is established by this patch alone.
+- These gates measure performance and physics parity independently of the selected startup mode.

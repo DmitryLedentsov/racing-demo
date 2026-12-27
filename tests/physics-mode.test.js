@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {resolvePhysicsMode,initialPhysicsMode,physicsPaused} from '../physics-mode.js';
-test('single is default and URL overrides are validated',()=>{
- for(const query of ['', '?physics=bad','?physics=single'])assert.equal(initialPhysicsMode(query),'single');
+test('worker is default and URL overrides are validated',()=>{
+ for(const query of ['', '?physics=bad','?physics='])assert.equal(initialPhysicsMode(query),'worker');
+ assert.equal(initialPhysicsMode('?physics=single'),'single');
  assert.equal(initialPhysicsMode('?physics=worker'),'worker');assert.equal(initialPhysicsMode('?physics=auto'),'auto');
 });
 test('auto is conservative and unavailable worker falls back',()=>{
