@@ -5,7 +5,7 @@ import * as T from 'three';
 import {scratchMaterial} from './damage.js?v=mt09b';
 import {readCar,modelYaw,wheelName,diffuseMap,importedLampPositions} from './car-import.js?v=20261226g';
 import {impalaLampMaterial,findImpalaLampPositions} from './impala-lamps.js?v=20261226d';
-import {pixelMaterial} from './world-shaders.js?v=render23';
+import {pixelMaterial} from './world-shaders.js?v=integration2';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 // Use the actual red brake-light mesh, not the clear/reverse/indicator lenses.
 function importedBrakeMaterial(mat,levels){

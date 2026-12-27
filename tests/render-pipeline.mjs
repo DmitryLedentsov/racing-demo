@@ -8,7 +8,7 @@ try{
  const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
- await page.goto(new URL('?review=1',process.env.RACING_URL||'http://127.0.0.1:8000/').href);
+ await page.goto(new URL('?review=1&graphics=enhanced',process.env.RACING_URL||'http://127.0.0.1:8000/').href);
  await page.waitForFunction(()=>window.nightshift?.profile&&document.querySelector('#loading').hidden,null,{timeout:90000});
  const frames=await page.evaluate(()=>{
   const {graphics:g,review,renderer,lighting,physicsMode}=window.nightshift;

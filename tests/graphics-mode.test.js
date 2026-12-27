@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {graphicsMode} from '../graphics-mode.js';
+test('oldschool is default and enhanced/WebGPU are explicit choices',()=>{assert.equal(graphicsMode(''),'oldschool');assert.equal(graphicsMode('?graphics=oldschool'),'oldschool');assert.equal(graphicsMode('?graphics=enhanced'),'enhanced');assert.equal(graphicsMode('?renderer=webgpu'),'enhanced');});

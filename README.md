@@ -48,11 +48,11 @@ Each model needs four separate wheels. Names such as `Wheel_FL`, `Wheel_FR`, `Wh
 
 Open **Workshop → Vehicle damage** with T. The setting affects the player and all five rivals in the race. It also works in free drive.
 
-- **Off** is the default and keeps the original collision response.
-- **Visual** adds local dents, paint scrapes and damaged lights. Handling stays the same. The supplied Impala has individual lens masks. Imported cars use approximate light positions.
+- **Off** and keeps the original collision response.
+- **Visual** is the default and adds local dents, paint scrapes and damaged lights. Handling stays the same. The supplied Impala has individual lens masks. Imported cars use approximate light positions.
 - **Full** adds progressive suspension wear, wheel misalignment and loss of grip. Repeated hard hits near the same wheel can tear it off. Its suspension, steering, drive and braking forces stop immediately. Yellow wheel bars indicate significant wear and red bars indicate missing wheels.
 
-**Damage strength** ranges from 0.5× to 4× in steps of 0.25×. The default is 1.75× when damage is enabled. Choose 1× for the original response. Higher values produce deeper and wider dents, affect lights more and increase suspension wear in Full mode. A single hard hit can tear a wheel off. The slider affects future hits for all cars and preserves existing damage.
+**Damage strength** ranges from 0.5× to 4× in steps of 0.25×. The default is 1×. Choose 1× for the original response. Higher values produce deeper and wider dents, affect lights more and increase suspension wear in Full mode. A single hard hit can tear a wheel off. The slider affects future hits for all cars and preserves existing damage.
 
 Press **R** to repair and reset the car in free drive or restart the race. Changing damage mode or game mode clears damage and loose wheels. Changing lighting or anti-aliasing preserves damage.
 
@@ -142,7 +142,7 @@ the active fast path in WebGL. WebGPU remains optional.
 
 ### Physics mode
 
-Multi-thread is the default. The physics worker owns the active Rapier world,
+Single-thread is the default; Multi-thread and Auto are optional. The physics worker owns the active Rapier world,
 vehicle simulation, AI, race rules and damage. A separate worker builds terrain.
 Presentation uses snapshots and asynchronous camera collision queries.
 No browser flags, shared memory or cross-origin isolation headers are needed.
@@ -158,3 +158,9 @@ Animation frames supply elapsed time. The worker integrates up to six fixed
 1/120 s steps per request, keeping up to 100 ms of debt. Overload can slow the
 simulation. Pause and hidden tabs suspend physics without catch-up. See
 [WORKER-MT22.md](WORKER-MT22.md) for scheduling and replay tests.
+
+## Integrated arcade build
+
+**Arcade Original** (default) restores the original master chassis force, yaw assist, suspension travel, weight transfer and dry-ground grip. Wheel angular dynamics are kept for presentation; they do not apply a second force to the chassis. **Simulation** retains the advanced transmission, combined-slip tires and terrain rut model. Preset changes reset the run and synchronize all six vehicles. Visual damage is default; Full remains optional. Single-thread is default pending real-device worker performance checks.
+
+**Oldschool PSX** (default) uses the original master composer, bloom, optics, palette and standard-material retro shader. **Enhanced 3D** retains the new lighting and AA pipeline. Graphics selection reloads the scene (`?graphics=oldschool` / `?graphics=enhanced`), keeping terrain streaming, culling and physics infrastructure shared. This is a restoration on Three r188, not a byte-identical image from r170; LOD and streaming improvements remain active. Oldschool disables enhanced AA, HDR format switch and PBR shadows. WebGPU is explicit and uses Enhanced.

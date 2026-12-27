@@ -1,20 +1,41 @@
+import {oldschoolGraphics} from './graphics-mode.js?v=integration2';
 import {terrainNodeMaterial} from './terrain-node-material.js';
 import {RetroLambertNodeMaterial,retroStandardNodeMaterial} from './retro-node-materials.js';
 import {createTerrainLOD} from './terrain-lod.js';
 import {QuadMesh} from 'three/webgpu';
 import {cloudFieldNodeMaterial,skyNodeMaterial} from './sky-materials.js';
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
-import {TILE,SEG,seeded,tileData} from './rural-data.js';
+import {TILE,SEG,seeded,tileData} from './rural-data.js?v=integration1';
 export {makeTrack} from './rural-data.js';
 import * as T from 'three';
 import {createRoadPhysics} from './road-physics.js?v=mt09';
-import {pixelMaterial,setClean} from './world-shaders.js?v=render23';
+import {pixelMaterial,setClean} from './world-shaders.js?v=integration2';
 import {createSceneryBatches} from './scenery-batches.js?v=render1';
 import {meshData,images} from './assets/rural-environment-v1.js';
 
 const TAU=Math.PI*2;
 function loadTexture(key){return new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>{const t=new T.Texture(image);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.magFilter=T.NearestFilter;t.minFilter=T.LinearMipmapLinearFilter;t.anisotropy=4;t.needsUpdate=true;resolve(t);};image.onerror=()=>reject(Error('Missing rural asset '+key));image.src='data:image/webp;base64,'+images[key];});}
 export async function loadRuralAssets(){const entries=await Promise.all(Object.keys(images).map(async k=>[k,await loadTexture(k)]));return Object.fromEntries(entries);}
+function originalTerrainMaterial(tex,material){
+ const m=material(0xffffff,{map:tex.ShortForestGrass,roughness:.94});
+ const prev=m.onBeforeCompile,key=m.customProgramCacheKey?.();
+ m.onBeforeCompile=function(s,r){prev.call(this,s,r);
+  Object.assign(s.uniforms,{nsEarth:{value:tex.DryGround},nsGravel:{value:tex.Gravel},nsWild:{value:tex.WildForestGrass},nsSoil:{value:tex.WildGround}});
+  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 surfaceBlend;varying vec3 vSurfaceBlend;').replace('#include <begin_vertex>','#include <begin_vertex>\nvSurfaceBlend=surfaceBlend;');
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vSurfaceBlend;uniform sampler2D nsEarth,nsGravel,nsWild,nsSoil;').replace('#include <map_fragment>',`
+   vec4 meadow=texture2D(map,vMapUv);
+   vec4 wild=texture2D(nsWild,vMapUv*.79);
+   vec4 soil=texture2D(nsSoil,vMapUv*.87);
+   vec4 ground=mix(meadow,mix(wild,soil,.42),vSurfaceBlend.b);
+   vec4 dirt=texture2D(nsEarth,vMapUv*1.12);
+   vec4 gravel=texture2D(nsGravel,vMapUv*1.25);
+   vec4 road=mix(dirt,gravel,vSurfaceBlend.g*.65);
+   float macro=.86+.14*sin(vMapUv.x*.38+vMapUv.y*.21)*sin(vMapUv.y*.29-vMapUv.x*.18);ground.rgb*=vec3(.88,.81,.65)*macro;road.rgb*=vec3(.96,.88,.76);diffuseColor*=mix(ground,road,vSurfaceBlend.r);
+  `);
+ };
+ m.customProgramCacheKey=()=>String(key)+'|rural-ground-v1';return m;
+}
+
 function terrainMaterial(tex,material){
  const m=material(0xffffff,{map:tex.ShortForestGrass});
  const prev=m.onBeforeCompile,key=m.customProgramCacheKey?.();
@@ -100,17 +121,17 @@ function sky(scene,nodeMaterials=false){
 
 export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
  // All streamed chunks share this small, fixed material set.
- const worldMaterials=[];
+ const worldMaterials=[],oldschool=oldschoolGraphics()&&!nodeMaterials;
  function sceneryMaterial(color,options){
   if(nodeMaterials)return new RetroLambertNodeMaterial({color,...options});
-  const m=pixelMaterial(new T.MeshLambertMaterial({color,...options}),.17);
+  const m=pixelMaterial(oldschool?new T.MeshStandardMaterial({color,roughness:.89,...options}):new T.MeshLambertMaterial({color,...options}),.17);
   worldMaterials.push(m);
   return m;
  }
  function setWorldStyle(style){
-  for(const m of worldMaterials)setClean(m,style===0);
+  if(!oldschool)for(const m of worldMaterials)setClean(m,style===0);
  }
- const groundMat=nodeMaterials?terrainNodeMaterial(tex):terrainMaterial(tex,sceneryMaterial);
+ const groundMat=nodeMaterials?terrainNodeMaterial(tex):(oldschool?originalTerrainMaterial:terrainMaterial)(tex,sceneryMaterial);
  const Standard=nodeMaterials?retroStandardNodeMaterial:(p)=>new T.MeshStandardMaterial(p);
  const scenery=createSceneryBatches(scene);
  // Three updates camera matrices before this hook, including in review mode.

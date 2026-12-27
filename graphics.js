@@ -1,3 +1,5 @@
+import {oldschoolGraphics} from './graphics-mode.js?v=integration2';
+import {createOldschoolGraphics} from './graphics-oldschool.js?v=integration2';
 import * as T from 'three';
 import {createNodeGraphics} from './graphics-node.js?v=gpudiag1';
 import {SceneAA,aaOptions} from './scene-aa.js?v=render23';
@@ -7,9 +9,10 @@ import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
 export {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {RoadOptics,LOOKS} from './optics.js?v=20261226b';
-export {pixelMaterial} from './world-shaders.js?v=render23';
+export {pixelMaterial} from './world-shaders.js?v=integration2';
 export function createGraphics(renderer,scene,camera,setWorldStyle){
  if(renderer.isWebGPURenderer)return createNodeGraphics(renderer,scene,camera);
+ if(oldschoolGraphics())return createOldschoolGraphics(renderer,scene,camera);
  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;
  const supportsHDR=renderer.extensions.has('EXT_color_buffer_float');
  let hdr=supportsHDR,resolutionScale=1,bloomMode='auto';

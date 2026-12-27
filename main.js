@@ -1,3 +1,4 @@
+import {graphicsMode} from './graphics-mode.js?v=integration2';
 import {createDiagnosticCapture} from './diagnostic-capture.js?v=mt15';
 import {WorkerDiagnostics} from './worker-diagnostics.js?v=mt22';
 import {createProfiler} from './profiling.js?v=mt12';
@@ -12,21 +13,25 @@ import {createPerformanceHUD,PhysicsTimes,gpuTimer} from './performance-hud.js?v
 import {createVehicleLighting} from './vehicle-lighting.js?v=20261226e';
 import * as T from 'three';
 import R from 'rapier';
-import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=integration1';
+import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=integration2';
 import {Vehicle,defaults,presetDefaults,steeringLimit} from './vehicle.js?v=integration1';
-import {createCar} from './car.js?v=render23';
+import {createCar} from './car.js?v=integration2';
 import {createTireEffects} from './tire-effects.js?v=mt08';
 import {ChaseRig} from './chase-rig.js?v=20261225w';
 import {createRace} from './race.js?v=integration1';
 import {createGameAudio} from './audio.js?v=mt08';
 import {createGameRenderer} from './renderer-backend.js?v=gpudiag1';
-import {createGraphics} from './graphics.js?v=render23';
+import {createGraphics} from './graphics.js?v=integration2';
 import {impalaFbx} from './assets/impala-fbx-v1.js';
 import {impalaAtlas} from './assets/impala-atlas-v1.js';
 const el=id=>document.getElementById(id),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 await R.init();
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(63,innerWidth/innerHeight,.1,850),renderer=await createGameRenderer();
 const nodeMaterials=renderer.isWebGPURenderer===true;
+const pipeline=graphicsMode(location.search),oldschool=pipeline==='oldschool';
+el('graphicsPipeline').value=pipeline;
+el('graphicsPipeline').onchange=e=>{const url=new URL(location.href);url.searchParams.set('graphics',e.target.value);if(e.target.value==='oldschool')url.searchParams.delete('renderer');location.href=url.href;};
+if(oldschool){el('style').value='1';el('vehicleLighting').value='original';el('vehicleLighting').disabled=true;}
 el('stage').appendChild(renderer.domElement);
 const world=new R.World({x:0,y:-9.81,z:0});world.timestep=STEP;
 el('loadText').textContent='Loading rural landscape…';const ruralAssets=await loadRuralAssets();
@@ -162,7 +167,8 @@ for(const select of [aaCars,aaWorld]){
   const option=new Option(label+(disabled?' (unavailable)':''),id);
   option.disabled=!!disabled;select.add(option);
  }
- select.value=graphics.aaOptions.some(option=>option.id==='msaa4'&&!option.disabled)?'msaa4':'fxaa';
+ select.value=oldschool?'off':graphics.aaOptions.some(option=>option.id==='msaa4'&&!option.disabled)?'msaa4':'fxaa';
+ select.disabled=oldschool;
  select.onchange=()=>{
   graphics.setAA(aaCars.value,aaWorld.value);
   el('aaStatus').textContent='';
@@ -174,6 +180,7 @@ graphics.onAAFallback=()=>{
  el('aaStatus').textContent='Unsupported framebuffer. Switched to FXAA.';
 };
 const hdrMode=el('hdrMode'),graphicsStatus=el('graphicsStatus');
+if(oldschool)hdrMode.disabled=true;
 if(!graphics.supportsHDR)hdrMode.options[0].text='Auto · Unavailable';
 hdrMode.onchange=()=>{
  if(!graphics.setHDR(hdrMode.value)){
@@ -198,7 +205,7 @@ el('grassDistance').oninput=e=>{
 };
 graphics.setStyle(el('style').value);
 graphics.setAA(aaCars.value,aaWorld.value);
-if(aaCars.value!=='msaa4')el('aaStatus').textContent='MSAA 4× unavailable. Using FXAA.';
+if(oldschool)el('aaStatus').textContent='Original PSX: no AA.';else if(aaCars.value!=='msaa4')el('aaStatus').textContent='MSAA 4× unavailable. Using FXAA.';
 document.addEventListener('visibilitychange',()=>graphics.resetAA());
 for(let i=0;i<4;i++)el('wheels').appendChild(document.createElement('i'));
 const tireFX=createTireEffects(scene,track,vehicle,renderer);

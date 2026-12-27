@@ -1,3 +1,5 @@
+import {oldschoolGraphics} from './graphics-mode.js?v=integration2';
+import {originalPixelMaterial} from './world-shaders-oldschool.js?v=integration2';
 import {ShaderChunk} from 'three';
 
 // Three r188 computes normalization and falloff before checking visibility.
@@ -48,6 +50,7 @@ export function setClean(material,clean){
 }
 export function pixelMaterial(material,strength=.19){
  if(material.isNodeMaterial)return material;
+ if(oldschoolGraphics())return originalPixelMaterial(material,strength);
  const previous=material.onBeforeCompile;
  const isLambert=material.isMeshLambertMaterial;
  const reuseMap=isLambert&&!!material.map&&material.map===material.emissiveMap;
