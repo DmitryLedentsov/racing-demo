@@ -7,7 +7,7 @@ export function createRaceSimulation({world,track,player,entries,damage,impacts,
  function reset(){
   time=0;countdown=COUNTDOWN;zone=zoneAt(null,track);phase='ready';reason='';finishOrder=[];contacts=pressureDecisions=passDecisions=contactClock=0;repair();onResetBegin();
   stream(START_Z,track.center(START_Z));
-  for(const e of entries){show(e,true);e.input=ZERO;e.vehicle.reset(spawnGrid(track,e.id));e.route='main';e.routeSegment=null;e.lane=undefined;e.tactic='racing';e.aiClock=0;e.stuck=e.recover=e.fallen=0;onResetEntry(e);}
+  for(const e of entries){show(e,true);e.input=ZERO;e.vehicle.reset(spawnGrid(track,e.id));e.route='main';e.routeSegment=null;e.lane=undefined;e.tactic='racing';e.aiClock=e.id*.011;e.stuck=e.recover=e.fallen=0;onResetEntry(e);}
   onResetEnd();
  }
  function setMode(next){
@@ -30,11 +30,12 @@ export function createRaceSimulation({world,track,player,entries,damage,impacts,
   }else if(result!=='running')phase=result;
  }
  function ai(e,dt){
-  e.aiClock-=dt;const v=e.vehicle,p=v.body.translation(),q=v.body.rotation(),vel=v.body.linvel(),speed=Math.hypot(vel.x,vel.z),heading=Math.atan2(2*(q.w*q.y+q.x*q.z),1-2*(q.x*q.x+q.y*q.y));
+  e.aiClock-=dt;const v=e.vehicle,speed=Math.max(0,v.speed||0)/3.6;
   if(speed<.75&&e.input.gas>.6)e.stuck+=dt;else e.stuck=Math.max(0,e.stuck-dt*2);
   if(e.stuck>1.3){e.recover=.95;e.stuck=0;}
   if(e.recover>0){e.recover-=dt;e.input={gas:0,reverse:.75,steer:e.id%2?-.8:.8,hand:false};return e.input;}
-  if(e.aiClock>0)return e.input;e.aiClock=.075+e.id*.004;
+  if(e.aiClock>0)return e.input;e.aiClock+=.075+e.id*.004;
+  const p=v.body.translation(),q=v.body.rotation(),vel=v.body.linvel(),heading=Math.atan2(2*(q.w*q.y+q.x*q.z),1-2*(q.x*q.x+q.y*q.y));
   const wb=Math.max(1.9,Math.abs((v.wheels[0].mount.z+v.wheels[1].mount.z-v.wheels[2].mount.z-v.wheels[3].mount.z)*.5));
   const neighbors=entries.filter(n=>n!==e&&n.active).map(n=>{const p=n.vehicle.body.translation(),v=n.vehicle.body.linvel();return {x:p.x,z:p.z,vx:v.x,vz:v.z,speed:Math.hypot(v.x,v.z),id:n.id};});
   e.input=botCommand({track,zone,bot:e,pose:{p,velocity:vel,heading,yawRate:v.body.angvel().y,wheelbase:wb,lock:steeringLimit(speed,wb,v.tune.steer)},neighbors,obstacle:detectObstacle(e,p,heading,speed)});

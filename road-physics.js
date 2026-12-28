@@ -5,7 +5,7 @@ import {TILE,SEG} from './rural-data.js';
 export function createRoadPhysics(world){
  const tiles=new Map(),terrainColliders=new WeakSet();
  function createTerrain(tx,tz,grid){
-  return world.createCollider(R.ColliderDesc.heightfield(SEG,SEG,grid,{x:TILE,y:1,z:TILE})
+  return world.createCollider(R.ColliderDesc.heightfield(SEG,SEG,grid,{x:TILE,y:1,z:TILE},R.HeightFieldFlags.FIX_INTERNAL_EDGES)
    .setTranslation((tx+.5)*TILE,0,(tz+.5)*TILE).setFriction(.92));
  }
  function registerTerrain(terrain){terrainColliders.add(terrain);}

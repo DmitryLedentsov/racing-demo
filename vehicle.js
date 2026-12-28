@@ -2,6 +2,7 @@ import {airDrag} from './airflow.js';
 import {vehicleSpecs,roadDrag} from './vehicle-specs.js?v=cars2';
 import {T,R} from './physics-dependencies.js';
 import {createCrushBounds,crushFace,crushBox} from './chassis-crush.js';
+import {hullBounds,crushedHull} from './chassis-hull.js';
 import {stepWheel} from './wheel-dynamics.js?v=mobile1';
 import {prepareTire} from './tire-models.js?v=20261226surface2';
 import {rutsFor,contactDepth} from './soft-ground.js';
@@ -19,7 +20,7 @@ export class Vehicle{
   // and a realistic roll moment, rather than the very thin box's tiny inertia.
   this.body=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(0,2,0).setLinearDamping(.025).setAngularDamping(.14).setCcdEnabled(true).setAdditionalSolverIterations(2).setCanSleep(false).setAdditionalMassProperties(this.mass,V(0,-.12,0),V(1950,2050,650),new T.Quaternion()));
   this.collider=world.createCollider(R.ColliderDesc.cuboid(.82,.31,1.91).setTranslation(0,.15,0).setDensity(0).setContactSkin(.005).setFriction(.46).setRestitution(.14),this.body);
-  this.crushBounds=createCrushBounds(.82,.31,1.91);
+  this.crushBounds=createCrushBounds(.82,.31,1.91);this.hull=null;this.hullInfo=null;this.bodyWidth=1.64;this.bodyLength=3.82;
   this.wheels=[[-.80,1.35],[.80,1.35],[-.80,-1.34],[.80,-1.34]].map(([x,z],i)=>({mount:V(x,.08,z),front:i<2,length:this.rest,prevLength:this.rest,load:0,omega:0,rotation:0,slip:0,slipFiltered:0,launchSmoke:0,bump:0,contact:false,point:V(),normal:V(0,1,0),angle:0,origin:V(),compression:0,velocity:V()}));
   this.tmp=Object.fromEntries(['linear','angular','up','forward','right','planar','air','aero','center','down','offset','fwd','side','longitudinal','lateral','impulse','pitchPoint','rollPoint'].map(k=>[k,V()]));
   this.suspensionRay=new R.Ray(this.wheels[0].origin,this.tmp.down);
@@ -39,11 +40,11 @@ export class Vehicle{
  get damperRate(){return this.tune.damper*(this.spec?.damperScale??1);}
  get tireGrip(){return this.tune.grip*(this.spec?.gripScale??1);}
  get brakeScale(){return this.spec?.brakeScale??1;}
- geometryConfig(width,length){
+ geometryConfig(width=this.bodyWidth,length=this.bodyLength){
   const {x,y,z}=this.body.localCom();
-  return {profile:this.profile,width,length,radius:this.radius,rest:this.rest,centerOfMass:{x,y,z},wheels:this.wheels.map(({mount})=>({x:mount.x,y:mount.y,z:mount.z}))};
+  return {profile:this.profile,width,length,radius:this.radius,rest:this.rest,centerOfMass:{x,y,z},...(this.hull?{hull:this.hull.slice()}:{}),wheels:this.wheels.map(({mount})=>({x:mount.x,y:mount.y,z:mount.z}))};
  }
- configureGeometry({width,length,radius,rest,wheels,profile=null,centerOfMass=null}){
+ configureGeometry({width,length,radius,rest,wheels,profile=null,centerOfMass=null,hull=null}){
   this.profile=profile;
   this.spec=vehicleSpecs[profile];
   this.mass=this.spec?.mass??1280;
@@ -57,7 +58,7 @@ export class Vehicle{
    mount.x=point.x;mount.z=point.z;
    if(point.y!==undefined)mount.y=point.y;
   }
-  this.configureBody(width,length);
+  this.configureBody(width,length,hull);
   this.radius=radius;
   // Model-space origin is NOT the centre of mass. Derive longitudinal CG
   // from the actual axle coordinates and static front load, and height from
@@ -75,18 +76,30 @@ export class Vehicle{
   this.body.setLinearDamping(this.spec?0:.025);
   this.body.recomputeMassPropertiesFromColliders();
  }
- configureBody(width,length){
-  this.crushBounds=createCrushBounds(Math.max(.65,width*.5),.31,Math.max(1.5,length*.5));
+ configureBody(width,length,hull=null){
+  this.bodyWidth=width;this.bodyLength=length;
+  const info=hullBounds(hull);
+  // A malformed or degenerate custom import falls back to the existing
+  // conservative fixture box. Imported models with a valid convex hull use it.
+  this.hull=info&&R.ColliderDesc.convexHull(Float32Array.from(hull))?hull.slice():null;
+  this.hullInfo=this.hull?info:null;
+  this.crushBounds=this.hullInfo?createCrushBounds(...info.half):createCrushBounds(Math.max(.65,width*.5),.31,Math.max(1.5,length*.5));
   this.updateCrushCollider();
  }
  get originalBodyExtent(){return V(...this.crushBounds.half);}
  updateCrushCollider(){
+  if(this.hullInfo){
+   const points=crushedHull(this.hull,this.hullInfo,this.crushBounds);
+   this.collider.setShape(new R.ConvexPolyhedron(points));
+   // Points are already in the vehicle's local frame; preserve asymmetry.
+   this.collider.setTranslationWrtParent(V());return;
+  }
   const {half,center}=crushBox(this.crushBounds);
   this.collider.setShape(new R.Cuboid(...half));
   this.collider.setTranslationWrtParent(V(center[0],center[1]+.15,center[2]));
  }
  crushBody(point,inward,depth,limit){
-  const local=point.clone();local.y-=.15;
+  const local=point.clone();if(this.hullInfo)local.sub(V(...this.hullInfo.center));else local.y-=.15;
   if(crushFace(this.crushBounds,local,inward,depth,limit))this.updateCrushCollider();
  }
  read(dest){const p=this.body.translation(),q=this.body.rotation();dest.p.set(p.x,p.y,p.z);dest.q.set(q.x,q.y,q.z,q.w);dest.lengths.length=dest.rotations.length=this.wheels.length;for(let i=0;i<this.wheels.length;i++){dest.lengths[i]=this.wheels[i].length;dest.rotations[i]=this.wheels[i].rotation;}}

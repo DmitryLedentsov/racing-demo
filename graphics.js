@@ -88,7 +88,7 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
    if(useAO)gl_FragColor.rgb*=texture2D(vehicleAO,vUv).r;`);
  output.material.depthTest=output.material.depthWrite=false;
  // Same display effect as the palette pass, after OutputPass tone mapping and OETF.
- Object.assign(output.uniforms,{inlinePalette:{value:0}});
+ Object.assign(output.uniforms,{inlinePalette:{value:0},forestGrade:{value:scene.userData.forestMap?1:0}});
  const paletteFunctions=`
  float nsB2(vec2 p){return 2.*p.x+3.*p.y-4.*p.x*p.y;}
  float nsB4(vec2 p){p=mod(floor(p),4.);return (4.*nsB2(mod(p,2.))+nsB2(floor(p*.5))+.5)/16.;}
@@ -104,9 +104,19 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
  const outputGLSL=output.material.fragmentShader;
  const mainEnd=outputGLSL.lastIndexOf('}');
  output.material.fragmentShader=outputGLSL.slice(0,mainEnd)+`
+ if(forestGrade>0.){
+  // Subtle cinematic contrast and cool shadows in the existing output pass.
+  // No extra render target, blur, temporal filter, or screen-space raymarch.
+  vec3 c=gl_FragColor.rgb; float l=dot(c,vec3(.2126,.7152,.0722));
+  float contrast=clamp((l-.5)*1.13+.5,0.,1.);
+  c*=contrast/max(.035,l);
+  c=mix(c,c*vec3(.92,1.025,1.045),(1.-smoothstep(.20,.75,l))*.65);
+  float v=1.-.065*smoothstep(.35,.76,length((vUv-.5)*vec2(1.,.85)));
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,clamp(c*v,0.,1.),forestGrade);
+ }
  if(inlinePalette>0.)gl_FragColor=applyPalette(gl_FragColor.rgb,inlinePalette);
  `+outputGLSL.slice(mainEnd);
- output.material.fragmentShader=output.material.fragmentShader.replace(/void\s+main\s*\(/,'uniform float inlinePalette; uniform sampler2D lensMap; uniform bool lensEnabled;\n'+paletteFunctions+'void main(');
+ output.material.fragmentShader=output.material.fragmentShader.replace(/void\s+main\s*\(/,'uniform float inlinePalette; uniform float forestGrade; uniform sampler2D lensMap; uniform bool lensEnabled;\n'+paletteFunctions+'void main(');
 
  // FXAA needs display-space contrast. Run it after OutputPass, before grain
  // and quantization, in the existing final pass to avoid another framebuffer.

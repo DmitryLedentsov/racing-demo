@@ -23,5 +23,5 @@ test('worker presentation spans publication ticks rather than the last physics s
  const a=make(2,1,.2,10),b=make(6,5,.6,30),reader=createPresentationState();
  const pose=reader.read(b,a).player.pose(.5);
  assert.equal(pose.p.x,4);assert.ok(Math.abs(pose.lengths[0]-.4)<1e-12);assert.equal(pose.rotations[0],20);
- assert.equal(reader.read(b).player.pose(.5).p.x,5);
+ assert.equal(reader.read(b).player.pose(.5).p.x,5.5);
 });

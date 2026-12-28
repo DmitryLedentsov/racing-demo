@@ -136,7 +136,7 @@ export function profileFor(name,files=[]){
  const base=name.split(/[\\/]/).at(-1);
  const id=Object.keys(vehicleSpecs).find(id=>vehicleSpecs[id].file.test(base))??null;
  // "model.fbx" and "Car.fbx" are too generic to identify arbitrary imports.
- if(id==='niva'&&!/(^|[\\/])lada-niva[\\/]model\.fbx$/i.test(name)&&!(Array.isArray(files)&&files.some(f=>/^niva_bodyshell_albedo\./i.test(f.name))))return null;
+ if(id==='niva'&&!/(^|[\\/])lada-niva(?:_\d+[KК])?[\\/]model\.fbx$/i.test(name)&&!(Array.isArray(files)&&files.some(f=>/^niva_bodyshell_albedo\./i.test(f.name))))return null;
  if(id==='retro'&&!Array.isArray(files))return null;
  if(id==='retro'&&!files.some(f=>/^car-(red|black|emissive)\./i.test(f.name)))return null;
  return id;

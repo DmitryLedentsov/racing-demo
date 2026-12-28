@@ -1,31 +1,31 @@
 // Render on a monotonic simulation-tick clock, not on message arrival.
 // Own the history: the transport returns superseded ArrayBuffers to the worker.
-export function createWorkerPlayback(step,{delay=4,maxHistory=32}={}){
- let history=[],tick=null,buffering=true;
- function clear(){history=[];tick=null;buffering=true;}
+export function createWorkerPlayback(step,{delay=4,maxHistory=32,adaptive=false}={}){
+ let history=[],tick=null,buffering=true,targetDelay=delay,refills=0;
+ function clear(){history=[];tick=null;buffering=true;targetDelay=delay;refills=0;}
  function push(snapshot){
   const last=history.at(-1);
-  if(last&&(snapshot.epoch!==last.epoch||snapshot.tick<=last.tick))clear();
+  if(last&&(snapshot.epoch!==last.epoch||snapshot.tick<last.tick))clear();
   const copy={...snapshot,buffer:snapshot.buffer.slice(0)};
-  history.push(copy);
+  if(history.at(-1)?.tick===copy.tick)history[history.length-1]=copy;else history.push(copy);
   if(tick===null)tick=copy.tick;
   if(history.length>maxHistory){history.shift();tick=Math.max(tick,history[0].tick);}
  }
  function sample(dt){
   if(!history.length)return null;
   const latest=history.at(-1),lead=latest.tick-tick;
-  if(buffering&&lead>=delay)buffering=false;
+  if(buffering&&lead>=targetDelay)buffering=false;
   if(!buffering){
    // Slowly recover excess latency without jumping forward or reversing time.
-   const rate=Math.max(.9,Math.min(1.15,1+(lead-delay)*.025));
+   const rate=Math.max(.9,Math.min(1.15,1+(lead-targetDelay)*.025));
    tick=Math.min(latest.tick,tick+Math.max(0,dt)/step*rate);
-   if(tick>=latest.tick)buffering=true;
+   if(tick>=latest.tick){buffering=true;if(adaptive){refills++;targetDelay=Math.min(8,delay+Math.ceil(refills/2));}}
   }
   while(history.length>1&&history[1].tick<=tick)history.shift();
   const a=history[0],b=history[1]??a;
-  return {a,b,alpha:a===b?1:(tick-a.tick)/(b.tick-a.tick),tick};
+  return {a,b,alpha:a===b?1:Math.max(0,Math.min(1,(tick-a.tick)/(b.tick-a.tick))),tick};
  }
- function rebuffer(){if(history.length){history=[history.at(-1)];tick=history[0].tick;buffering=true;}}
+ function rebuffer(){if(history.length){history=[history.at(-1)];tick=history[0].tick;buffering=true;targetDelay=delay;refills=0;}}
  return {push,sample,clear,rebuffer};
 }
 

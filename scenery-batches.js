@@ -75,6 +75,7 @@ export function createSceneryBatches(scene){
       cell.visible=frustum.intersectsBox(cell.box);
      }
      let visible=inView&&(!cell||cell.visible);
+     if(visible&&cell&&part.maxDistance!==undefined)visible=cell.box.distanceToPoint(eye)<(typeof part.maxDistance==='function'?part.maxDistance():part.maxDistance);
      if(visible&&tree){
       const mode=treeSettings.mode;
       const d=cell.box.distanceToPoint(eye);

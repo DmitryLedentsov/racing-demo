@@ -23,11 +23,11 @@ try{
   }catch(e){rows.push({id,error:String(e)});console.error(id,e);}
  }
  await writeFile(out+'/models.json',JSON.stringify(rows,null,2));
- assert.equal(rows.length,15);
+ assert.equal(rows.length,models.length);
  assert.ok(rows.every(r=>!r.error&&r.wheelCount===4&&r.profile),'Every model must load with four wheels and a physics profile');
  for(const row of rows)assert.ok(row.mats.every(m=>!m.map||m.uv),row.id+' textured mesh requires UVs');
  const byId=fragment=>rows.find(r=>r.id.includes(fragment)),material=(row,fragment)=>row.mats.find(m=>m.name.endsWith(fragment));
- const niva=byId('lada-niva/model.fbx'),subaru=byId('Subaru Impreza Free.fbx'),toyama=byId('Toyama.fbx');
+ const niva=byId('lada-niva_20К/model.fbx'),subaru=byId('Subaru Impreza Free.fbx'),toyama=byId('Toyama.fbx');
  assert.ok(material(niva,'niva_bodyshell').map&&material(niva,'niva_bodyshell').normal&&material(niva,'niva_bodyshell').ao);
  assert.ok(material(subaru,'livery').map&&material(subaru,'livery').roughness&&material(subaru,'livery').emit);
  assert.ok(material(toyama,'Body_Paint').map&&material(toyama,'Body_Paint').normal&&material(toyama,'Body_Paint').metalness);
@@ -36,7 +36,7 @@ try{
   const tire=material(row,'NG.001');assert.ok(tire.map&&tire.normal&&tire.roughness&&tire.cutout>0);
  }
  assert.equal(material(byId('/GT.fbx'),'cromo').map,false);
- assert.deepEqual(byId('/delthf.fbx').missingFiles,['reflections_1_env.jpg','ucb_bottom_height.jpg']);
+ assert.deepEqual(byId('delthf/delthf.fbx').missingFiles,['reflections_1_env.jpg','ucb_bottom_height.jpg']);
  assert.deepEqual(byId('SIWRX2004').missingFiles,['lines (nrml).png']);
  assert.ok(rows.every(r=>!r.mats.some(m=>!m.name&&/^(Headlights|Brakelights)$/.test(m.mesh))),'do not add floating fake lenses');
 }finally{await browser?.close();server.kill();}

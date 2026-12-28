@@ -1,3 +1,4 @@
+import {deriveChassisHull} from './chassis-hull.js';
 import {attachBodyWeather,createBodyWeather} from './body-weather.js';
 import {profileFor,vehicleSpecs} from './vehicle-specs.js?v=cars2';
 import {addImpalaGlass} from './racing-glass.js?v=wg1';
@@ -203,7 +204,9 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
   // Only release the old player car after the new model has passed validation.
   if(custom)beforeReplace?.(custom);
   for(let i=0;i<4;i++){const {m,c}=ordered[i];m.geometry.translate(-c.x,-c.y,-c.z);const pivot=new T.Group(),spin=new T.Group();spin.add(m);pivot.add(spin);newWheels.push(pivot);}
-  vehicle.configureGeometry({profile,width,length,radius,wheels:ordered.map(({c})=>({x:c.x,z:c.z}))});
+  const wheelBottom=Math.min(...ordered.map(({m,c})=>c.y-radii[wheelMeshes.indexOf(m)]));
+  const hull=deriveChassisHull(newBody.children,wheelBottom);
+  vehicle.configureGeometry({profile,width,length,radius,hull,wheels:ordered.map(({c})=>({x:c.x,z:c.z}))});
   // Match real lens positions, never the number plate or bumper.
   const lens=impala?findImpalaLampPositions(newBody):importedLampPositions(newBody);
   // Atlas-only imports still need headlights for night driving. Place the

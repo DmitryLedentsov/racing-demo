@@ -18,6 +18,7 @@ export function createNodeGraphics(renderer,scene,camera,setWorldStyle){
  const aa=new SceneAA(renderer,scene,camera,true,optics);
  const ao=createVehicleAO(renderer,scene,camera);
  const output=outputNodeMaterial(beauty.texture,1.13,beauty.texture,ao.texture),palette=displayNodeMaterial(display.texture,beauty.texture);
+ output.uniforms.forestGrade.value=scene.userData.forestMap?1:0;
  const bloom=new RoadBloom(output,true,true),quad=new QuadMesh(output);
  let hdr=true,style=1,lookIndex=0,resolutionScale=1,bloomMode='auto',resolutionMode='legacy',renderWidth=0,renderHeight=0;
  const fogDensity=scene.fog?.density||.006;

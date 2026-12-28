@@ -2,14 +2,14 @@ import {makeTrack,tileData} from './rural-data.js?v=physics-audit1';
 
 // Each district has a fixed track and asset catalog. The two consumers may
 // request a tile in either order. Never transfer a buffer owned by the cache.
-export function createTileProducer(){
- const track=makeTrack(),collision=new Map(),visual=new Map();
+export function createTileProducer(mapId='rural'){
+ const track=makeTrack(mapId),collision=new Map(),visual=new Map();
  function keep(map,key,value,limit){
   map.delete(key);map.set(key,value);
   if(map.size>limit)map.delete(map.keys().next().value);
  }
- function generate({tx,tz,treeCount,plantCount}){
-  const job=tileData(track,tx,tz,treeCount,plantCount);
+ function generate({tx,tz,treeCount,plantCount},physicsOnly=false){
+  const job=tileData(track,tx,tz,treeCount,plantCount,{physicsOnly});
   let result;
   do{result=job.next();}while(!result.done);
   return result.value;
@@ -19,8 +19,7 @@ export function createTileProducer(){
   const {key,id}=request;
   let data=collision.get(key);
   if(!data){
-   const tile=visual.get(key)??generate(request);
-   keep(visual,key,tile,12);
+   const tile=visual.get(key)??generate(request,true);
    data={grid:tile.grid.slice(),props:tile.props};
   }
   keep(collision,key,data,80);
@@ -36,8 +35,9 @@ export function createTileProducer(){
 }
 
 if(typeof self!=='undefined'&&typeof document==='undefined'){
- const producer=createTileProducer();
+ const producer=createTileProducer(new URL(self.location?.href??import.meta.url).searchParams.get('map'));
  let physics=null;
+ const physicsOnly=new URL(self.location?.href??import.meta.url).searchParams.has('physicsOnly');
  self.onmessage=({data})=>{
   if(data.type==='disconnect'){
    physics?.close();physics=null;return;
@@ -53,8 +53,9 @@ if(typeof self!=='undefined'&&typeof document==='undefined'){
    };
    return;
   }
+  if(physicsOnly)throw Error('Display work sent to collision-only worker');
   const tile=producer.forDisplay(data);
   const {p,uv,bl,norm,grid}=tile;
-  self.postMessage({key:data.key,tile},[p,uv,bl,norm,grid,...tile.treeLists,...tile.plantLists].map(a=>a.buffer));
+  self.postMessage({key:data.key,tile},[p,uv,bl,norm,grid,...(tile.shade?[tile.shade]:[]),...tile.treeLists,...tile.plantLists].map(a=>a.buffer));
  };
 }

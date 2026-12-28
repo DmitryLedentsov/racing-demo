@@ -1,3 +1,6 @@
+import {buildForestModels} from './forest-assets.js';
+import {createForestTreeBatches} from './forest-lod.js';
+import {createForestTerrain,createForestSky} from './forest-material.js';
 import {retireRenderObject} from './render-retirement.js';
 import {terrainNodeMaterial} from './terrain-node-material.js?v=drive3';
 import {RetroLambertNodeMaterial,retroStandardNodeMaterial} from './retro-node-materials.js?v=wg1';
@@ -120,7 +123,13 @@ function sky(scene,nodeMaterials=false){
  mesh.renderOrder=100;scene.add(mesh);return {mesh,prepareSky,probeSky:mat.uniforms.probeSky};
 }
 
-export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
+export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAsset=null){
+ const forest=track.mapId==='forest';
+ scene.userData.forestMap=forest;
+ if(forest&&!forestAsset)throw Error('Missing Northwood assets');
+ const models=forest?buildForestModels(forestAsset,nodeMaterials):null;
+ const forestTrees=forest?createForestTreeBatches(scene,models.trees,forestAsset.mobile):null;
+ let grassDistance=forest?(forestAsset.mobile?75:120):175;
  // All streamed chunks share this small, fixed material set.
  const worldMaterials=[];
  function sceneryMaterial(color,options){
@@ -132,46 +141,61 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
  function setWorldStyle(style){
   for(const m of worldMaterials)setClean(m,style===0);
   const mag=style===0?T.LinearFilter:T.NearestFilter;
-  for(const map of Object.values(tex))if(map.magFilter!==mag){
+  for(const map of Object.values(tex))if(!map.name?.startsWith('forest/')&&map.magFilter!==mag){
    map.magFilter=mag;map.needsUpdate=true;
   }
  }
- const groundMat=nodeMaterials?terrainNodeMaterial(tex,track.weather):terrainMaterial(tex,sceneryMaterial,track.weather);
- if(nodeMaterials)worldMaterials.push(groundMat);
+ const groundMat=forest?createForestTerrain(forestAsset.textures,track.weather,nodeMaterials,forestAsset.mobile):nodeMaterials?terrainNodeMaterial(tex,track.weather):terrainMaterial(tex,sceneryMaterial,track.weather);
+ if(nodeMaterials&&!forest)worldMaterials.push(groundMat);
  const Standard=nodeMaterials?retroStandardNodeMaterial:(p)=>new T.MeshStandardMaterial(p);
  const scenery=createSceneryBatches(scene);
  // Three updates camera matrices before this hook, including in review mode.
- const eye=new T.Vector3();
+ const eye=new T.Vector3(),lastView=new T.Matrix4(),lastProjection=new T.Matrix4();let cullCamera=null,cullFrame=-1,renderSerial=0;
+ function beginRenderFrame(){renderSerial++;}
  scene.onBeforeRender=(_renderer,_scene,camera)=>{
   if(!camera.layers.isEnabled(0))return;
-  const frustum=scenery.update(camera,Array.from(activePositions()));
+  // Reuse culling across passes of one game frame only when camera and both
+  // matrices are identical (cube cameras and jittered projections differ).
+  const frame=renderSerial||_renderer.info.render.frame;
+  if(cullCamera===camera&&cullFrame===frame&&lastView.equals(camera.matrixWorld)&&lastProjection.equals(camera.projectionMatrix))return;
+  cullCamera=camera;cullFrame=frame;lastView.copy(camera.matrixWorld);lastProjection.copy(camera.projectionMatrix);
+  const anchors=Array.from(activePositions());
+  const frustum=scenery.update(camera,anchors);
+  forestTrees?.update(camera,frustum,anchors);
   eye.setFromMatrixPosition(camera.matrixWorld);
   for(const chunk of chunks.values())chunk.updateTerrain(frustum,eye);
  };
- const trees=['PSX_Tree1','PSX_Tree2','PSX_Tree3','PSX_Tree4'].map(k=>makeMeshParts(meshData[k],tex,sceneryMaterial));
+ const trees=forest?models.trees:['PSX_Tree1','PSX_Tree2','PSX_Tree3','PSX_Tree4'].map(k=>makeMeshParts(meshData[k],tex,sceneryMaterial));
  // Keep the original close-up material; distant cutouts retain alpha, UVs and fog.
- for(const parts of trees)for(const part of parts){
+ if(!forest)for(const parts of trees)for(const part of parts){
   const m=part.m,crown=m.alphaTest>0;
   part.tree={crown,far:false};
   const cheap=new T.MeshBasicMaterial({map:m.map,color:new T.Color().setRGB(.60,.65,.76),side:m.side,alphaTest:m.alphaTest,fog:true});
   part.far={g:part.g,m:cheap,tree:{crown,far:true}};
  }
- const rock=makeMeshParts(meshData.PSX_Rock,tex,sceneryMaterial),log=makeMeshParts(meshData.PSX_Treetrunk,tex,sceneryMaterial);
- const plants=[['GrassMeadow',1.45,.64],['GrassShort',1.7,.30],['GrassTall',.85,.94],['GrassDry',1.3,.76],['meadowAtlas',1.15,.84],['flowerAtlas',1.1,.69],['longAtlas',1.05,.95],['Daisy',.65,.62],['Hazel',1.6,1.05],['Fern',.9,.55],['Buttercup',.68,.64]].map(([k,w,h])=>({g:plantGeometry(w,h),m:sceneryMaterial(0xffffff,{map:tex[k],alphaTest:.36,side:T.DoubleSide,emissive:0xffffff,emissiveMap:tex[k],emissiveIntensity:.13})}));
+ const rock=forest?models.rocks:makeMeshParts(meshData.PSX_Rock,tex,sceneryMaterial),log=forest?[]:makeMeshParts(meshData.PSX_Treetrunk,tex,sceneryMaterial);
+ if(forest)for(const p of rock.flat())p.maxDistance=forestAsset.mobile?120:175;
+ const oldPlants=[['GrassMeadow',1.45,.64],['GrassShort',1.7,.30],['GrassTall',.85,.94],['GrassDry',1.3,.76],['meadowAtlas',1.15,.84],['flowerAtlas',1.1,.69],['longAtlas',1.05,.95],['Daisy',.65,.62],['Hazel',1.6,1.05],['Fern',.9,.55],['Buttercup',.68,.64]].map(([k,w,h])=>({g:plantGeometry(w,h),m:sceneryMaterial(0xffffff,{map:tex[k],alphaTest:.36,side:T.DoubleSide,emissive:0xffffff,emissiveMap:tex[k],emissiveIntensity:.13})}));
+ const plants=forest?[...models.ferns.map(parts=>parts[0]),...oldPlants.slice(0,3)]:oldPlants;
+ if(forest)for(const p of plants){p.maxDistance=()=>grassDistance;p.m.color.multiplyScalar(.88);}
  const wood=sceneryMaterial(0xa6a09a,{map:tex[meshData.PSX_Treetrunk[0].texture]}),box=new T.BoxGeometry(1,1,1);
  const wall=sceneryMaterial(0xb3a38b,{map:tex[meshData.PSX_Treetrunk[0].texture]}),roof=sceneryMaterial(0x76504a,{map:tex.Gravel}),hayMat=sceneryMaterial(0xb7a06a,{map:tex.DryGround}),hayGeo=new T.CylinderGeometry(.68,.68,1.35,12).rotateZ(Math.PI/2),windowMat=Standard({color:0xffc182,emissive:0xffad59,emissiveIntensity:1.0}),doorMat=sceneryMaterial(0x4b4239,{map:tex[meshData.PSX_Treetrunk[0].texture]});
  const lampMat=Standard({color:0xffd5a2,emissive:0xffa65e,emissiveIntensity:2.1});
- const sun=new T.DirectionalLight(0xb1c8f2,1.25);sun.position.set(-80,100,60);scene.add(sun,new T.HemisphereLight(0xa7b9df,0x69734d,1.3));scene.fog=new T.FogExp2(0x282e40,.006);const {mesh:dome,prepareSky,probeSky}=sky(scene,nodeMaterials);
+ const sun=new T.DirectionalLight(forest?0xd4e3ec:0xb1c8f2,forest?1.14:1.25);
+ sun.position.set(-80,100,60);
+ scene.add(sun,new T.HemisphereLight(forest?0xc2d1d9:0xa7b9df,forest?0x525743:0x69734d,forest?1.22:1.3));
+ scene.fog=new T.FogExp2(forest?0x9aafb1:0x282e40,forest?(forestAsset.mobile?.012:.0095):.006);
+ const {mesh:dome,prepareSky,probeSky}=forest?createForestSky(scene):sky(scene,nodeMaterials);
  const distant=new T.Group();scene.add(distant);
  // Draw opaque hills after the terrain and cars, just before the sky.
  // Foreground depth rejects covered fragments in all three layers.
- for(let layer=0;layer<3;layer++){const N=180,p=[],ix=[],rad=235+layer*115,rs=seeded(555+layer);let phase=rs()*6;
+ for(let layer=0;layer<(forest?0:3);layer++){const N=180,p=[],ix=[],rad=235+layer*115,rs=seeded(555+layer);let phase=rs()*6;
   for(let i=0;i<=N;i++){const a=i/N*TAU,h=6+layer*7+9*Math.sin(a*4+phase)**2+5*Math.sin(a*9+phase)**2+rs()*1.5;p.push(Math.cos(a)*rad,-15,Math.sin(a)*rad,Math.cos(a)*rad,h,Math.sin(a)*rad);if(i<N){const k=i*2;ix.push(k,k+1,k+2,k+1,k+3,k+2);}}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(ix);const m=new T.MeshBasicMaterial({color:[0x1d2b2c,0x293449,0x35384b][layer],side:T.DoubleSide,fog:false});const mesh=new T.Mesh(g,m);mesh.renderOrder=80+layer;distant.add(mesh);}
  // A heightfield hit identifies the terrain exactly, including steep ramps.
  const physics=createRoadPhysics(world);
  track.isTerrain=physics.isTerrain;
- let racers=[],remote=false,onTerrainFailure=null;
+ let racers=[],remote=false,onTerrainFailure=null,collisionWorker=null;
  function setRacers(entries){
   if(entries===racers)return;
   racers=entries;if(!remote)physics.markDirty();
@@ -194,23 +218,27 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
   }
  }
  function connectPhysics(onFailure){
-  if(!worker||remote)throw Error('Terrain worker unavailable');
+  if(remote||typeof Worker==='undefined')throw Error('Terrain worker unavailable');
   const {port1,port2}=new MessageChannel();
   const seed=Array.from(chunks,([key,{grid,props}])=>({key,grid,props}));
-  worker.postMessage({type:'connect',port:port1,seed},[port1]);
   onTerrainFailure=onFailure;
+  try{
+   collisionWorker=new Worker(new URL('./rural-worker.js?v=northwood2&physicsOnly=1&map='+track.mapId,import.meta.url),{type:'module'});
+   collisionWorker.onerror=collisionWorker.onmessageerror=()=>{const fail=onTerrainFailure;if(fail)fail(Error('Collision tile worker failed'));};
+   collisionWorker.postMessage({type:'connect',port:port1,seed},[port1]);
+  }catch(e){collisionWorker?.terminate();collisionWorker=null;port1.close();port2.close();onTerrainFailure=null;throw e;}
   switchOwnership(true);
   return port2;
  }
  function disconnectPhysics(){
   onTerrainFailure=null;
   if(!remote)return;
-  worker?.postMessage({type:'disconnect'});
+  collisionWorker?.terminate();collisionWorker=null;
   switchOwnership(false);
  }
  function* activePositions(){for(const entry of racers)if(entry.active)yield entry.vehicle.current.p;}
  const chunks=new Map(),dummy=new T.Object3D(),lights=Array.from({length:3},()=>{const l=new T.PointLight(0xffbb79,0,25,1.8);scene.add(l);return l;});
- const shared=new Set([box,hayGeo,...trees.flat().map(p=>p.g),...rock.map(p=>p.g),...log.map(p=>p.g),...plants.map(p=>p.g)]);
+ const shared=new Set([box,hayGeo,...trees.flat(2).map(p=>p.g),...rock.flat().map(p=>p.g),...log.map(p=>p.g),...plants.map(p=>p.g)]);
  const propsParts=[wood,lampMat,wall,doorMat,windowMat].map(m=>({g:box,m}));
  propsParts.push({g:hayGeo,m:hayMat});
  function batch(part,list,sources,cells){
@@ -254,25 +282,34 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
   g.setAttribute('uv',new T.BufferAttribute(uv,2));
   g.setAttribute('surfaceBlend',new T.BufferAttribute(bl,3));
   g.setAttribute('normal',new T.BufferAttribute(norm,3));
+  if(forest)g.setAttribute('forestShade',new T.BufferAttribute(data.shade,1));
   g.computeBoundingSphere();
   const ground=new T.Mesh(g,groundMat);ground.receiveShadow=true;group.add(ground);
-  const updateTerrain=createTerrainLOD(ground);
+  const updateTerrain=createTerrainLOD(ground,forest?{distances:[92,178],preserveRoad:true}:undefined);
   yield;
   for(const [x,y,z,length,angle] of roofs){
    const m=new T.Mesh(box,roof);m.scale.set(3.05,.17,length);
    m.position.set(x,y,z);m.rotation.z=angle;group.add(m);
   }
   for(const args of signs){sign(group,posts,...args);yield;}
-  const sources=[],cells=new Map(),treeCells=new Map();
-  for(let i=0;i<trees.length;i++){for(const p of trees[i]){batch(p,treeLists[i],sources,treeCells);yield;batch(p.far,treeLists[i],sources,treeCells);yield;}}
-  for(const p of rock){batch(p,rocks,sources);yield;}for(const p of log){batch(p,logs,sources);yield;}
+  const sources=[],cells=new Map(),treeCells=new Map(),forestSources=[];
+  if(forest){
+   for(let i=0;i<trees.length;i++){if(treeLists[i].length)forestSources.push(forestTrees.add(i,treeLists[i]));yield;}
+   const lists=rock.map(()=>[]);
+   for(let i=0;i<rocks.length;i++)lists[i%rock.length].push(rocks[i]);
+   const rockCells=new Map();
+   for(let i=0;i<rock.length;i++)for(const p of rock[i]){batch(p,lists[i],sources,rockCells);yield;}
+  }else{
+   for(let i=0;i<trees.length;i++){for(const p of trees[i]){batch(p,treeLists[i],sources,treeCells);yield;batch(p.far,treeLists[i],sources,treeCells);yield;}}
+   for(const p of rock){batch(p,rocks,sources);yield;}for(const p of log){batch(p,logs,sources);yield;}
+  }
   const detail=[];for(let i=0;i<plants.length;i++){const m=batch(plants[i],plantLists[i],sources,cells);if(m){detail.push(m);m.visible=false;}yield;}
   const lists=[posts.concat(fences),heads,barns,doors,windows,hay];
   for(let i=0;i<lists.length;i++){batch(propsParts[i],lists[i],sources);yield;}
   group.updateMatrixWorld(true);
   group.traverse(o=>{o.matrixAutoUpdate=o.matrixWorldAutoUpdate=false;});
   scene.add(group);
-  const chunk={group,updateTerrain,lights:localLights,tx,tz,detail,sources,positions:p,grid,props};
+  const chunk={group,updateTerrain,lights:localLights,tx,tz,detail,sources,forestSources,positions:p,grid,props};
   chunks.set(key,chunk);
   if(!remote)install(key,chunk);
  }
@@ -281,6 +318,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
   chunks.delete(key);
   scene.remove(c.group);
   if(!remote)yield* physics.removeTile(key);
+  for(const remove of c.forestSources)remove();
   for(const source of c.sources)retireRenderObject(source);
   for(const o of [...c.group.children]){
    retireRenderObject(o);
@@ -294,12 +332,11 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
  let worker=null,inFlight=null,ready=null;
  function stopWorker(){
   worker?.terminate();worker=null;inFlight=null;
-  const fail=onTerrainFailure;
-  if(fail)queueMicrotask(()=>{if(fail===onTerrainFailure)fail(Error('Terrain worker failed'));});
+  // A display worker failure must not stop collision streaming. Its bounded main-thread fallback is independent.
  }
  if(typeof Worker!=='undefined'){
   try{
-   worker=new Worker(new URL('./rural-worker.js?v=physics-audit1',import.meta.url),{type:'module'});
+   worker=new Worker(new URL('./rural-worker.js?v=northwood2&map='+track.mapId,import.meta.url),{type:'module'});
    worker.onerror=worker.onmessageerror=stopWorker;
    worker.onmessage=({data})=>{
     inFlight=null;
@@ -367,7 +404,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
     catch{stopWorker();}
    }
    // A stalled worker or a synchronous replay must never starve terrain.
-   if(remote||(inFlight&&++inFlight.wait<=12))return false;
+   if(inFlight&&++inFlight.wait<=12)return false;
   }
   const p=pending.shift();
   job={key:p.key,it:createChunk(p.tx,p.tz,data)};
@@ -394,12 +431,12 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
   while((!restart||job||cleanup||pending.some(local))&&stepJob(true)){}
   physics.flushProps();refreshDetail(x,z);
  }
- let grassDistance=175,detailX=0,detailZ=0;
+ let detailX=0,detailZ=0;
  function refreshDetail(x,z){
   detailX=x;detailZ=z;
   for(const c of chunks.values()){
    const d=Math.hypot((c.tx+.5)*TILE-x,(c.tz+.5)*TILE-z);
-   for(const m of c.detail)m.visible=d<grassDistance;
+   for(const m of c.detail)m.visible=d<grassDistance+(forest&&grassDistance>0?TILE*.72:0);
   }
  }
  function setGrassDistance(m){grassDistance=m;refreshDetail(detailX,detailZ);}
@@ -410,5 +447,5 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
   pump();
  }
  function updateLights(p,replan=true){if(replan)plan(p.z,p.x,true);refreshDetail(p.x,p.z);dome.position.copy(p);distant.position.set(p.x,0,p.z);const a=[...chunks.values()].flatMap(c=>c.lights).sort((a,b)=>(a.x-p.x)**2+(a.z-p.z)**2-((b.x-p.x)**2+(b.z-p.z)**2));lights.forEach((l,i)=>{if(!a[i]){l.intensity=0;return;}l.position.set(a[i].x,a[i].y,a[i].z);l.intensity=83;});}
- stream(track.spawn.z,track.spawn.x);return {keyLight:sun,setWorldStyle,prepareSky,probeSky,connectPhysics,disconnectPhysics,setRacers,setGrassDistance,setTrees:scenery.setTrees,get treeSettings(){return scenery.treeSettings;},get treeStats(){return scenery.treeStats;},groundHeight,updateLights,updateStreaming,stream,plan,pump,get streaming(){return {...stats,remote,activeProps:physics.activeProps,grassDistance,worker:!!worker,pending:pending.length+(job?1:0)+(cleanup?1:0)+retire.length+(!remote&&physics.pending?1:0),retiring:retire.length,loaded:chunks.size};},chunkCount:()=>chunks.size,assetInfo:{trees:trees.length,plants:plants.length,textures:Object.keys(tex).length},get sceneInfo(){return {tiles:chunks.size,objects:[...chunks.values()].reduce((s,c)=>s+c.group.children.length+c.sources.length,0)}}};
+ stream(track.spawn.z,track.spawn.x);return {mapId:track.mapId,beginRenderFrame,keyLight:sun,setWorldStyle,prepareSky,probeSky,connectPhysics,disconnectPhysics,setRacers,setGrassDistance,setTrees:forest?forestTrees.setTrees:scenery.setTrees,get treeSettings(){return (forest?forestTrees:scenery).treeSettings;},get treeStats(){return (forest?forestTrees:scenery).treeStats;},groundHeight,updateLights,updateStreaming,stream,plan,pump,get streaming(){return {...stats,remote,activeProps:physics.activeProps,grassDistance,worker:!!worker,collisionWorker:!!collisionWorker,pending:pending.length+(job?1:0)+(cleanup?1:0)+retire.length+(!remote&&physics.pending?1:0),retiring:retire.length,loaded:chunks.size};},chunkCount:()=>chunks.size,assetInfo:{trees:trees.length,plants:plants.length,textures:Object.keys(tex).length},get sceneInfo(){return {tiles:chunks.size,objects:[...chunks.values()].reduce((s,c)=>s+c.group.children.length+c.sources.length,0)}}};
 }

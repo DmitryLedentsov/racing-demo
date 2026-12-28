@@ -1,3 +1,4 @@
+import {normalizeMap} from './map-catalog.js';
 import {createAirflow} from './airflow.js';
 import {surfaces,weatherSurface,createSurfaceWeather,blendSurfaces} from './surface-physics.js?v=physics-audit1';
 
@@ -17,23 +18,32 @@ export function seeded(n){let s=n|0;return ()=>{s=s+0x6d2b79f5|0;let t=Math.imul
 function hash(n){return seeded(n*7919+9431)();}
 function noise(x){const i=Math.floor(x),f=x-i;return mix(hash(i)*2-1,hash(i+1)*2-1,f*f*(3-2*f));}
 function field(x,z){return Math.sin(x*.038+z*.017)*.44+Math.sin(z*.049-x*.021)*.33+Math.sin(x*.091+z*.065)*.23;}
-export function makeTrack(){
- function center(z){return 21*Math.sin(z*.008)+11*Math.sin(z*.016+1.4)+7*noise(z/150);}
+export function makeTrack(map='rural'){
+ const mapId=normalizeMap(map),forest=mapId==='forest';
+ function center(z){if(forest)return 24*Math.sin(z*.012)+12*Math.sin(z*.028+.5)+13*Math.sin(z*.004)+4*noise(z/150);return 21*Math.sin(z*.008)+11*Math.sin(z*.016+1.4)+7*noise(z/150);}
  function slope(z){return (center(z+.2)-center(z-.2))/.4;}
  // Branches are a deterministic chain of split/rejoin route pairs. Both paths
  // are continuous at segment boundaries and share the same junction elevation.
- function branch(z){const id=Math.floor((z-12)/PERIOD),t=(z-12-id*PERIOD)/PERIOD,sign=id%2===0?1:-1;const spread=(39+hash(id+81)*19)*Math.pow(Math.sin(Math.PI*t),2);return center(z)+sign*spread*(.91+.09*Math.sin(t*TAU+id));}
+ function branch(z){const id=Math.floor((z-12)/PERIOD),t=(z-12-id*PERIOD)/PERIOD,sign=id%2===0?1:-1;const spread=(forest?26+hash(id+81)*12:39+hash(id+81)*19)*Math.pow(Math.sin(Math.PI*t),2);return center(z)+sign*spread*(.91+.09*Math.sin(t*TAU+id));}
  function branchSlope(z){return (branch(z+.2)-branch(z-.2))/.4;}
  function edge(x,z){return (x-center(z))/Math.sqrt(1+slope(z)**2);}
  function branchEdge(x,z){return (x-branch(z))/Math.sqrt(1+branchSlope(z)**2);}
- function profile(z){return {center:center(z),branch:branch(z),invMain:1/Math.sqrt(1+slope(z)**2),invBranch:1/Math.sqrt(1+branchSlope(z)**2),width:ROAD+.42*Math.sin(z*.041)+.25*Math.sin(z*.015),branchWidth:2.65+.28*Math.sin(z*.027),elev:elevation(z),feature:feature(z)};}
+ function profile(z){return {center:center(z),branch:branch(z),invMain:1/Math.sqrt(1+slope(z)**2),invBranch:1/Math.sqrt(1+branchSlope(z)**2),width:(forest?3.25:ROAD)+.42*Math.sin(z*.041)+.25*Math.sin(z*.015),branchWidth:(forest?2.45:2.65)+.28*Math.sin(z*.027),elev:elevation(z),feature:feature(z)};}
  function roadInfo(x,z,p=profile(z)){const e=(x-p.center)*p.invMain,be=(x-p.branch)*p.invBranch,a=Math.abs(e)-p.width,b=Math.abs(be)-p.branchWidth;return {distance:Math.min(a,b),branch:b<a,offset:b<a?be:e,mainDistance:a,branchDistance:b};}
  function bump(z,c,w){const t=(z-c)/w;return Math.abs(t)<1?Math.pow(Math.cos(t*Math.PI*.5),2):0;}
  // Long hills and broad dips cross the route network. Local compact ramps
  // alternate between the two roads, allowing a smoother detour at the split.
- function elevation(z){const id=Math.floor(z/205),u=z-id*205;return 2.8*Math.sin(z*.006)+1.2*Math.sin(z*.019)+.55*Math.sin(z*.036)+(3.1+hash(id+113)*1.8)*bump(u,62,43)-(1.45+hash(id+19)*.9)*bump(u,174,25);}
- function feature(z){const id=Math.floor(z/205),u=z-id*205,c=130+hash(id+227)*9,t=u-c;const width=t<0?13:7.5;return {ramp:(1.25+hash(id+57)*.48)*bump(t,0,width),branch:id%2!==0};}
+ function elevation(z){if(forest)return 5.2*Math.sin(z*.007)+2.4*Math.sin(z*.025)+3.6*Math.sin(z*.003);const id=Math.floor(z/205),u=z-id*205;return 2.8*Math.sin(z*.006)+1.2*Math.sin(z*.019)+.55*Math.sin(z*.036)+(3.1+hash(id+113)*1.8)*bump(u,62,43)-(1.45+hash(id+19)*.9)*bump(u,174,25);}
+ function feature(z){if(forest)return {ramp:0,branch:false};const id=Math.floor(z/205),u=z-id*205,c=130+hash(id+227)*9,t=u-c;const width=t<0?13:7.5;return {ramp:(1.25+hash(id+57)*.48)*bump(t,0,width),branch:id%2!==0};}
  function height(x,z,p=profile(z),ri=roadInfo(x,z,p)){
+  if(forest){
+   const d=ri.distance,o=ri.offset, side=(x-p.center)*p.invMain;
+   const rut=-.045*Math.exp(-Math.pow((Math.abs(o)-1.05)/.48,2));
+   const road=p.elev+.027*Math.sin(z*.77+x*.35)+.022*Math.sin(z*1.25-x*.42)+.035*Math.sin(z*.23)+rut-.004*Math.min(Math.abs(o),4)**2;
+   const rise=-Math.tanh(side/16)*(6.1+2.1*Math.sin(z*.019));
+   const relief=rise+3.2*Math.sin(z*.031+x*.027)+2.6*Math.sin(z*.014-x*.064)+.85*Math.sin(x*.16+z*.13)+.18*Math.sin(x*.84+z*.79);
+   return road+smooth(.65,12,d)*relief;
+  }
   const g=smooth(.2,12,ri.distance);
   const rut=-.035*Math.exp(-Math.pow((Math.abs(ri.offset)-.91)/.45,2));
   const rough=.023*Math.sin(z*.87+x*.19)+.018*Math.sin(z*1.17-x*.31)+.025*Math.sin(z*.57+x*.52);
@@ -53,12 +63,43 @@ export function makeTrack(){
   const noisy=r.distance+.14*Math.sin(x*2.7+z*1.9)+.12*Math.sin(z*3.1);
   const verge=smooth(-.32,1.12,noisy);
   if(verge===1)return sample(surfaces.grass);
+  if(forest){const road=sample(surfaces.gravel),surface=verge===0?road:blendSurfaces(road,sample(surfaces.grass),verge);if(weather.override==='auto'&&weather.cover>.15&&surface.particle==='dust')surface.particle='mud';return surface;}
   const branchBlend=smooth(-1,1,r.mainDistance-r.branchDistance);
   const road=branchBlend===0?sample(surfaces.dirt):branchBlend===1?sample(surfaces.gravel):blendSurfaces(sample(surfaces.dirt),sample(surfaces.gravel),branchBlend);
   return verge===0?road:blendSurfaces(road,sample(surfaces.grass),verge);
  }
  function spawnAt(z,x){const useBranch=Number.isFinite(x)&&Math.abs(branchEdge(x,z))<Math.abs(edge(x,z));return {x:useBranch?branch(z):center(z),z,yaw:Math.atan2(useBranch?branchSlope(z):slope(z),1)};}
- return {center,slope,branch,branchSlope,profile,feature,roadInfo,edge,height,surface,weather,air,spawnAt,spawn:spawnAt(4),period:PERIOD};
+ return {mapId,center,slope,branch,branchSlope,profile,feature,roadInfo,edge,height,surface,weather,air,spawnAt,spawn:spawnAt(4),period:PERIOD};
+}
+
+// One stateless candidate per global 6m cell; physics and render use the
+// same placement, and neighbouring chunks can sample the same canopy.
+function forestTreeAt(track,gx,gz,treeCount){
+ const r=seeded(gx*73856093^gz*19349663^9287);
+ const x=(gx+.5)*6+(r()-.5)*3.1,z=(gz+.5)*6+(r()-.5)*3.1;
+ const d=track.roadInfo(x,z).distance,choice=r(),type=treeCount<5?Math.min(treeCount-1,Math.floor(choice*treeCount)):(choice<.57?3+Math.floor(r()*2):Math.floor(r()*3)),fir=type>=3;
+ const size=fir?13+r()*8:16+r()*8,chance=.79+.17*smooth(-.5,.7,field(x,z)),yaw=r()*TAU,wide=.88+r()*.24;
+ if(d<(fir?3.9:1.75)||r()>chance)return null;
+ return {x,z,type,fir,size,yaw,wide};
+}
+function* forestShade(track,tx,tz,treeCount){
+ const n=SEG+1,delta=TILE/SEG,x0=tx*TILE,z0=tz*TILE,shade=new Float32Array(n*n).fill(1);
+ // Include the two-cell halo: every shared boundary vertex receives exactly
+ // the same ordered set of world-space shadow stamps, with no texture pass.
+ for(let gz=tz*12-2;gz<(tz+1)*12+2;gz++){for(let gx=tx*12-2;gx<(tx+1)*12+2;gx++){
+  const t=forestTreeAt(track,gx,gz,treeCount);if(!t)continue;
+  const radius=t.fir?3.7+t.size*.12:2.9+t.size*.11;
+  const x=t.x+.9,z=t.z-.55;
+  const i0=Math.max(0,Math.ceil((x-radius-x0)/delta)),i1=Math.min(SEG,Math.floor((x+radius-x0)/delta)),j0=Math.max(0,Math.ceil((z-radius-z0)/delta)),j1=Math.min(SEG,Math.floor((z+radius-z0)/delta));
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+   const dx=x0+i*delta-x,dz=z0+j*delta-z,dist=Math.hypot(dx,dz)/radius;
+   if(dist<1){const a=(1-dist*dist)**2;const core=(1-smooth(.5,2.1,Math.hypot(x0+i*delta-t.x,z0+j*delta-t.z)));
+    shade[j*n+i]*=1-.30*a-.23*core;}
+  }
+ }
+ if(gz%2===0)yield;
+ }
+ for(let i=0;i<shade.length;i++)shade[i]=Math.max(.38,shade[i]);return shade;
 }
 
 // Rapier uses column-major heights. Rendering uses row-major vertices.
@@ -76,13 +117,65 @@ export function* tileData(track,tx,tz,treeCount,plantCount,{physicsOnly=false}={
     if(i<0||j<0||i>SEG||j>SEG)continue;
     grid[i*n+j]=y;if(physicsOnly)continue;
     const k=j*n+i,f=field(x,z),noisy=ri.distance+.14*Math.sin(x*2.7+z*1.9)+.12*Math.sin(z*3.1);
-    p.set([x,y,z],k*3);uv.set([x/2.7,z/2.7],k*2);bl.set([1-smooth(-.32,1.12,noisy),ri.branch?.84:.19+.14*Math.sin(z*.08),smooth(-.4,.62,f)],k*3);
+    p.set([x,y,z],k*3);uv.set([x/2.7,z/2.7],k*2);if(track.mapId==='forest'){
+     const rut=Math.exp(-Math.pow((Math.abs(ri.offset)-1.02)/.64,2));
+     const mud=smooth(.05,.94,.13+rut*.62+.24*Math.sin(z*.14+x*.17)+.18*Math.sin(z*.055));
+     const bank=smooth(2,7,ri.distance)*( .22+.46*smooth(-.25,.6,f)) + (1-smooth(.4,4.2,ri.distance))*.85;
+     bl.set([1-smooth(-.32,1.12,noisy),mud,Math.min(1,bank)],k*3);
+    }else bl.set([1-smooth(-.32,1.12,noisy),ri.branch?.84:.19+.14*Math.sin(z*.08),smooth(-.4,.62,f)],k*3);
    }
    if((j+1)%2===0)yield;
   }
   if(!physicsOnly)for(let j=0;j<n;j++){for(let i=0;i<n;i++){const k=(j+1)*stride+i+1,dx=heights[k-1]-heights[k+1],dz=heights[k-stride]-heights[k+stride],dy=2*delta,len=Math.hypot(dx,dy,dz);norm.set([dx/len,dy/len,dz/len],(j*n+i)*3);}if(j%4===0)yield;}
   const treeLists=Array.from({length:treeCount},()=>[]),plantLists=Array.from({length:plantCount},()=>[]),rocks=[],logs=[],fences=[],posts=[],heads=[],barns=[],roofs=[],doors=[],windows=[],hay=[];
   const solid=(x,y,z,rad,h)=>{props.push({x,y:y+h*.5,z,half:h*.5,rad});};
+  if(track.mapId==='forest'){
+   // Tile-local interpolation is identical to the Rapier heightfield. Every
+   // model and collider shares the same position, including on steep banks.
+   function ground(x,z){
+    const u=Math.min(SEG,Math.max(0,(x-x0)/delta)),v=Math.min(SEG,Math.max(0,(z-z0)/delta)),i=Math.min(SEG-1,Math.max(0,Math.floor(u))),j=Math.min(SEG-1,Math.max(0,Math.floor(v)));
+    const a=u-i,b=v-j,idx=i*n+j,A=grid[idx],B=grid[idx+n],C=grid[idx+1],D=grid[idx+n+1];
+    return a+b<=1?A*(1-a-b)+B*a+C*b:D*(a+b-1)+B*(1-b)+C*(1-a);
+   }
+   // Grid jitter cannot overlap a neighbouring tile's tree at its boundary.
+   // Preserve the main road, alternate route and collision-free verge.
+   for(let j=0;j<12;j++){for(let i=0;i<12;i++){
+    const t=forestTreeAt(track,tx*12+i,tz*12+j,treeCount);if(!t)continue;
+    const {x,z,type,fir,size:s,yaw,wide}=t;
+    // The authored root flare is wider than its pivot. Sample its footprint
+    // and bury the downhill roots, instead of leaving them suspended.
+    const rad=s*(fir?.034:.056);
+    let y=ground(x,z);
+    for(let k=0;k<8;k++){const a=k*TAU/8;y=Math.min(y,ground(x+rad*Math.cos(a),z+rad*Math.sin(a)));}
+    y-=.10;
+    treeLists[type].push([x,y,z,s*wide,s,s,yaw]);
+    solid(x,y,z,.16+s*.011,s*.75);
+   }yield;}
+   // Scatter individual rocks, with larger exposed outcrops on the high bank.
+   for(let i=0;i<118;i++){
+    const x=x0+1+r()*(TILE-2),z=z0+1+r()*(TILE-2),d=track.roadInfo(x,z).distance;
+    const bank=x<track.center(z),s=d<18&&bank?.65+r()*2.9:.32+r()*1.25,a=r()*TAU;
+    if(d<.6+s*.55||r()>(d<15?.88:.26))continue;
+    const y=Math.min(ground(x,z),ground(x+s*.34,z),ground(x-s*.34,z),ground(x,z+s*.34),ground(x,z-s*.34))-.025;
+    rocks.push([x,y,z,s,s,s,a]);if(s>1.05)solid(x,y,z,s*.36,s*.48);
+    if(i%15===0)yield;
+   }
+   // Ferns and small grass clumps only; no farmland props on this map.
+   // A reduced density off the shoulder saves fill rate in the forest.
+   if(!physicsOnly)for(let i=0;i<490;i++){
+    const x=x0+r()*TILE,z=z0+r()*TILE,d=track.roadInfo(x,z).distance,type=Math.floor(r()*plantCount),s=.68+r()*.9,a=r()*TAU;
+    if(d<.40||r()>(d<9?.85:.19))continue;
+    if(!physicsOnly)plantLists[type].push([x,ground(x,z)-.025,z,s,s,s,a]);
+    if(i%30===0)yield;
+   }
+   if(!physicsOnly)for(let i=0;i<195;i++){
+    const z=z0+r()*TILE,pr=track.profile(z);
+    const x=pr.center+(r()<.5?-1:1)*(pr.width+.85+r()*5.0)/pr.invMain;
+    const d=track.roadInfo(x,z,pr).distance,type=Math.floor(r()*plantCount),s=.49+r()*.70,a=r()*TAU;
+    if(x>=x0&&x<x0+TILE&&d>.45&&d<6.0)plantLists[type].push([x,ground(x,z)-.025,z,s,s,s,a]);
+    if(i%30===0)yield;
+   }
+  }else{
   // A repeated but non-uniform sequence of roadside scenes, groves and open pasture.
   // Candidate locations are deterministic in each tile; minimum spacing avoids
   // a thicket of overlapping trunks. Roads remain clear on either branch.
@@ -102,7 +195,7 @@ export function* tileData(track,tx,tz,treeCount,plantCount,{physicsOnly=false}={
   if(r()<.42){const x=x0+10+r()*(TILE-20),z=z0+10+r()*(TILE-20),d=track.roadInfo(x,z).distance;if(d>8){const y=track.height(x,z),s=.8+r()*.7;logs.push([x,y,z,s,s,s,r()*TAU]);}}
   yield;
   // Short farm fences form obstacles with deliberate openings, not corridor walls.
-  if(r()<.6){const z=z0+10+r()*(TILE-20),x=x0+10+r()*(TILE-20),a=r()*TAU;for(let i=0;i<6;i++){const px=x+Math.sin(a)*i*2.0,pz=z+Math.cos(a)*i*2.0;if(px>=x0+TILE-1||px<=x0+1||pz>=z0+TILE-1||pz<=z0+1||track.roadInfo(px,pz).distance<5)continue;const y=track.height(px,pz);posts.push([px,y+.53,pz,.14,1.06,.14,a]);solid(px,y,pz,.095,.85);if(i<5&&track.roadInfo(px+Math.sin(a)*2,pz+Math.cos(a)*2).distance>5){const x2=px+Math.sin(a)*2,z2=pz+Math.cos(a)*2,yy=(y+track.height(x2,z2))*.5;for(const h of [.37,.76])fences.push([(px+x2)*.5,yy+h,(pz+z2)*.5,.11,.14,2,a]);props.push({x:(px+x2)*.5,y:yy+.48,z:(pz+z2)*.5,box:[.07,.41,1],angle:a,friction:.55});}}}
+  if(r()<.6){const z=z0+10+r()*(TILE-20),x=x0+10+r()*(TILE-20),a=r()*TAU;for(let i=0;i<6;i++){const px=x+Math.sin(a)*i*2.0,pz=z+Math.cos(a)*i*2.0;if(px>=x0+TILE-1||px<=x0+1||pz>=z0+TILE-1||pz<=z0+1||track.roadInfo(px,pz).distance<5)continue;const y=track.height(px,pz);posts.push([px,y+.53,pz,.14,1.06,.14,a]);solid(px,y,pz,.095,.85);if(i<5&&track.roadInfo(px+Math.sin(a)*2,pz+Math.cos(a)*2).distance>5){const x2=px+Math.sin(a)*2,z2=pz+Math.cos(a)*2,yy=(y+track.height(x2,z2))*.5;for(const h of [.37,.76]){fences.push([(px+x2)*.5,yy+h,(pz+z2)*.5,.11,.14,2,a]);props.push({x:(px+x2)*.5,y:yy+h,z:(pz+z2)*.5,box:[.055,.07,1],angle:a,friction:.55});}}}}
   yield;
   // Farmstead landmarks: timber outbuilding, pitched roof, lit window,
   // hay bales and a short fence. One side stays open for cross-country shortcuts.
@@ -124,6 +217,7 @@ export function* tileData(track,tx,tz,treeCount,plantCount,{physicsOnly=false}={
   // Sign and a warm lamp at the approach to each split.
   for(let id=Math.floor((z0-12)/PERIOD)-1;id<=Math.ceil((z0+TILE-12)/PERIOD);id++){const z=12+id*PERIOD+25,side=id%2===0?1:-1,x=track.center(z)-side*5.1;if(x<x0||x>=x0+TILE||z<z0||z>=z0+TILE)continue;signs.push([x,z,side]);const y=track.height(x,z);posts.push([x-1.1,y+2.55,z,.15,5.1,.15,0]);heads.push([x-1.1,y+5.14,z,.31,.22,.35,0]);localLights.push({x:x-1.1,y:y+5,z});}
 
+ } // original rural map placements
  if(physicsOnly)return {grid,props};
  // Transfer vegetation as ready-to-copy, column-major instance matrices.
  // Each placement has translation, yaw about Y and three scale factors.
@@ -142,6 +236,7 @@ export function* tileData(track,tx,tz,treeCount,plantCount,{physicsOnly=false}={
    yield;
   }
  }
- return {p,uv,bl,norm,grid,props,localLights,signs,treeLists,plantLists,
+ const shade=track.mapId==='forest'?yield* forestShade(track,tx,tz,treeCount):null;
+ return {p,uv,bl,norm,grid,props,...(shade?{shade}:{}),localLights,signs,treeLists,plantLists,
   rocks,logs,fences,posts,heads,barns,roofs,doors,windows,hay};
 }

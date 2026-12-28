@@ -83,7 +83,7 @@ function sceneColor(source,vehicleAO,useAO){
 }
 export function outputNodeMaterial(source,exposure=1.13,glow=source,ao=source){
  const tDiffuse=texture(source),toneMappingExposure=uniform(exposure);
- const roadGlow=uniformTexture(glow),glowAmount=uniform(0),inlinePalette=uniform(0),sharpness=uniform(0);
+ const roadGlow=uniformTexture(glow),glowAmount=uniform(0),inlinePalette=uniform(0),sharpness=uniform(0),forestGrade=uniform(0);
  const vehicleAO=uniformTexture(ao),useAO=uniform(false);
  const flatLens=new DataTexture(new Uint8Array([128,128,0,0]),1,1);flatLens.needsUpdate=true;
  const lensMap=uniformTexture(flatLens),lensEnabled=uniform(false);
@@ -123,10 +123,17 @@ export function outputNodeMaterial(source,exposure=1.13,glow=source,ao=source){
   If(useAO,()=>{c.rgb.mulAssign(vehicleAO.sample(uv()).r);});
   If(glowAmount.greaterThan(0),()=>{c.rgb.addAssign(roadGlow.sample(uv()).rgb.mul(glowAmount));});
   const result=vec4(sRGBTransferOETF(acesFilmicToneMapping(c.rgb,toneMappingExposure)),c.a).toVar();
+  If(forestGrade.greaterThan(0),()=>{
+   const l=luminance(result.rgb),contrast=l.sub(.5).mul(1.13).add(.5).clamp(0,1);
+   const graded=result.rgb.mul(contrast.div(max(.035,l)));
+   const cool=mix(graded,graded.mul(vec3(.92,1.025,1.045)),smoothstep(.20,.75,l).oneMinus().mul(.65));
+   const vignette=smoothstep(.35,.76,uv().sub(.5).mul(vec2(1,.85)).length()).mul(.065).oneMinus();
+   result.rgb.assign(mix(result.rgb,cool.mul(vignette).clamp(0,1),forestGrade));
+  });
   If(inlinePalette.greaterThan(0),()=>{result.assign(applyPalette(result.rgb.toVar(),inlinePalette,uv()));});
   return result;
  })();
- return material(fragment,{tDiffuse,toneMappingExposure,roadGlow,glowAmount,vehicleAO,useAO,inlinePalette,sharpness,lensMap,lensEnabled});
+ return material(fragment,{tDiffuse,toneMappingExposure,roadGlow,glowAmount,vehicleAO,useAO,inlinePalette,sharpness,forestGrade,lensMap,lensEnabled});
 }
 
 // Display-space FXAA and palette, matching NightshiftDisplay. The final

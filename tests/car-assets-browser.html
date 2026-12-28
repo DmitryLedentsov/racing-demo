@@ -22,7 +22,7 @@ renderer.toneMapping=T.ACESFilmicToneMapping;document.body.appendChild(renderer.
 const car=createCar(scene,vehicle),camera=new T.PerspectiveCamera(36,760/500,.1,100);
 const mats=(root)=>{const a=[];root.traverse(o=>{if(o.isMesh)for(const m of [o.material].flat())a.push({name:m.name,mesh:o.name,color:m.color.getHexString(),map:!!m.map,normal:!!m.normalMap,roughness:!!m.roughnessMap,metalness:!!m.metalnessMap,ao:!!m.aoMap,alpha:!!m.alphaMap,cutout:m.alphaTest,emit:!!m.emissiveMap,transparent:m.transparent,opacity:m.opacity,uv:!!o.geometry.attributes.uv,groups:o.geometry.groups.length});});return a;};
 window.modelNames=['impala','retro',...list.map(m=>m.id)];
-window.inspectModel=async id=>{
+window.inspectModel=async (id,draw=true)=>{
  const source=list.find(m=>m.id===id);
  const files=id==='impala'?[impalaFbx(),impalaAtlas()]:id==='retro'?retroCarFiles():[new File([await (await fetch(source.url)).blob()],source.name),...source.textures];
  const result=await car.loadModel(files,old=>{
@@ -33,8 +33,8 @@ window.inspectModel=async id=>{
  },id==='impala',source?.id);
  vehicle.reset();car.update(vehicle.pose(1),{gas:0,reverse:0,steer:0});
  const bounds=new T.Box3().setFromObject(car.root,true),center=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
- camera.position.copy(center).add(new T.Vector3(size.length()*.89,size.length()*.47,size.length()*1.08));camera.lookAt(center);renderer.render(scene,camera);
- return {id,...result,profile:vehicle.profile,mass:vehicle.mass,com:vehicle.body.localCom(),wheelCount:car.parts.wheels.length,dimensions:size.toArray(),mats:mats(car.root)};
+ camera.position.copy(center).add(new T.Vector3(size.length()*.89,size.length()*.47,size.length()*1.08));camera.lookAt(center);if(draw)renderer.render(scene,camera);
+ return {id,...result,profile:vehicle.profile,mass:vehicle.mass,com:vehicle.body.localCom(),wheelCount:car.parts.wheels.length,dimensions:size.toArray(),hullInfo:vehicle.hullInfo,geometry:vehicle.geometryConfig(),shape:vehicle.collider.shapeType(),mats:mats(car.root)};
 };
 window.ready=true;
 </script>

@@ -18,7 +18,7 @@ test('bundled FBX names select profiles without affecting arbitrary imports',()=
 test('every catalog FBX selects an explicit profile; generic names need context',()=>{
  const paths=JSON.parse(readFileSync(new URL('../assets/cars/catalog.json',import.meta.url)));
  const models=paths.filter(p=>/\.fbx$/i.test(p));
- assert.equal(models.length,13);
+ assert.equal(models.length,14);
  assert.ok(models.every(p=>profileFor(p)),models.filter(p=>!profileFor(p)).join(', '));
  assert.equal(profileFor('model.fbx'),null);assert.equal(profileFor('Car.fbx'),null);
  assert.equal(profileFor('model.fbx',[{name:'niva_bodyshell_albedo.jpg'}]),'niva');
