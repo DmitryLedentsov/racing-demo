@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>body{margin:0;background:#292d34}</style>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/webgpu":"../node_modules/three/build/three.webgpu.js","three/tsl":"../node_modules/three/build/three.tsl.js","three/addons/":"../node_modules/three/examples/jsm/","rapier":"../node_modules/rapier/rapier.mjs"}}</script>
+<script type="module">
+import * as T from 'three';
+import R from 'rapier';
+import {catalog} from '../car-catalog.js';
+import {createCar} from '../car.js';
+import {Vehicle} from '../vehicle.js';
+import {impalaFbx} from '../assets/impala-fbx-v1.js';
+import {impalaAtlas} from '../assets/impala-atlas-v1.js';
+import {retroCarFiles} from '../assets/retro-car-bundle-v3.js';
+await R.init();
+const list=catalog(await (await fetch('../assets/cars/catalog.json')).json());
+const world=new R.World({x:0,y:-9.81,z:0}), track={spawn:{x:0,z:0,yaw:0},height:()=>0,surface:()=>({grip:1})},vehicle=new Vehicle(world,track);
+const scene=new T.Scene();scene.background=new T.Color(0x46505c);
+scene.add(new T.HemisphereLight(0xfff6e8,0x8995ab,2.4));
+for(const [x,y,z,i] of [[4,7,5,3],[-5,4,-3,2]]){const light=new T.DirectionalLight(0xffffff,i);light.position.set(x,y,z);scene.add(light);}
+const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(760,500);renderer.setPixelRatio(1);
+renderer.toneMapping=T.ACESFilmicToneMapping;document.body.appendChild(renderer.domElement);
+const car=createCar(scene,vehicle),camera=new T.PerspectiveCamera(36,760/500,.1,100);
+const mats=(root)=>{const a=[];root.traverse(o=>{if(o.isMesh)for(const m of [o.material].flat())a.push({name:m.name,mesh:o.name,color:m.color.getHexString(),map:!!m.map,normal:!!m.normalMap,roughness:!!m.roughnessMap,metalness:!!m.metalnessMap,ao:!!m.aoMap,alpha:!!m.alphaMap,cutout:m.alphaTest,emit:!!m.emissiveMap,transparent:m.transparent,opacity:m.opacity,uv:!!o.geometry.attributes.uv,groups:o.geometry.groups.length});});return a;};
+window.modelNames=['impala','retro',...list.map(m=>m.id)];
+window.inspectModel=async id=>{
+ const source=list.find(m=>m.id===id);
+ const files=id==='impala'?[impalaFbx(),impalaAtlas()]:id==='retro'?retroCarFiles():[new File([await (await fetch(source.url)).blob()],source.name),...source.textures];
+ const result=await car.loadModel(files,old=>{
+  const textures=new Set();
+  for(const node of [old.body,...old.wheels])node.traverse(o=>{
+   if(o.isMesh){o.geometry.dispose();for(const m of [o.material].flat()){for(const k of ['map','normalMap','bumpMap','roughnessMap','metalnessMap','aoMap','alphaMap','emissiveMap'])if(m[k])textures.add(m[k]);m.dispose();}}
+  });for(const t of textures)t.dispose();
+ },id==='impala',source?.id);
+ vehicle.reset();car.update(vehicle.pose(1),{gas:0,reverse:0,steer:0});
+ const bounds=new T.Box3().setFromObject(car.root,true),center=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
+ camera.position.copy(center).add(new T.Vector3(size.length()*.89,size.length()*.47,size.length()*1.08));camera.lookAt(center);renderer.render(scene,camera);
+ return {id,...result,profile:vehicle.profile,mass:vehicle.mass,com:vehicle.body.localCom(),wheelCount:car.parts.wheels.length,dimensions:size.toArray(),mats:mats(car.root)};
+};
+window.ready=true;
+</script>

@@ -16,23 +16,35 @@ import java.io.ByteArrayInputStream;
 
 public final class MainActivity extends Activity {
     private WebView web;
-    private AssetServer server;
     private ValueCallback<Uri[]> chooser;
     private static final int PICK_FILES = 7001;
+    private static final String GAME_ORIGIN = "https://81-0-249-184.sslip.io:8443";
+    private static final String CDN_HOST = "cdn.jsdelivr.net";
+
+    private static boolean isGameOrigin(Uri uri) {
+        return "https".equalsIgnoreCase(uri.getScheme())
+            && "81-0-249-184.sslip.io".equalsIgnoreCase(uri.getHost())
+            && uri.getPort() == 8443 && uri.getUserInfo() == null;
+    }
+
+    private static boolean isDependencyCdn(Uri uri) {
+        return "https".equalsIgnoreCase(uri.getScheme())
+            && CDN_HOST.equalsIgnoreCase(uri.getHost())
+            && (uri.getPort() == -1 || uri.getPort() == 443)
+            && uri.getUserInfo() == null;
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         immersive();
         try {
-            server = new AssetServer(getAssets());
-            server.start();
-            final String origin = "https://81-0-249-184.sslip.io:8443";
             web = new WebView(this);
             web.setBackgroundColor(Color.rgb(24,19,21));
             WebView.setWebContentsDebuggingEnabled(false);
             WebSettings settings = web.getSettings();
             settings.setJavaScriptEnabled(true);
+            settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
             settings.setDomStorageEnabled(true);
             settings.setAllowFileAccess(false);
             settings.setAllowContentAccess(true);
@@ -44,12 +56,12 @@ public final class MainActivity extends Activity {
             web.setOverScrollMode(View.OVER_SCROLL_NEVER);
             web.setWebViewClient(new WebViewClient() {
                 @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                    return !request.getUrl().toString().startsWith(origin + "/");
+                    return !isGameOrigin(request.getUrl());
                 }
                 @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                     Uri uri = request.getUrl();
-                    if (("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) &&
-                        !uri.toString().startsWith(origin + "/")) {
+                    if (("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme())) &&
+                        !isGameOrigin(uri) && !isDependencyCdn(uri)) {
                         return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", java.util.Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
                     }
                     return null;
@@ -70,7 +82,14 @@ public final class MainActivity extends Activity {
                 }
             });
             setContentView(web);
-            web.loadUrl(origin + "/index.html");
+            web.clearCache(true);
+
+            // The game HTML, relative module imports and workers must share the HTTPS origin.
+            // No packaged HTML, local server or fallback to a previous loopback build.
+            // Version the entry for upgrades from older APKs.
+            final String startUrl = GAME_ORIGIN + "/index.html?android=2";
+            android.util.Log.i("Nightshift", "Loading URL: " + startUrl);
+            web.loadUrl(startUrl);
         } catch (Exception e) {
             TextView error = new TextView(this);
             error.setPadding(24,24,24,24);
@@ -91,7 +110,6 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (chooser != null) { chooser.onReceiveValue(null); chooser = null; }
         if (web != null) { web.destroy(); web = null; }
-        if (server != null) server.close();
         super.onDestroy();
     }
     @Override public void onBackPressed() {

@@ -1,5 +1,5 @@
 import {createAirflow} from './airflow.js';
-import {surfaces,weatherSurface,createSurfaceWeather} from './surface-physics.js?v=drive3';
+import {surfaces,weatherSurface,createSurfaceWeather,blendSurfaces} from './surface-physics.js?v=physics-audit1';
 
 // Shared by the module worker and the incremental fallback. Keep this file
 // independent of the DOM, import maps, Three and the physics WASM module.
@@ -27,7 +27,7 @@ export function makeTrack(){
  function edge(x,z){return (x-center(z))/Math.sqrt(1+slope(z)**2);}
  function branchEdge(x,z){return (x-branch(z))/Math.sqrt(1+branchSlope(z)**2);}
  function profile(z){return {center:center(z),branch:branch(z),invMain:1/Math.sqrt(1+slope(z)**2),invBranch:1/Math.sqrt(1+branchSlope(z)**2),width:ROAD+.42*Math.sin(z*.041)+.25*Math.sin(z*.015),branchWidth:2.65+.28*Math.sin(z*.027),elev:elevation(z),feature:feature(z)};}
- function roadInfo(x,z,p=profile(z)){const e=(x-p.center)*p.invMain,be=(x-p.branch)*p.invBranch,a=Math.abs(e)-p.width,b=Math.abs(be)-p.branchWidth;return {distance:Math.min(a,b),branch:b<a,offset:b<a?be:e};}
+ function roadInfo(x,z,p=profile(z)){const e=(x-p.center)*p.invMain,be=(x-p.branch)*p.invBranch,a=Math.abs(e)-p.width,b=Math.abs(be)-p.branchWidth;return {distance:Math.min(a,b),branch:b<a,offset:b<a?be:e,mainDistance:a,branchDistance:b};}
  function bump(z,c,w){const t=(z-c)/w;return Math.abs(t)<1?Math.pow(Math.cos(t*Math.PI*.5),2):0;}
  // Long hills and broad dips cross the route network. Local compact ramps
  // alternate between the two roads, allowing a smoother detour at the split.
@@ -45,7 +45,18 @@ export function makeTrack(){
   return road+g*hills;
  }
  const weather=createSurfaceWeather(),air=createAirflow();
- function surface(x,z,speed=0,r=roadInfo(x,z)){return weatherSurface(r.distance<.6?(r.branch?surfaces.gravel:surfaces.dirt):surfaces.grass,weather,x,z,speed);}
+ function surface(x,z,speed=0,r=roadInfo(x,z)){
+  const sample=base=>weatherSurface(base,weather,x,z,speed);
+  if(weather.override!=='auto'&&surfaces[weather.override])return sample(surfaces.dirt);
+  // Use the same noisy transition as the ground shader instead of switching
+  // the full grip/rolling resistance at a single invisible boundary.
+  const noisy=r.distance+.14*Math.sin(x*2.7+z*1.9)+.12*Math.sin(z*3.1);
+  const verge=smooth(-.32,1.12,noisy);
+  if(verge===1)return sample(surfaces.grass);
+  const branchBlend=smooth(-1,1,r.mainDistance-r.branchDistance);
+  const road=branchBlend===0?sample(surfaces.dirt):branchBlend===1?sample(surfaces.gravel):blendSurfaces(sample(surfaces.dirt),sample(surfaces.gravel),branchBlend);
+  return verge===0?road:blendSurfaces(road,sample(surfaces.grass),verge);
+ }
  function spawnAt(z,x){const useBranch=Number.isFinite(x)&&Math.abs(branchEdge(x,z))<Math.abs(edge(x,z));return {x:useBranch?branch(z):center(z),z,yaw:Math.atan2(useBranch?branchSlope(z):slope(z),1)};}
  return {center,slope,branch,branchSlope,profile,feature,roadInfo,edge,height,surface,weather,air,spawnAt,spawn:spawnAt(4),period:PERIOD};
 }

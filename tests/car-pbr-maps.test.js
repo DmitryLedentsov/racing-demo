@@ -14,3 +14,11 @@ test('matches tire height and does not borrow maps from other materials',()=>{
  const maps=findPbrMaps('RB1c_Tire_1k_Dif.jpg',files('RB1c_Tire_1k_Height.jpg','UCB_BOTTOM_nrm.png'));
  assert.equal(maps.bumpMap.name,'RB1c_Tire_1k_Height.jpg');assert.equal(maps.normalMap,null);
 });
+
+test('restores Toyama short suffix, Niva opacity and AO, Subaru emissive families',()=>{
+ const toyama=findPbrMaps('Toyama_D.png',files('Toyama_MET.png','Toyama_N.png','Toyama_Shadow.png'));
+ assert.equal(toyama.normalMap.name,'Toyama_N.png');assert.equal(toyama.metalnessMap.name,'Toyama_MET.png');
+ const niva=findPbrMaps('niva_glass_albedo.jpg',files('niva_glass_opacity.jpg','niva_glass_AO.jpg','niva_interior_AO.jpg'));
+ assert.equal(niva.alphaMap.name,'niva_glass_opacity.jpg');assert.equal(niva.aoMap.name,'niva_glass_AO.jpg');
+ assert.equal(findPbrMaps('Subaru_Impreza_livery_BaseColor.jpg',files('Subaru_Impreza_livery_Emissive.jpg')).emissiveMap.name,'Subaru_Impreza_livery_Emissive.jpg');
+});

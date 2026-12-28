@@ -81,7 +81,7 @@ export function setupGarage(bundled,load){
  async function choose(id,manual){
   if(busy)return;
   const source=manual||sources.get(id);
-  lock(true);status.textContent='Loading…';
+  lock(true);status.textContent='Loading…';status.title='';
   try{
    let files;
    if(source.files)files=await source.files();
@@ -90,11 +90,12 @@ export function setupGarage(bundled,load){
     if(!response.ok)throw Error('Cannot open '+source.name);
     files=[new File([await response.blob()],source.name),...source.textures];
    }
-   const result=await load(files);
+   const result=await load(files,source.url?source.id:null);
    current=id;
    if(manual)sources.set(id,manual);
    options();
    status.textContent=(result.label??source.label)+(result.missing?' · '+result.missing+' missing textures':'');
+   status.title=result.missingFiles?.join(', ')||'';
   }catch(err){
    select.value=current;status.textContent=err.message||'Cannot load car';
   }finally{lock(false);select.blur();input.blur();}

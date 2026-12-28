@@ -26,7 +26,7 @@ function looseWheel(world,vehicle,w,width){
  // Rapier cylinders point along Y. The FBX axle is local X.
  world.createCollider(R.ColliderDesc.cylinder(width,r).setRotation(new T.Quaternion().setFromAxisAngle(Z,-Math.PI/2))
   .setMass(19).setFriction(.87).setRestitution(.34),body);
- Object.assign(w,{detached:true,contact:false,load:0,compression:0,omega:0,slip:0,slipFiltered:0,launchSmoke:0,bump:0});
+ Object.assign(w,{detached:true,contact:false,load:0,compression:0,omega:0,slip:0,slipFiltered:0,launchSmoke:0,bump:0,groundSurface:null,rutDepth:0});
  return {vehicle,body,life:15};
 }
 

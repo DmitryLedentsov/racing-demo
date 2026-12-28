@@ -3,8 +3,8 @@ import {createBoundaryMaterial} from './effect-materials.js';
 import * as T from 'three';
 import R from 'rapier';
 import {createDamage} from './damage.js?v=rain2';
-import {createImpacts} from './impacts.js?v=mt09';
-import {Vehicle,steeringLimit} from './vehicle.js?v=air1';
+import {createImpacts} from './impacts.js?v=physics-audit1';
+import {Vehicle,steeringLimit} from './vehicle.js?v=cars2';
 import {clearance} from './race-core.js?v=drive3';
 import {createRaceSimulation} from './race-simulation.js?v=drive3';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),ZERO={gas:0,reverse:0,steer:0,hand:false};
@@ -41,7 +41,7 @@ export function createRace({world,track,scene,player,car,district,ui,initialFree
  for(let id=1;id<=5;id++){const vehicle=new Vehicle(world,track),view=car.createRival(vehicle,COLORS[id]);entries.push({id,name:NAMES[id],vehicle,view,active:true,input:ZERO,route:'main',pace:[0,.9,.45,0,-.55,-.9][id],aggression:[0,.90,.48,.83,.68,.39][id],aiClock:0,stuck:0,recover:0,fallen:0});}
  const boundary=makeBoundary(scene,district.groundHeight,nodeMaterials);
  const damage=createDamage(world,scene,entries,car);
- const impacts=createImpacts(world,onImpact);
+ const impacts=createImpacts(world,onImpact,{legacyYaw:true});
  function repair(){impacts.reset();damage.repair();rutsFor(track).clear();}
  let uiClock=0;
  function detectObstacle(e,p,heading,speed){

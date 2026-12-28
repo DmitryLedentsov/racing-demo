@@ -1,5 +1,5 @@
 import {attachBodyWeather,createBodyWeather} from './body-weather.js';
-import {profileFor,vehicleSpecs} from './vehicle-specs.js';
+import {profileFor,vehicleSpecs} from './vehicle-specs.js?v=cars2';
 import {addImpalaGlass} from './racing-glass.js?v=wg1';
 import {createBeamGrid,createRivalGlows} from './rival-effects.js';
 import {prepareRival} from './rival-geometry.js?v=drive3';
@@ -7,8 +7,8 @@ import {carStandardMaterial,nodeLamp} from './car-node-materials.js?v=drive3';
 import {createBeamMaterial} from './effect-materials.js';
 import {createRivalLOD} from './rival-lod.js?v=grid1';
 import * as T from 'three';
-import {scratchMaterial} from './damage.js?v=drive3';
-import {readCar,modelYaw,wheelName,splitAxles,diffuseMap,importedLampPositions} from './car-import.js?v=drive3';
+import {scratchMaterial} from './damage.js?v=physics-audit1';
+import {readCar,modelYaw,wheelName,splitAxles,diffuseMap,importedLampPositions} from './car-import.js?v=cars2';
 import {detailCivilAtlas,impalaLampMaterial,findImpalaLampPositions} from './impala-lamps.js?v=drive2';
 import {pixelMaterial} from './world-shaders.js?v=native1';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -125,9 +125,9 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
    rearLamps[i].intensity=custom?.lens?.tail[i]?(braking?.95:lights?.18:0)*state.lampHealth.getComponent(i+2):0;
    lamps[i].intensity=lights?145*state.lampHealth.getComponent(i):0;
   }head.emissiveIntensity=lights?2.1:.04;lampLevels.head.value=lights?3.2:0;lampLevels.tail.value=braking?4:lights?1.1:0;lampLevels.reverse.value=reversing?1.8:0;}
- async function loadModel(files,beforeReplace,bundled=false){
-  const {fbx,obj,tex,emit,missing}=await readCar(files);
-  const profile=profileFor(fbx.name),spec=vehicleSpecs[profile],impala=profile==='impala';
+ async function loadModel(files,beforeReplace,bundled=false,modelId=null){
+  const {fbx,obj,tex,emit,missing,missingFiles}=await readCar(files);
+  const profile=profileFor(modelId??fbx.name,files),spec=vehicleSpecs[profile],impala=profile==='impala';
   const aabb=new T.Box3().setFromObject(obj,true),size=aabb.getSize(V()),center=aabb.getCenter(V());
   if(!Number.isFinite(size.length())||size.length()<.001)throw Error('Invalid FBX bounds');
   const length=spec?.length??4.2,scale=length/Math.max(size.x,size.z),turn=new T.Quaternion().setFromAxisAngle(V(0,1,0),modelYaw(obj,size));
@@ -136,24 +136,37 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
    if(!geometry.attributes.normal)geometry.computeVertexNormals();
    const wheel=wheelName(o.name);
    const materials=(Array.isArray(o.material)?o.material:[o.material]).map(old=>{
-    const map=diffuseMap(old,tex);
+    const map=diffuseMap(old);
     if(map)map.anisotropy=8;
-    const glass=/window|windshield|glass/i.test(o.name)&&!/light/i.test(o.name)||
-     /window|^glass|transp/i.test(old?.name||'');
-    if(glass&&!/glass[LR]HL_lights_glass_/i.test(o.name))return standard({name:'Original FBX glass',color:0xc2d0d5,map,roughness:.30,metalness:.12,transparent:true,opacity:.26,depthWrite:false,side:T.FrontSide,envMap:env,envMapIntensity:.65});
-    const tinted=old?.color&&/bodymat/i.test(old.name);
-    const color=map?(tinted?old.color:0xffffff):wheel&&/tire|tyre/i.test(old?.name||'')?0x292831:old?.color||0x999999;
+    const sourceName=old?.name||'';
+    // Identify cabin glass, not a headlight lens, coloured indicator, or frame.
+    const lamp=/light|lamp|reflector|signal|f_glass|rear_glass|glass_(?:orange|red)|stopari|povorot/i.test(sourceName+' '+o.name);
+    const frame=/frame|strip|weatherstrip/i.test(sourceName);
+    const glass=old.userData.assetGlass||(!lamp&&!frame&&(/window|windshield|glass|steclo|steklo|transp/i.test(sourceName)||/window|windshield|glass/i.test(o.name)));
+    const tinted=old?.color&&(/bodymat/i.test(sourceName)||old.userData.assetTint);
+    const color=map?(tinted?old.color:0xffffff):old?.color||0x999999;
     const normalMap=old?.normalMap||null,bumpMap=old?.bumpMap||null;
     const roughnessMap=old?.roughnessMap||null,metalnessMap=old?.metalnessMap||null;
-    const alphaMap=old?.alphaMap||null;
-    return pixelMaterial(standard({
-     name:impala?'Impala Civil / '+(old?.name||'atlas'):'Original FBX / '+(old?.name||'atlas'),
-     color,map,normalMap,bumpMap,bumpScale:.002,roughnessMap,metalnessMap,alphaMap,
-     alphaTest:(alphaMap||/badges|numberplates/i.test(o.name))?.35:0,
-     roughness:roughnessMap?1:impala?.68:.63,metalness:metalnessMap?1:impala?.02:.035,
-     envMap:env,envMapIntensity:impala?.32:.55,
-     emissive:emit?0xffffff:0x000000,emissiveMap:emit,emissiveIntensity:1.3
-    }));
+    const alphaMap=old?.alphaMap||null,aoMap=old?.aoMap||null;
+    const reflective=/chrome|hrom|cromo|mirror|zerkalo|alloy|rim/i.test(sourceName);
+    const paint=/paint|body|kuzov|ext$|carpaint/i.test(sourceName);
+    const cutout=old.userData.alphaCutout&&!glass;
+    const sourceOpacity=Number.isFinite(old.opacity)?old.opacity:1;
+    const translucent=glass||(!cutout&&sourceOpacity<.995&&!impala);
+    const emissiveMap=old.emissiveMap||null;
+    const options={
+     name:glass?'Original FBX glass':impala?'Impala Civil / '+(sourceName||'atlas'):'Original FBX / '+(sourceName||'atlas'),
+     color,map,normalMap,bumpMap,bumpScale:.002,roughnessMap,metalnessMap,alphaMap,aoMap,
+     alphaTest:cutout?.35:0,transparent:translucent,
+     opacity:glass?(alphaMap?1:sourceOpacity<.995?sourceOpacity:.40):cutout||impala?1:sourceOpacity,
+     depthWrite:!translucent,side:T.FrontSide,
+     roughness:roughnessMap?1:impala?.68:glass?.30:reflective?.30:paint?.43:.63,
+     metalness:metalnessMap?1:impala?.02:glass?.12:reflective?.65:.035,
+     envMap:env,envMapIntensity:impala?.32:glass?.65:.55,
+     emissive:emissiveMap?0xffffff:old.emissive||0x000000,emissiveMap,
+     emissiveIntensity:emissiveMap?(profile==='retro'?1.3:old.emissiveIntensity||.25):old.emissiveIntensity??0
+    };
+    return glass?standard(options):pixelMaterial(standard(options));
    });
    const m=new T.Mesh(geometry,Array.isArray(o.material)?materials:materials[0]);
    m.name=o.name;m.castShadow=true;m.receiveShadow=true;geometry.computeBoundingBox();
@@ -181,7 +194,7 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
      .translate(c.x*sx,spec.radius-.69,middle+Math.sign(c.z-middle)*spec.wheelbase*.5);
    });
   }
-  const mean=wheelMeshes.reduce((s,m)=>s+m.geometry.boundingBox.getCenter(V()).y,0)/4,offset=vehicle.wheelYForMass(spec?.mass)-mean;
+  const mean=wheelMeshes.reduce((s,m)=>s+m.geometry.boundingBox.getCenter(V()).y,0)/4,offset=vehicle.wheelYForMass(spec?.mass,spec??null)-mean;
   const radii=wheelMeshes.map(m=>m.geometry.boundingBox.getSize(V()).y*.5);const radius=radii.reduce((a,b)=>a+b,0)/4;if(!Number.isFinite(radius)||radius<.15||radius>.6)throw Error('Wheel size outside supported range');
   for(const m of [...newBody.children,...wheelMeshes]){m.geometry.translate(0,offset,0);m.geometry.computeBoundingBox();}
   // Determine axles by the actual geometry, not by guessing based on the old car's mounts.
@@ -193,16 +206,13 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
   vehicle.configureGeometry({profile,width,length,radius,wheels:ordered.map(({c})=>({x:c.x,z:c.z}))});
   // Match real lens positions, never the number plate or bumper.
   const lens=impala?findImpalaLampPositions(newBody):importedLampPositions(newBody);
-  // Atlas-only imports without named lamps get a pair of small visible lenses
-  // on the bumper, shared by the lighting, damage and rendering paths.
+  // Atlas-only imports still need headlights for night driving. Place the
+  // actual light sources at a conservative bumper location, but do not add
+  // fake illuminated boxes outside the imported geometry.
   for(const kind of ['head','tail'])for(const i of [0,1]){
    if(lens[kind][i])continue;
    const front=kind==='head',side=i?1:-1;
-   const p=V(side*width*.34,.02,(front?1:-1)*length*.5);
-   lens[kind][i]=p;
-   const g=new T.BoxGeometry(width*.15,.105,.04).translate(p.x,p.y,p.z);
-   const mesh=new T.Mesh(g,standard({color:front?0xb7afa2:0x651408,roughness:.22}));
-   mesh.name=front?'Headlights':'Brakelights';newBody.add(mesh);
+   lens[kind][i]=V(side*width*.34,.02,(front?1:-1)*length*.46);
   }
   if(impala){for(const m of newBody.children){if(m.name!=='Paint')continue;for(const mat of Array.isArray(m.material)?m.material:[m.material])if(mat.map)impalaLampMaterial(mat,lampLevels);}}
   for(const mesh of newBody.children)if(!mesh.userData.generatedGlass)for(const m of Array.isArray(mesh.material)?mesh.material:[mesh.material]){if(redBrakeMesh(mesh.name)||frontLens(mesh.name))importedLamp(m,lampLevels,frontLens(mesh.name));scratchMaterial(m,{scars:visualScars});}
@@ -220,9 +230,9 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
   else root.remove(shellGroup,...wheels.map(w=>w.steer));
   brakeLight.visible=false;
   custom={body:newBody,wheels:newWheels,surfaceWeather,texture:tex,emissive:emit,lens,width,length,model:impala?'1979 Chevrolet Impala':fbx.name};root.add(newBody,...newWheels);
-  return {missing,label:spec?.label};
+  return {missing,missingFiles,label:spec?.label};
  }
- async function setPaint(file){if(!custom)return;const url=URL.createObjectURL(file);let tex;try{tex=await new T.TextureLoader().loadAsync(url);}finally{URL.revokeObjectURL(url);}tex.colorSpace=T.SRGBColorSpace;tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;tex.anisotropy=8;const prev=custom.texture;for(const group of [custom.body,...custom.wheels])group.traverse(o=>{if(!o.isMesh)return;for(const m of Array.isArray(o.material)?o.material:[o.material]){if(m.map===prev){m.map=tex;m.needsUpdate=true;}}});custom.texture=tex;prev?.dispose();}
+ async function setPaint(file){if(!custom?.texture)return;const url=URL.createObjectURL(file);let tex;try{tex=await new T.TextureLoader().loadAsync(url);}finally{URL.revokeObjectURL(url);}tex.colorSpace=T.SRGBColorSpace;tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;tex.anisotropy=8;const prev=custom.texture;for(const group of [custom.body,...custom.wheels])group.traverse(o=>{if(!o.isMesh)return;for(const m of Array.isArray(o.material)?o.material:[o.material]){if(m.map===prev){m.map=tex;m.needsUpdate=true;}}});custom.texture=tex;prev?.dispose();}
  const lightOffset=V(),forwardLight=V(0,0,1);
  function updateRivalLights(views,p){
   let first,second,d1=48*48,d2=d1;

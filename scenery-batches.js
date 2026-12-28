@@ -55,7 +55,7 @@ export function createSceneryBatches(scene){
    if(ranges.some(r=>r.visible))batch.dirty=true;
   });
  }
- function update(camera){
+ function update(camera,collisionAnchors=[]){
   eye.setFromMatrixPosition(camera.matrixWorld);
   for(const key of Object.keys(stats))stats[key]=0;
   viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
@@ -78,8 +78,12 @@ export function createSceneryBatches(scene){
      if(visible&&tree){
       const mode=treeSettings.mode;
       const d=cell.box.distanceToPoint(eye);
-      const far=mode==='unlitTrees'||(mode==='adaptive'&&d>treeSettings.lod);
-      visible=mode!=='noTrees'&&treeSettings.distance>0&&d<treeSettings.distance&&!(mode==='noCrowns'&&tree.crown)&&!(mode==='noTrunks'&&!tree.crown)&&tree.far===far;
+      const hidden=mode==='noTrees'||treeSettings.distance===0||d>=treeSettings.distance||(mode==='noCrowns'&&tree.crown)||(mode==='noTrunks'&&!tree.crown);
+      // Collision trees are independent of graphics settings. Always keep a
+      // cheap visible trunk near racers, including with trees disabled.
+      const safetyTrunk=!tree.crown&&hidden&&collisionAnchors.some(p=>cell.box.distanceToPoint(p)<80);
+      const far=safetyTrunk||mode==='unlitTrees'||(mode==='adaptive'&&d>treeSettings.lod);
+      visible=(!hidden||safetyTrunk)&&tree.far===far;
      }
      if(visible!==range.visible){range.visible=visible;batch.dirty=true;}
      if(visible)count+=range.data.length/16;

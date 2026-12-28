@@ -21,7 +21,7 @@ export function resolveSurface(base,wetness=0,override='auto',speed=0){
  if(override!=='auto'&&surfaces[override])base=surfaces[override];
  const target=base===surfaces.asphalt||base===surfaces.concrete||base===surfaces.damp?surfaces.wet:base===surfaces.dirt||base===surfaces.gravel?surfaces.mud:base===surfaces.grass?surfaces.wetGrass:base;
  const mix=k=>base[k]+(target[k]-base[k])*w;
- const water=base===surfaces.wet?1:base===surfaces.damp?.35:target===surfaces.wet?w:0;
+ const water=base===surfaces.wet?1:base===surfaces.damp?.35+.65*w:target===surfaces.wet?w:0;
  // Approximate progressive hydroplaning, not a fluid simulation.
  const hydro=water*clamp((Math.abs(speed)-19)/16,0,1)*.65;
  return {...base,name:w>.65?target.name:base.name,grip:mix('grip')*(1-hydro),rolling:mix('rolling'),slipScale:mix('slipScale'),angleScale:mix('angleScale'),softness:mix('softness'),particle:w>.35?target.particle:base.particle,hydro};
@@ -39,6 +39,9 @@ export function poolDepth(x,z,rain){
 }
 export function weatherSurface(base,weather,x,z,speed){
  const {cover,wetness,override}=weather;
+ // A physics-only override is an explicit test surface, independent of the
+ // map and precipitation. Wet/damp profiles still hydroplane by speed.
+ if(override!=='auto'&&surfaces[override])return resolveSurface(surfaces[override],0,'auto',speed);
  if(!cover)return resolveSurface(base,wetness,override,speed);
  if(cover<0){
   const packed=base!==surfaces.grass;
@@ -58,4 +61,14 @@ export function weatherSurface(base,weather,x,z,speed){
   if(pool>.5)damp.name='PUDDLE';
  }
  return damp;
+}
+
+// Continuous tyre properties across the same blended road/verge the player sees.
+// Names/particles follow the dominant material; forces and sinkage do not jump.
+export function blendSurfaces(a,b,t){
+ if(t<=0)return a;if(t>=1)return b;
+ const result={...(t<.5?a:b)};
+ for(const k of ['grip','rolling','slipScale','angleScale','softness','hydro'])result[k]=a[k]+(b[k]-a[k])*t;
+ result.loose=result.softness>0||result.particle==='dust';
+ return result;
 }

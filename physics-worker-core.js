@@ -1,14 +1,14 @@
 import {rutsFor} from './soft-ground.js';
 import {T,R} from './physics-dependencies.js';
-import {Vehicle,steeringLimit} from './vehicle.js?v=air1';
-import {makeTrack} from './rural-data.js?v=air1';
+import {Vehicle,steeringLimit} from './vehicle.js?v=cars2';
+import {makeTrack} from './rural-data.js?v=physics-audit1';
 import {createPhysicsStream} from './physics-stream.js?v=rain2';
 import {createRoadPhysics} from './road-physics.js?v=rain2';
-import {createDamagePhysics} from './damage-physics.js?v=drive3';
-import {createImpacts} from './impacts.js?v=mt09';
+import {createDamagePhysics} from './damage-physics.js?v=physics-audit1';
+import {createImpacts} from './impacts.js?v=physics-audit1';
 import {createRaceSimulation} from './race-simulation.js?v=drive3';
 import {STRIDE,DEBRIS_STRIDE} from './simulation-snapshot.js?v=mt08';
-import {Simulation} from './simulation.js?v=air1';
+import {Simulation,STEP} from './simulation.js?v=air1';
 const ZERO={gas:0,reverse:0,steer:0,hand:false};
 const NAMES=['YOU','BORIS','NIKITA','SANYA','MISHKA','VASYA'];
 // Headless world. The caller must supply the actual model geometry before use.
@@ -17,7 +17,7 @@ export async function createWorkerSimulation({cars,mode='race',damageMode='full'
  if(!tilePort)throw Error('Missing terrain port');
  let terrain;
  trace('Rapier init begin');await R.init();trace('Rapier init done');
- trace('World creation begin');const world=new R.World({x:0,y:-9.81,z:0});
+ trace('World creation begin');const world=new R.World({x:0,y:-9.81,z:0});world.timestep=STEP;
  try{
  const track=makeTrack(),physics=createRoadPhysics(world);
  track.isTerrain=physics.isTerrain;track.air.configure(air);
@@ -28,7 +28,7 @@ export async function createWorkerSimulation({cars,mode='race',damageMode='full'
  });
  trace('Cars ready; damage begin');const player=entries[0].vehicle;
  const damage=createDamagePhysics(world,entries.map(e=>e.vehicle),{geometry:id=>cars[id].damage,emit});
- const impacts=createImpacts(world,({point,normal,...event})=>emit({type:'impact',point:point.toArray(),normal:normal.toArray(),...event}));
+ const impacts=createImpacts(world,({point,normal,...event})=>emit({type:'impact',point:point.toArray(),normal:normal.toArray(),tick:simulation.tick+1,...event}),{classifyCollider:collider=>physics.isTerrain(collider)?'terrain':'prop'});
  damage.setMultiplier(damageMultiplier);damage.setMode(damageMode);
  terrain=createPhysicsStream(physics,tilePort,{treeCount,plantCount},onFailure);
  function prepare(reset=false){

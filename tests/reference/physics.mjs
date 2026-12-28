@@ -21,7 +21,8 @@ export async function physicsTrace(){
    const track={spawn:{x:0,z:0,yaw:0},height:()=>0,surface:()=>({name:'ASPHALT',grip:1})};
    const a=new Vehicle(world,track),cars=[a],events=[];
    if(name==='collision'){const b=new Vehicle(world,track);b.reset({x:-3.6,z:-1.35,yaw:0});cars.push(b);}
-   const impacts=createImpacts(world,e=>events.push({impulse:e.impulse,metal:e.metal}));
+   // This is the frozen Stage 1 legacy collision reference.
+   const impacts=createImpacts(world,e=>events.push({impulse:e.impulse,metal:e.metal}),{legacyYaw:true});
    let damage;
    if(name==='damage'){
     const scene=new T.Scene(),body=new T.Group();body.add(new T.Mesh(new T.BoxGeometry(1.75,.7,4.2,8,4,20)));

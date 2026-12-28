@@ -41,10 +41,10 @@ Press T and choose **Vehicle lighting**. Changes apply immediately and reset tem
 
 ## Player car
 
-Open **Workshop → Player car** with T. Choose the Impala, Retro Car, or a model in `assets/cars/`. The selection changes only the player's car and clears its damage. AI cars keep their model and accumulated damage. The game starts with the Impala on reload.
+Open **Workshop → Player car** with T. Choose the Impala, Retro Car, or a model in `assets/cars/`. The selection changes the player's car and loads its physical profile. A car swap resets the current run/ride height; rivals retain their original Impala model. The game starts with the Impala on reload.
 
 - For local use, put an FBX directly in `assets/cars/` or one subfolder below it, for example `assets/cars/delthf/delthf.fbx`. The standard Python HTTP server lists these folders automatically. Reopen Workshop or press **Refresh** after copying files.
-- Keep external textures beside the model, with the original filenames from the FBX. Use a separate subfolder per car to avoid filename conflicts. For a single color atlas and optional glow map, use the model stem, for example `delthf.png` and `delthf_emissive.png`. PNG, JPEG and WebP are supported. Missing external maps fall back to material colors.
+- Keep external textures beside the model, with the original filenames from the FBX. Use a separate subfolder per car to avoid filename conflicts. PNG, JPEG and WebP are supported. The importer resolves exact filenames (case-insensitive) or an unambiguous extension variant. It restores known sidecar material families and keeps embedded images, UVs and authored solid colors. Missing maps are reported rather than silently replaced by an unrelated atlas.
 - On a static host without directory listings, run `python3 tools/index_cars.py` from the game root after adding, removing or renaming files. Publish the resulting `assets/cars/catalog.json` together with the models and textures. The game downloads the selected model on demand.
 - **Import local files** opens the original file picker for one FBX and its images. This option lasts for the current page session.
 
@@ -77,7 +77,7 @@ WASD / arrows — steer, accelerate and brake/reverse. Space — handbrake. C �
 - Three camera modes, headlights, brake lights, skid marks and pooled tire particles.
 
 ## Car asset
-Default vehicle: supplied 1979 Chevrolet Impala FBX with original 1024x1024 Civil atlas (lossless WebP), full-size model, independently animated wheels and matched chassis collider. The loader scales a generic vehicle to 4.2 m and requires an average wheel radius of 0.15–0.60 m after scaling. Filenames containing `impala` use the special Impala dimensions and lamp setup. Current technical-racing tire and suspension tuning is preserved.
+Default vehicle: supplied 1979 Chevrolet Impala FBX with original 1024x1024 Civil atlas (lossless WebP), full-size model, independently animated wheels and matched chassis collider. Every supplied garage model has a mechanical profile in `vehicle-specs.js`, including dimensions, mass, axle-weight distribution, estimated CG height, drivetrain and gear ratios, torque, target top speed, and (where appropriate) chassis/tire/brake tuning. Both the main simulation and physics worker use the same profile. An unknown vehicle is still scaled to 4.2 m and requires a wheel radius of 0.15–0.60 m. See `CAR-AUDIT-RU.md` for identification assumptions and checks.
 
 ## Development
 Serve the repository via any HTTP static server (e.g. `python -m http.server 8000`). No file:// support. Physics constants are in vehicle.js, streamed track and materials in road.js, post effects in graphics.js, presentation in car.js.

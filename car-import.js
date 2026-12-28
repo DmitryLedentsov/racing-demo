@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {findPbrMaps} from './car-pbr-maps.js';
+import {findPbrMaps} from './car-pbr-maps.js?v=cars2';
+import {basename,makeTextureResolver,importedTextureRules} from './car-texture-rules.js?v=cars2';
 import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
 
 export const wheelName=name=>/tire|tyre|(?:^|[_-])wheel/i.test(name)&&!/steer/i.test(name);
@@ -29,24 +30,36 @@ export function modelYaw(obj,size){
 }
 
 const blank='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-const basename=path=>path.split(/[\\/]/).pop().toLowerCase();
+// A texture is usable only if the browser actually decoded it. The blank
+// placeholder keeps the FBX loading manager alive, but is never rendered.
+const usable=t=>!!t?.image&&(t.image.naturalWidth??t.image.width)>0&&t.image.src!==blank;
+const sameSampler=(a,b)=>sameImage(a,b)&&a.repeat.equals(b.repeat)&&
+ a.offset.equals(b.offset)&&a.center.equals(b.center)&&a.rotation===b.rotation&&
+ a.wrapS===b.wrapS&&a.wrapT===b.wrapT&&a.channel===b.channel&&a.flipY===b.flipY;
+const sameImage=(a,b)=>a?.image&&b?.image&&(a.image===b.image||a.image.src&&a.image.src===b.image.src);
+function copySampler(to,from){
+ if(!from){to.wrapS=to.wrapT=T.RepeatWrapping;return to;}
+ to.wrapS=from.wrapS;to.wrapT=from.wrapT;to.offset.copy(from.offset);to.repeat.copy(from.repeat);
+ to.center.copy(from.center);to.channel=from.channel;to.rotation=from.rotation;to.flipY=from.flipY;
+ to.matrixAutoUpdate=from.matrixAutoUpdate;to.matrix.copy(from.matrix);return to;
+}
+// The supplied source textures stay untouched. A 4K RGBA texture alone takes
+// ~85 MiB with mipmaps; keep imported 4K sets within the mobile GPU budget.
+const imageCache=new WeakMap();
+function limitImage(image){
+ if(!image||Math.max(image.width,image.height)<=2048)return image;
+ if(imageCache.has(image))return imageCache.get(image);
+ const canvas=document.createElement('canvas'),scale=2048/Math.max(image.width,image.height);
+ canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);
+ canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+ imageCache.set(image,canvas);return canvas;
+}
 export async function readCar(files){
  const fbx=files.find(f=>/\.fbx$/i.test(f.name));
  if(!fbx)throw Error('Choose an FBX model');
- const stem=fbx.name.slice(0,-4).toLowerCase();
  const images=files.filter(f=>/\.(png|jpe?g|webp)$/i.test(f.name));
- const named=new Map(images.map(f=>[basename(f.name),f]));
- const stemOf=path=>basename(path).replace(/\.[^.]+$/,'');
- const name=f=>stemOf(f.name);
- const byStem=new Map(),sources=new Map();
- for(const file of images){
-  const key=name(file);
-  byStem.set(key,byStem.has(key)?null:file);
- }
- const local=images.filter(f=>!f.url);
- const atlas=images.find(f=>name(f)===stem)||local.find(f=>!/emiss/i.test(f.name)&&local.filter(x=>!/emiss/i.test(x.name)).length===1);
- const glow=images.find(f=>[stem+'_emissive',stem+'_emiss'].includes(name(f)))||local.find(f=>/emiss/i.test(f.name));
- const blobs=new Set(),urls=new Map(),missing=new Set();
+ const rules=importedTextureRules(fbx.name,images),find=makeTextureResolver(images,rules.aliases);
+ const blobs=new Set(),urls=new Map(),sources=new Map(),missing=new Set(),pending=new Map();
  function resolve(file){
   if(file.url){sources.set(file.url,file);return file.url;}
   if(!urls.has(file)){
@@ -59,79 +72,87 @@ export async function readCar(files){
  let loaded;
  const ready=new Promise(done=>{loaded=done;});
  manager.onLoad=loaded;
- manager.onError=path=>missing.add(path);
+ manager.onError=path=>missing.add(basename(sources.get(path)?.name??path));
  manager.setURLModifier(path=>{
   if(path.startsWith('blob:')){blobs.add(path);return path;}
   if(path.startsWith('data:'))return path;
-  const key=basename(path);
-  // Civil.png ships as WebP, UCB_BOTTOM_DIF.jpg as PNG. Match a
-  // unique stem, never substitute a colour atlas for missing data.
-  const file=named.get(key)||byStem.get(stemOf(key))||
-   (/emiss/i.test(key)?glow:/normal|nrm|bump|height|rough|metal|spec|alpha|env/i.test(key)?null:atlas);
+  const file=find(path);
   if(file)return resolve(file);
-  missing.add(key);return blank;
+  missing.add(basename(path));return blank;
  });
  try{
   const data=await fbx.arrayBuffer();
-  // Hold the loading manager open even for FBX files with no texture requests.
   manager.itemStart('model');
   const obj=new FBXLoader(manager).parse(data,'');
   manager.itemEnd('model');
+  await ready;
   obj.updateMatrixWorld(true);
-  const texture=async file=>{
-   if(!file)return null;
-   const tex=await new T.TextureLoader().loadAsync(resolve(file));
-   tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;
-   return tex;
-  };
-  const [tex,emit]=await Promise.all([texture(atlas),texture(glow),ready]);
-  const materials=new Set(),pending=new Map();
+  const materials=new Set();
   obj.traverse(mesh=>{if(mesh.isMesh)for(const m of [mesh.material].flat())materials.add(m);});
-  // Load each optional linear data image once. Separate sampler transforms
-  // can share the image even when an FBX reuses it at different UV scales.
-  async function dataMap(file,map){
+  const texture=async (file,sampler,colorSpace)=>{
    if(!file)return null;
-   if(!pending.has(file)){
-    pending.set(file,new T.TextureLoader().loadAsync(resolve(file)).catch(()=>{
-     missing.add(file.name);return null;
-    }));
-   }
+   if(!pending.has(file))pending.set(file,new T.TextureLoader().loadAsync(resolve(file)).catch(()=>{
+    missing.add(file.name);return null;
+   }));
    const source=await pending.get(file);
    if(!source)return null;
-   const result=source.clone();
-   result.wrapS=map.wrapS;result.wrapT=map.wrapT;
-   result.offset.copy(map.offset);result.repeat.copy(map.repeat);result.center.copy(map.center);
-   result.channel=map.channel;result.rotation=map.rotation;result.flipY=map.flipY;
-   result.name=file.name;result.colorSpace=T.NoColorSpace;result.anisotropy=4;
-   result.needsUpdate=true;
+   const result=copySampler(source.clone(),sampler);
+   result.colorSpace=colorSpace;result.name=file.name;result.anisotropy=colorSpace===T.SRGBColorSpace?8:4;
+   result.image=limitImage(source.image);result.needsUpdate=true;
    return result;
-  }
-  await Promise.all([...materials].map(async m=>{
-   const map=diffuseMap(m,tex),file=sources.get(map?.image?.src);
-   const family=file?findPbrMaps(file.name,images):{};
-   const valid=t=>t?.image&&t.image.src!==blank&&t.image.src!==map?.image?.src?t:null;
-   // Some exporters put a tangent-space normal image in the Phong bump slot.
-   let bump=valid(m.bumpMap);
+  };
+  let tex=null,emit=null;
+  for(const m of materials){
+   const rule=rules.material(m.name),expected=rule.diffuse??(rule.family?rule.family+'_BaseColor.jpg':null),exact=expected?find(expected):null;
+   // FBX-linked textures take precedence. Repair only absent links.
+   let map=usable(m.map)?m.map:null;
+   if(expected&&!exact&&(!map||rule.replaceEmbedded)){missing.add(expected);if(rule.replaceEmbedded)map=null;}
+   const originalFile=sources.get(map?.image?.src),replaced=rule.replaceEmbedded&&!!exact,file=replaced?exact:originalFile??exact;
+   if((!map||replaced)&&exact)map=await texture(exact,map,T.SRGBColorSpace);
+   const pbr=file?findPbrMaps(file.name,images):{};
+   const alphaWasDiffuse=usable(m.alphaMap)&&sameImage(m.alphaMap,map);
+   const different=t=>usable(t)&&!sameImage(t,map)?t:null;
+   let bump=rule.replaceEmbedded?null:different(m.bumpMap),normal=rule.replaceEmbedded?null:different(m.normalMap);
    const bumpName=sources.get(bump?.image?.src)?.name||'';
-   if(/(?:normal|_nrm|_norm)\./i.test(bumpName)||
-      (bump&&/^quattro\.fbx$/i.test(fbx.name)&&/^(carbon_fiber|bump_stitching)$/.test(m.name))){m.normalMap=bump;bump=null;}
-   m.normalMap=valid(m.normalMap)||await dataMap(family.normalMap,map);
-   m.bumpMap=m.normalMap?null:bump||await dataMap(family.bumpMap,map);
-   m.roughnessMap=await dataMap(family.roughnessMap,map);
-   m.metalnessMap=await dataMap(family.metalnessMap,map);
-   m.alphaMap=valid(m.alphaMap);
-   for(const t of [m.normalMap,m.bumpMap,m.alphaMap])if(t)t.colorSpace=T.NoColorSpace;
-  }));
-  return {fbx,obj,tex,emit,missing:missing.size};
+   // FBX Phong exporters put some tangent-space normals in the bump slot.
+   if(bump&&(/(?:normal|_nrm|_norm|_nm)(?:[_.]|$)/i.test(bumpName)||
+    /^quattro\.fbx$/i.test(fbx.name)&&/^(carbon_fiber|bump_stitching)$/.test(m.name)||
+    /^FINAL_MODEL_R3\.fbx$/i.test(fbx.name)&&/^(mat01|mat03)$/.test(m.name))){
+    normal=bump;bump=null;
+   }
+   m.normalMap=normal||await texture(pbr.normalMap,map,T.NoColorSpace);
+   m.bumpMap=m.normalMap?null:bump||await texture(pbr.bumpMap,map,T.NoColorSpace);
+   m.roughnessMap=await texture(pbr.roughnessMap,map,T.NoColorSpace);
+   m.metalnessMap=await texture(pbr.metalnessMap,map,T.NoColorSpace);
+   m.aoMap=(usable(m.aoMap)?m.aoMap:null)||await texture(pbr.aoMap,map,T.NoColorSpace);
+   m.alphaMap=different(m.alphaMap)||await texture(pbr.alphaMap,map,T.NoColorSpace);
+   const emissionFile=rule.emissive&&find(rule.emissive)||pbr.emissiveMap;
+   m.emissiveMap=emissionFile?await texture(emissionFile,map,T.SRGBColorSpace):usable(m.emissiveMap)?m.emissiveMap:null;
+   m.userData.assetGlass=rule.glass===true;
+   m.userData.assetTint=rule.tint===true;
+   // Alpha in diffuse PNG and a separate opacity texture are distinct.
+   // Preserve the diffuse's alpha instead of reading its green channel as alpha.
+   m.userData.alphaCutout=!!(rule.cutout||(!rule.glass&&(alphaWasDiffuse||m.alphaMap)));
+   m.userData.repairedDiffuse=!!exact&&(!originalFile||replaced);
+   if(emissionFile){m.emissive?.set(0xffffff);m.emissiveIntensity=.25;}
+   m.map=map;
+   if(map&&rules.atlas&&file&&basename(file.name)===basename(rules.atlas)){
+    if(!tex)tex=map;
+    if(sameSampler(tex,map))m.map=map=tex;
+   }
+   if(m.emissiveMap&&rules.atlas&&!emit)emit=m.emissiveMap;
+   for(const [slot,space] of [['map',T.SRGBColorSpace],['normalMap',T.NoColorSpace],['bumpMap',T.NoColorSpace],['alphaMap',T.NoColorSpace],['aoMap',T.NoColorSpace],['emissiveMap',T.SRGBColorSpace]]){
+    const t=m[slot];if(!t)continue;
+    t.colorSpace=space;t.anisotropy=space===T.SRGBColorSpace?8:4;
+    t.image=limitImage(t.image);t.needsUpdate=true;
+   }
+  }
+  return {fbx,obj,tex,emit,missing:missing.size,missingFiles:[...missing].sort()};
  }finally{for(const url of blobs)URL.revokeObjectURL(url);}
 }
 
-export function diffuseMap(old,atlas){
- const map=old?.map;
- if(!map?.image||map.image.src===blank)return atlas;
- if(atlas&&map.image.src===atlas.image.src&&map.repeat.equals(atlas.repeat)&&
-    map.offset.equals(atlas.offset)&&map.rotation===atlas.rotation&&map.channel===atlas.channel)return atlas;
- return map;
+export function diffuseMap(old){
+ return usable(old?.map)?old.map:null;
 }
 
 // Geometry is already baked into chassis coordinates (+Z forward).

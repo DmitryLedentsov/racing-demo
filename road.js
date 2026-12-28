@@ -5,12 +5,12 @@ import {createTerrainLOD} from './terrain-lod.js';
 import {QuadMesh} from 'three/webgpu';
 import {cloudFieldNodeMaterial,skyNodeMaterial} from './sky-materials.js?v=drive2';
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
-import {TILE,SEG,seeded,tileData} from './rural-data.js?v=air1';
-export {makeTrack} from './rural-data.js?v=air1';
+import {TILE,SEG,seeded,tileData} from './rural-data.js?v=physics-audit1';
+export {makeTrack} from './rural-data.js?v=physics-audit1';
 import * as T from 'three';
 import {createRoadPhysics} from './road-physics.js?v=rain2';
 import {pixelMaterial,setClean} from './world-shaders.js?v=native1';
-import {createSceneryBatches} from './scenery-batches.js?v=frame5';
+import {createSceneryBatches} from './scenery-batches.js?v=physics-audit1';
 import {meshData,images} from './assets/rural-environment-v1.js';
 
 const TAU=Math.PI*2;
@@ -144,7 +144,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
  const eye=new T.Vector3();
  scene.onBeforeRender=(_renderer,_scene,camera)=>{
   if(!camera.layers.isEnabled(0))return;
-  const frustum=scenery.update(camera);
+  const frustum=scenery.update(camera,Array.from(activePositions()));
   eye.setFromMatrixPosition(camera.matrixWorld);
   for(const chunk of chunks.values())chunk.updateTerrain(frustum,eye);
  };
@@ -299,7 +299,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
  }
  if(typeof Worker!=='undefined'){
   try{
-   worker=new Worker(new URL('./rural-worker.js?v=mt22',import.meta.url),{type:'module'});
+   worker=new Worker(new URL('./rural-worker.js?v=physics-audit1',import.meta.url),{type:'module'});
    worker.onerror=worker.onmessageerror=stopWorker;
    worker.onmessage=({data})=>{
     inFlight=null;

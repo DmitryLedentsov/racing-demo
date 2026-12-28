@@ -130,9 +130,14 @@ export function upgradeFinish(base,meshName,environment){
  if(physical.roughnessMap)physical.roughness=1;
  if(physical.metalnessMap)physical.metalness=1;
  if(base.transparent){
-  physical.color.setHex(0x9caeb7);
-  physical.opacity=.65;physical.roughness=.065;physical.clearcoat=1;
-  physical.clearcoatRoughness=.035;physical.depthWrite=false;physical.side=T.DoubleSide;
+  // An imported lens/window may have its own tint, opacity and PBR maps.
+  // Never repaint red/orange lamps or replace their authored alpha with gray.
+  physical.color.copy(base.color);physical.opacity=base.opacity;
+  physical.roughness=base.roughnessMap?1:base.roughness;
+  physical.metalness=base.metalnessMap?1:base.metalness;
+  physical.clearcoat=base.name==='Original FBX glass'?1:.45;
+  physical.clearcoatRoughness=.035;physical.depthWrite=base.depthWrite;
+  physical.side=base.side;
  }
 
  const finish=civil?(wheel?'wheel':paint?'body':'interior'):'generic';
@@ -251,7 +256,7 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
    const pair=variants.get(mesh);
    for(const material of [pair?.original||mesh.material,pair?.enhanced].flat()){
     if(!material)continue;
-    for(const slot of ['map','normalMap','bumpMap','roughnessMap','metalnessMap','emissiveMap','alphaMap'])textures.add(material[slot]);
+    for(const slot of ['map','normalMap','bumpMap','roughnessMap','metalnessMap','emissiveMap','alphaMap','aoMap'])textures.add(material[slot]);
     material.dispose();
    }
    variants.delete(mesh);

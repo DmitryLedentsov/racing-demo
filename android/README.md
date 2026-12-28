@@ -1,28 +1,34 @@
-# Nightshift Android — release APK
+# Nightshift Android — online release APK (1.0.1)
 
-The Android Activity uses a fullscreen landscape hardware-accelerated WebView
-and serves the packaged game from a read-only loopback origin. No external
-HTTP server, Node.js runtime, or remote CDN is required on the phone.
-The normal browser edition in the project root is unchanged: run
-`python3 -m http.server 8000` and open http://localhost:8000 (it uses the
-original pinned CDN imports).
+The Android Activity opens the live game directly in a fullscreen landscape,
+hardware-accelerated WebView:
 
-## Install the included APK
+`https://81-0-249-184.sslip.io:8443/index.html?android=2`
 
-Use `android/dist/nightshift-release.apk`, Android 8.0+ (API 26), a current
+The page, relative JavaScript modules, workers, CSS and assets are served by
+that HTTPS origin. Pinned dependencies on `https://cdn.jsdelivr.net` are also
+allowed. The Android app requires internet access and a valid server TLS
+certificate. Cleartext HTTP, the former loopback server and packaged offline
+HTML are no longer used. There is deliberately no offline fallback. The web
+edition in the project root is unchanged.
+
+## Install the APK
+
+Use `android/dist/nightshift-release.apk`, Android 8.0+ (API 26), an updated
 Android System WebView/Chrome with WebGL 2 and a GLES 3-capable GPU. Allow
-installation from your chosen file manager if Android prompts.
-The app has landscape touch controls, immersive fullscreen, a native
-multiple-file selection dialog for FBX + textures, local storage and offline
-music assets. The game uses WebGL as on the web. It is not a native Vulkan port.
+installation from your chosen file manager if prompted. Version code is 2;
+install it as an update to the preceding version signed by the same key.
+The app retains landscape touch controls, immersive fullscreen, the native
+multiple-file selection dialog for FBX + textures and local storage.
+Local storage is origin-specific: settings from the former HTTP loopback
+origin will not automatically migrate to the HTTPS origin.
 
 ## Build another signed release
 
-Requirements (build machine only): JDK 17+ with javac, Python 3, Node/npm for
-staging the pinned dependencies, Android SDK Platform 35 and Build Tools 35.0.0.
-The SDK also accepts custom paths with `ANDROID_BUILD_TOOLS` and
-`ANDROID_PLATFORM_JAR`. Alternatively specify a Java 8-compatible Eclipse
-compiler jar in `ECJ_JAR`.
+Requirements: JDK 17+ with javac, Python 3, Android SDK Platform 35 and Build
+Tools 35.0.0. The SDK also accepts custom paths with `ANDROID_BUILD_TOOLS`
+and `ANDROID_PLATFORM_JAR`. Alternatively specify a Java 8-compatible Eclipse
+compiler jar in `ECJ_JAR`. No Node/npm installation is required for the APK.
 
 From the repository root:
 
@@ -36,28 +42,26 @@ export RELEASE_STORE_PASSWORD
 ./android/build-release.sh
 ```
 
-This stages only runtime files and the required Three.js addon dependencies,
-packages Rapier's embedded WASM module and game assets, compiles Java with
-release D8, zip-aligns, signs, and verifies the APK. The result is
-`android/dist/nightshift-release.apk`.
-The build script never signs with a debug key. Keep your release key private
-and reuse it for upgrades. Increase versionCode in AndroidManifest.xml for
-subsequent releases. No signing key or password belongs in this repository.
+The script builds the online-only Android wrapper, signs it with your release
+key, verifies the signature and checks that no loopback server or offline web
+payload is present. The result is `android/dist/nightshift-release.apk`.
+Keep your release key private and reuse it for upgrades. Increase versionCode
+in AndroidManifest.xml for future releases and update the versioned entry URL
+in MainActivity and the corresponding check in check_release.py.
 
-## Verification
+## Verify
 
-`apksigner verify --verbose --print-certs android/dist/nightshift-release.apk`
-and `zipalign -c -p 4 android/dist/nightshift-release.apk`.
-
-A browser test of the offline web payload can be run after staging it:
 ```bash
-npm ci
-npx playwright install chromium
-python3 android/stage_web.py android/.build/assets/web
-node tests/surface-browser.mjs
-node tests/body-weather-browser.mjs
+apksigner verify --verbose --print-certs android/dist/nightshift-release.apk
+zipalign -c -p 4 android/dist/nightshift-release.apk
+python3 android/check_release.py android/dist/nightshift-release.apk
+curl -fI 'https://81-0-249-184.sslip.io:8443/main.js?v=air1'
+adb logcat -s Nightshift
 ```
-The browser tests check the device profile, Workshop controls, imported
-models, particle pool and both GLSL and TSL (WebGL backend) surface shaders.
-Running them does not require an Android device. Installation and actual
-device performance still need to be tested on a physical Android phone.
+
+The startup log must show the HTTPS entry above, not a localhost address.
+If the old APK is still installed, check its version and update to 1.0.1.
+Installation and actual gameplay need testing on a physical Android phone.
+
+`stage_web.py` remains available for running the existing offline browser
+regression tests only; it is not part of building the Android release.

@@ -12,23 +12,23 @@ import {createDiagnosticCapture} from './diagnostic-capture.js?v=mt15';
 import {WorkerDiagnostics} from './worker-diagnostics.js?v=mt22';
 import {createProfiler} from './profiling.js?v=mt12';
 import {resolvePhysicsMode,initialPhysicsMode,physicsPaused} from './physics-mode.js?v=render23';
-import {createPhysicsWorker} from './physics-worker-client.js?v=air1';
+import {createPhysicsWorker} from './physics-worker-client.js?v=cars2';
 import {createPresentationState} from './presentation-state.js?v=mt20';
-import {createEventPlayback} from './worker-playback.js?v=mt20';
+import {createWorkerPlayback} from './worker-playback.js?v=mt20';
 import {Simulation,STEP} from './simulation.js?v=air1';
 import {createInputReceiver} from './worker-transport.js?v=drive2';
 import {createTouchControls} from './touch-controls.js?v=drive2';
-import {setupGarage} from './car-catalog.js?v=drive3';
+import {setupGarage} from './car-catalog.js?v=cars2';
 import {createPerformanceHUD,PhysicsTimes,gpuTimer} from './performance-hud.js?v=wg1';
-import {createVehicleLighting} from './vehicle-lighting.js?v=drive2';
+import {createVehicleLighting} from './vehicle-lighting.js?v=cars2';
 import * as T from 'three';
 import R from 'rapier';
-import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=air1';
-import {Vehicle,defaults,steeringLimit} from './vehicle.js?v=air1';
-import {createCar} from './car.js?v=drive3';
+import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=physics-audit1';
+import {Vehicle,defaults,steeringLimit} from './vehicle.js?v=cars2';
+import {createCar} from './car.js?v=cars2';
 import {createTireEffects} from './tire-effects.js?v=air1';
 import {ChaseRig} from './chase-rig.js?v=20261225w';
-import {createRace} from './race.js?v=air1';
+import {createRace} from './race.js?v=cars2';
 import {createGameAudio} from './audio.js?v=mt08';
 import {createGameRenderer} from './renderer-backend.js?v=gpudiag1';
 import {createGraphics} from './graphics.js?v=rain2';
@@ -236,7 +236,7 @@ function updateFiltering(){
    if(!o.isMesh)return;
    for(const m of Array.isArray(o.material)?o.material:[o.material]){
     apply(m.map);apply(m.normalMap);apply(m.bumpMap);apply(m.emissiveMap);
-    apply(m.roughnessMap);apply(m.metalnessMap);apply(m.alphaMap);
+    apply(m.roughnessMap);apply(m.metalnessMap);apply(m.alphaMap);apply(m.aoMap);
    }
   });
  }
@@ -307,7 +307,7 @@ el('grassDistance').oninput=e=>{
 };
 function updateTrees(){
  const distance=el('treeDistance').valueAsNumber,lod=el('treeLOD').valueAsNumber;
- el('treeValue').value=distance?distance+' m':'Off';el('treeLODValue').value=lod+' m';
+ el('treeValue').value=distance?distance+' m':'Distant off';el('treeLODValue').value=lod+' m';
  district.setTrees({distance,lod,mode:el('treeMode').value});
 }
 for(const id of ['treeDistance','treeLOD','treeMode'])el(id).addEventListener('input',updateTrees);
@@ -453,7 +453,7 @@ const bundled=[impalaFbx(),impalaAtlas()];el('loadText').textContent='Loading 19
 const reviewMode=new URLSearchParams(location.search).has('review');
 race=createRace({world,track,scene,player:vehicle,car,district,nodeMaterials,initialFree:reviewMode,onImpact:event=>{tireFX.impact(event);audio.impact(event);},onReset:resetView,onMode:mode=>{graphics.resetAA();el('modeLabel').textContent=mode==='race'?'ELIMINATION':'FREE DRIVE';},ui:{root:el('raceHUD'),count:el('raceCount'),speed:el('zoneSpeed'),margin:el('zoneMargin'),phase:el('racePhase'),message:el('raceMessage'),start:el('raceStart'),feed:el('raceFeed'),map:el('raceMap')}});syncWeightTransfer();syncTireModel();el('raceMode').value=race.mode;el('modeLabel').textContent=race.mode==='race'?'ELIMINATION':'FREE DRIVE';
 const simulation=new Simulation({world,track,race});
-const presentation=createPresentationState(),workerPlayback=createEventPlayback();let snapshotBuffer;
+const presentation=createPresentationState(),workerPlayback=createWorkerPlayback(STEP);let snapshotBuffer;
 function readPresentation(playback){if(physicsClient&&workerSnapshot){const snapshot=playback?.b??workerSnapshot;workerFrame=presentation.read(snapshot,playback?.a??snapshot,playback?.prediction??0);track.weather.wetness=snapshot.wetness;district.setRacers(workerFrame.entries);return workerFrame;}let snapshot;try{snapshot=simulation.snapshot(snapshotBuffer);}catch(e){if(!(e instanceof RangeError)||e.message!=='Snapshot buffer size mismatch')throw e;snapshot=simulation.snapshot();}snapshotBuffer=snapshot.buffer;return presentation.read(snapshot);}
 district.setRacers(race.entries);
 classifyCars();
@@ -496,12 +496,20 @@ try{const saved=JSON.parse(localStorage.getItem(profileKey)||'null');if(saved&&[
 race.damage.setMode(el('vehicleDamage').value);
 scale.disabled=race.damage.mode==='off';
 scale.oninput();
-scanCars=setupGarage(bundled,async files=>{
+scanCars=setupGarage(bundled,async (files,modelId)=>{
  if(physicsTransition)throw new Error('Physics transition in progress');
  const restartWorker=!!physicsClient;setTransition(true);clearControls();if(restartWorker)stopWorker();
  try{
-  const result=await car.loadModel(files,old=>{race.damage.repair(vehicle);lighting.releaseModel(old);},files===bundled);
-  await bakeCar();classifyCars();syncBodyWeather();car.update(vehicle.pose(1),race.entries[0].input);graphics.resetAA();
+  const result=await car.loadModel(files,old=>{race.damage.repair(vehicle);lighting.releaseModel(old);},files===bundled,modelId);
+  await bakeCar();classifyCars();syncBodyWeather();
+  // A garage swap changes wheel radius, suspension and centre of mass.
+  // Align the replacement with the road before showing it (worker restart
+  // already resets the grid with the new geometry).
+  if(!restartWorker){
+   if(race.mode==='race')race.reset();
+   else{const p=vehicle.body.translation();track.spawn=track.spawnAt(p.z,p.x);district.stream(track.spawn.z,track.spawn.x,true);world.step();vehicle.reset();resetView();}
+  }
+  car.update(vehicle.pose(1),race.entries[0].input);graphics.resetAA();
   return result;
  }finally{
   try{if(restartWorker)await startWorker();}
@@ -556,7 +564,7 @@ async function startWorker(){
    onBlocked:blocked=>{terrainBlocked=blocked;if(blocked)workerPlayback.rebuffer();raceResetGate.blocked(blocked);},
    onTrace:sample=>{if(capture.active)capture.record("workerTrace",sample);},
    onSnapshot:s=>{if(physicsClient===client){if(workerSnapshot&&s.epoch!==workerSnapshot.epoch)resetView();workerPlayback.push(s);workerSnapshot=s;raceResetGate.snapshot(s.epoch,!!s.diagnostic?.terrain?.blocked&&!userPaused);workerReceived=performance.now();if(perf.visible)workerDiag.snapshot(s.tick,workerReceived,s.diagnostic?.sent-performance.timeOrigin,s.diagnostic);if(capture.active){const sent=s.diagnostic?.sent-performance.timeOrigin;captureDiag.snapshot(s.tick,workerReceived,sent,s.diagnostic);capture.record('snapshots',{tick:s.tick,received:workerReceived,sent:Number.isFinite(sent)?sent:null,...s.diagnostic, sentLocal:Number.isFinite(sent)?sent:null});}}},
-   onEvent:event=>{if(physicsClient!==client)return;if(capture.active)capture.record("events",{time:performance.now(),type:event.type,tick:workerSnapshot?.tick??null});if(event.type==='impact'){const e={...event,point:V().fromArray(event.point),normal:V().fromArray(event.normal)};tireFX.impact(e);audio.impact(e);}else race.damage.emit(event);},
+   onEvent:event=>{if(physicsClient!==client)return;if(capture.active)capture.record("events",{time:performance.now(),type:event.type,tick:event.tick??workerSnapshot?.tick??null,...(event.type==='impact'?{source:event.source,colliderHandle:event.colliderHandle,point:event.point,normal:event.normal,impulse:event.impulse}:{})});if(event.type==='impact'){const e={...event,point:V().fromArray(event.point),normal:V().fromArray(event.normal)};tireFX.impact(e);audio.impact(e);}else race.damage.emit(event);},
    onCamera:m=>{if(physicsClient===client&&m.id===cameraId){if(perf.visible)workerDiag.cameraReply(performance.now()-cameraSent);if(capture.active){const ms=performance.now()-cameraSent;captureDiag.cameraReply(ms);capture.record('cameraReplies',{time:performance.now(),ms,id:m.id,distance:m.distance});}cameraResultTick=m.tick??null;cameraReply=m.distance;cameraPending=false;}},
    onError:error=>{console.error('Physics Worker failed',error);if(client&&physicsClient===client){stopWorker();showWorkerFallback('Worker failed — single-thread fallback; run reset');}}
   });physicsClient=client;await client.ready;if(physicsClient!==client)return false;

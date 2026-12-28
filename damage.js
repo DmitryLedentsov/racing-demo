@@ -2,7 +2,7 @@ import {retireRenderObject} from './render-retirement.js';
 import {hitPane,breakWindow,createGlassShards} from './window-damage.js';
 import {nodeScratches} from './car-node-materials.js?v=drive3';
 import * as T from 'three';
-import {createDamagePhysics} from './damage-physics.js?v=drive3';
+import {createDamagePhysics} from './damage-physics.js?v=physics-audit1';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const clamp=T.MathUtils.clamp;
 

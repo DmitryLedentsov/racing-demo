@@ -37,7 +37,7 @@ function advance(m){
 onmessage=async({data:m})=>{try{
  if(m.type==='init'){
   if(core||busy)throw new Error('Already initialized');busy=true;
-  try{trace('Init received; core import begin');const {createWorkerSimulation}=await import('./physics-worker-core.js?v=air1');trace('Core import done');core=await createWorkerSimulation(m.config,event=>send('event',{event}),trace,fail);trace('First snapshot begin');publish();trace('First snapshot posted');send('ready');trace('Ready posted');}finally{busy=false;}
+  try{trace('Init received; core import begin');const {createWorkerSimulation}=await import('./physics-worker-core.js?v=cars2');trace('Core import done');core=await createWorkerSimulation(m.config,event=>send('event',{event}),trace,fail);trace('First snapshot begin');publish();trace('First snapshot posted');send('ready');trace('Ready posted');}finally{busy=false;}
  }else if(!core)throw new Error('Worker not ready');
  else if(m.type==='snapshotAck'){snapshots.ack(m.sequence,m.recycled);}
  else if(m.type==='input'){controls.receive(m);send('inputAck',{sequence:m.sequence});}

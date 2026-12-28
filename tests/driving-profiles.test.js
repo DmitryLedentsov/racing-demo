@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import R from 'rapier';
 import * as T from 'three';
 import {Vehicle} from '../vehicle.js';
-import {vehicleSpecs,profileFor} from '../vehicle-specs.js';
+import {vehicleSpecs,profileFor,roadDrag} from '../vehicle-specs.js';
+import {readFileSync} from 'node:fs';
 import {botCommand,zoneAt} from '../race-core.js';
 import {surfaces,createSurfaceWeather,weatherSurface,poolDepth} from '../surface-physics.js';
 import {importedLampPositions} from '../car-import.js';
@@ -12,6 +13,17 @@ await R.init();
 
 test('bundled FBX names select profiles without affecting arbitrary imports',()=>{
  assert.deepEqual(['1979 Chevrolet Impala.fbx','delthf.fbx','Quattro.FBX','retro.fbx'].map(profileFor),['impala','delta','quattro',null]);
+});
+
+test('every catalog FBX selects an explicit profile; generic names need context',()=>{
+ const paths=JSON.parse(readFileSync(new URL('../assets/cars/catalog.json',import.meta.url)));
+ const models=paths.filter(p=>/\.fbx$/i.test(p));
+ assert.equal(models.length,13);
+ assert.ok(models.every(p=>profileFor(p)),models.filter(p=>!profileFor(p)).join(', '));
+ assert.equal(profileFor('model.fbx'),null);assert.equal(profileFor('Car.fbx'),null);
+ assert.equal(profileFor('model.fbx',[{name:'niva_bodyshell_albedo.jpg'}]),'niva');
+ assert.equal(profileFor('Car.fbx',[{name:'Car-red.webp'}]),'retro');
+ for(const s of Object.values(vehicleSpecs))assert.ok(Number.isFinite(roadDrag(s))&&roadDrag(s)>0);
 });
 
 for(const [profile,s] of Object.entries(vehicleSpecs)){
@@ -25,13 +37,19 @@ for(const [profile,s] of Object.entries(vehicleSpecs)){
   const wheels=[-1,1,-1,1].map((k,i)=>({x:k*s.width*.4,z:(i<2?1:-1)*s.wheelbase*.5}));
   v.configureGeometry({profile,width:s.width,length:s.length,radius:s.radius,wheels});
   world.step();v.reset();
-  assert.equal(v.body.mass(),s.mass);
+  assert.ok(Math.abs(v.body.mass()-s.mass)<.001);
+  const com=v.body.localCom();
+  assert.ok(Math.abs(com.y+s.radius-v.nominalWheelY-s.cgHeight)<1e-5);
+  assert.ok(Math.abs((com.z+s.wheelbase*.5)/s.wheelbase-s.frontWeight)<1e-5);
+  assert.ok(Math.abs(v.springRate-v.tune.spring*(s.springScale??1))<.01);
+  assert.ok(Math.abs(v.tireGrip-v.tune.grip*(s.gripScale??1))<.001);
   assert.equal(structuredClone(v.geometryConfig(s.width,s.length)).profile,profile);
-  const seen=new Set(),command={gas:1,reverse:0,steer:0,hand:false};
+  let hundred=null;const seen=new Set(),command={gas:1,reverse:0,steer:0,hand:false};
   for(let i=0;i<120*100;i++){
-   v.step(world.timestep,command);world.step();v.afterStep();seen.add(v.gear);
+   v.step(world.timestep,command);world.step();v.afterStep();seen.add(v.gear);if(hundred==null&&v.speed>=100)hundred=(i+1)/120;
   }
   assert.equal(seen.size,s.gears.length);
+  console.log(profile,{topKmh:+v.speed.toFixed(1),zeroTo100:hundred?.toFixed(2),gears:seen.size});
   assert.ok(Math.abs(v.speed-s.topKmh)<4,'km/h = '+v.speed);
   // A downhill overspeed is allowed. No direct clamp of chassis velocity.
   v.body.setLinvel({x:0,y:0,z:(s.topKmh+15)/3.6},true);

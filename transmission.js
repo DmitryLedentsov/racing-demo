@@ -1,4 +1,4 @@
-import {engineTorque} from './vehicle-specs.js';
+import {engineTorque} from './vehicle-specs.js?v=cars2';
 // Default five-speed gearbox. Angular velocities are rad/s, torques Nm.
 const RAD = Math.PI / 30;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
