@@ -21,8 +21,10 @@ test('headless worker core initializes, steps, changes mode and resets',{timeout
   assert.equal(core.snapshot().tick,12);assert.ok(snapshotViews(core.snapshot()).vehicles.every(Number.isFinite));
   core.setMode('free');while(!core.prepare())await turn();core.step({...zero,gas:1});assert.equal(core.snapshot().race.mode,'free');
   core.reset();assert.equal(core.snapshot().race.mode,'free');
-  core.settings({tunes:cars.map(c=>c.tune),weather:{target:1,override:'auto'},damageMode:'off',damageMultiplier:1});
+  core.settings({air:{enabled:true,speed:12,direction:270,gust:0,slipstream:true},tunes:cars.map(c=>c.tune),weather:{target:1,override:'auto'},damageMode:'off',damageMultiplier:1});
   assert.equal(core.snapshot().race.damageMode,'off');
+  assert.deepEqual(core.snapshot().air,{enabled:true,speed:12,direction:270,gust:0,slipstream:true,wakes:0});
+  core.settings({air:{enabled:false},tunes:cars.map(c=>c.tune),weather:{target:1,override:'auto'},damageMode:'off',damageMultiplier:1});
   for(const cover of [-1,0]){
    core.settings({tunes:cars.map(c=>c.tune),weather:{cover,target:0,override:'auto'},damageMode:'off',damageMultiplier:1});
    core.reset();while(!core.prepare())await turn();

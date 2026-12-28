@@ -1,3 +1,4 @@
+import {createAirflow} from './airflow.js';
 import {surfaces,weatherSurface,createSurfaceWeather} from './surface-physics.js?v=drive3';
 
 // Shared by the module worker and the incremental fallback. Keep this file
@@ -43,10 +44,10 @@ export function makeTrack(){
   const hills=2.4*Math.sin(x*.033+z*.037)+2.1*Math.sin(z*.026-x*.038)+.55*Math.sin(x*.13+z*.105)+.42*open+.10*Math.sin(x*.74+z*.63)+.08*Math.sin(z*.97-x*.41)+2.5*Math.sin(x*.019+z*.024)*Math.sin(z*.017-x*.014)-2.4*Math.exp(-Math.pow((x-p.center-24*Math.sin(z*.011))/8.5,2))*Math.pow(Math.sin(z*.028),2);
   return road+g*hills;
  }
- const weather=createSurfaceWeather();
+ const weather=createSurfaceWeather(),air=createAirflow();
  function surface(x,z,speed=0,r=roadInfo(x,z)){return weatherSurface(r.distance<.6?(r.branch?surfaces.gravel:surfaces.dirt):surfaces.grass,weather,x,z,speed);}
  function spawnAt(z,x){const useBranch=Number.isFinite(x)&&Math.abs(branchEdge(x,z))<Math.abs(edge(x,z));return {x:useBranch?branch(z):center(z),z,yaw:Math.atan2(useBranch?branchSlope(z):slope(z),1)};}
- return {center,slope,branch,branchSlope,profile,feature,roadInfo,edge,height,surface,weather,spawnAt,spawn:spawnAt(4),period:PERIOD};
+ return {center,slope,branch,branchSlope,profile,feature,roadInfo,edge,height,surface,weather,air,spawnAt,spawn:spawnAt(4),period:PERIOD};
 }
 
 // Rapier uses column-major heights. Rendering uses row-major vertices.

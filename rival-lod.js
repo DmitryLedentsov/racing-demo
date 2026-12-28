@@ -60,10 +60,11 @@ export function createRivalLOD(root,body,vehicle){
  }
  root.add(far);
  far.visible=false;
- return function update(eye){
+ function update(eye){
   const distance=root.position.distanceToSquared(eye);
   const limit=far.visible?58:70;
   far.visible=distance>limit*limit&&vehicle.scars[0].w===0;
   body.visible=!far.visible;
- };
+ }
+ update.group=far;return update;
 }

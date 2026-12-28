@@ -35,6 +35,19 @@ try{
    assert.ok(changed>25&&changed<plain.w*plain.h*.15,'refraction changes only a small portion of the scene');
   }
   await page.evaluate(()=>window.vfx.showWeather(false,false));
+  for(const [kind,density,expected] of [['rain',1,3600],['rain',2,7200],['snow',1,2000]]){
+   const data=await page.evaluate(([kind,density])=>window.vfx.showPrecipitation(kind,density,true),[kind,density]);
+   console.log(mode,kind,'3D precipitation',data);
+   assert.equal(data.count,expected);assert.ok(data.visible>20&&data.visible<data.count);
+   assert.equal(data.draw,data.visible*6);assert.ok(data.velocity.z< -3);
+   const wet=await page.screenshot();
+   if(process.env.VFX_CAPTURE)await page.screenshot({path:process.env.VFX_CAPTURE+'/'+mode+'-world-'+kind+'-'+density+'.png'});
+   await page.evaluate(()=>window.vfx.hidePrecipitation());
+   const dry=await page.screenshot();assert.notDeepEqual(wet,dry,'world precipitation must change actual rendered pixels');
+  }
+  await page.evaluate(()=>window.vfx.split());
+  const splitRain=await page.evaluate(()=>window.vfx.showPrecipitation('rain',1,true));
+  assert.ok(splitRain.meshVisible);await page.evaluate(()=>window.vfx.hidePrecipitation());
   const retirement=await page.evaluate(()=>window.vfx.retireTest());
   console.log(mode,'retirement',retirement);
   if(gpu){assert.equal(retirement.detached,retirement.withOld,'baseline: scene removal alone retains cache');assert.ok(retirement.released<retirement.detached);assert.ok(retirement.counts.every(n=>n===retirement.released),'retired meshes must not accumulate render objects');}

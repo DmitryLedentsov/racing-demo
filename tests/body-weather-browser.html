@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><title>Vehicle surface shader verification</title>
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/webgpu":"./vendor/three/build/three.webgpu.js","three/tsl":"./vendor/three/build/three.tsl.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+<body style="margin:0;background:#111"><script type="module">
+import * as T from 'three';
+import {WebGPURenderer,MeshStandardNodeMaterial} from 'three/webgpu';
+import {createBodyWeather,attachBodyWeather} from './body-weather.js';
+import {upgradeFinish} from './vehicle-lighting.js';
+const node=new URLSearchParams(location.search).has('node');
+const renderer=node?new WebGPURenderer({forceWebGL:true}):new T.WebGLRenderer({preserveDrawingBuffer:true});
+if(node)await renderer.init();
+renderer.setSize(480,270);document.body.appendChild(renderer.domElement);
+const scene=new T.Scene();scene.background=new T.Color(0x171b23);
+const camera=new T.PerspectiveCamera(42,480/270,.1,80);camera.position.set(4,3,-6);camera.lookAt(0,0,0);
+const sun=new T.DirectionalLight(0xffeccd,3);sun.position.set(3,5,-4);scene.add(sun,new T.HemisphereLight(0xc5dfff,0x514132,1.8));
+const body=new T.Group();scene.add(body);
+const mat=node?new MeshStandardNodeMaterial({color:0xd9dbd9}):new T.MeshStandardMaterial({color:0xd9dbd9});
+const shell=new T.Mesh(new T.BoxGeometry(1.7,.64,4.2).translate(0,-.15,0),mat);
+shell.name='Paint';body.add(shell);
+const roof=new T.Mesh(new T.BoxGeometry(1.45,.58,1.9).translate(0,.45,-.1),mat);roof.name='Roof';body.add(roof);
+const surface=createBodyWeather(body,1.7,4.2);attachBodyWeather(shell,mat,surface);
+const enhanced=upgradeFinish(mat,'Paint',null);
+shell.material=roof.material=enhanced;surface.amount.set(.65,.93,.95,1);
+renderer.render(scene,camera);
+window.testSurface={render(){renderer.render(scene,camera);},surface,renderer};
+</script>

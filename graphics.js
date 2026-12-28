@@ -193,7 +193,7 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
   return true;
  }
  function setResolution(scale,mode=resolutionMode){
-  resolutionMode=['native','balanced'].includes(mode)?mode:'legacy';
+  resolutionMode=['native','balanced','fixed'].includes(mode)?mode:'legacy';
   resolutionScale=scale;
   aa.reset();resize();
  }

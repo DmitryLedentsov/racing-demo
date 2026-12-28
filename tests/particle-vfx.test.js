@@ -33,6 +33,8 @@ test('weather respects lens toggle, ground cover, capped maps and reset',()=>{
   assert.equal(list[0].ctx.draws.length,0);assert.equal(list[1].ctx.draws.length,48);assert.equal(list[0].style.display,'none');assert.equal(events.at(-1).on,true);
   const uploads=events.length;fx.update(.016,60);assert.equal(events.length,uploads);
   fx.update(.020,60);assert.equal(events.length,uploads+1);
+  fx.set('rain',1,true,true,true,true,4);fx.update(.016,60);assert.equal(fx.count,192);assert.equal(list[1].ctx.draws.length,192);
+  fx.set('rain',1,true,true,true,true,0);fx.update(.016,60);assert.equal(fx.count,0);assert.equal(events.at(-1).on,false);
   fx.set('snow',.5,false,true,true,false);fx.update(.016,60);
   assert.equal(weather.cover,-.5);assert.equal(list[0].ctx.draws.length,9);assert.equal(list[1].ctx.draws.length,0);assert.equal(events.at(-1).on,false);
   fx.set('off',1,false,true,true,true);fx.update(.1,60);assert.equal(weather.cover,0);assert.equal(list[0].style.display,'none');assert.equal(events.at(-1).on,false);

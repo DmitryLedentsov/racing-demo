@@ -1,3 +1,4 @@
+import {airDrag} from './airflow.js';
 import {vehicleSpecs,roadDrag} from './vehicle-specs.js';
 import {T,R} from './physics-dependencies.js';
 import {createCrushBounds,crushFace,crushBox} from './chassis-crush.js';
@@ -20,7 +21,7 @@ export class Vehicle{
   this.collider=world.createCollider(R.ColliderDesc.cuboid(.82,.31,1.91).setTranslation(0,.15,0).setDensity(0).setContactSkin(.005).setFriction(.46).setRestitution(.14),this.body);
   this.crushBounds=createCrushBounds(.82,.31,1.91);
   this.wheels=[[-.80,1.35],[.80,1.35],[-.80,-1.34],[.80,-1.34]].map(([x,z],i)=>({mount:V(x,.08,z),front:i<2,length:this.rest,prevLength:this.rest,load:0,omega:0,rotation:0,slip:0,slipFiltered:0,launchSmoke:0,bump:0,contact:false,point:V(),normal:V(0,1,0),angle:0,origin:V(),compression:0,velocity:V()}));
-  this.tmp=Object.fromEntries(['linear','angular','up','forward','right','planar','center','down','offset','fwd','side','longitudinal','lateral','impulse','pitchPoint','rollPoint'].map(k=>[k,V()]));
+  this.tmp=Object.fromEntries(['linear','angular','up','forward','right','planar','air','aero','center','down','offset','fwd','side','longitudinal','lateral','impulse','pitchPoint','rollPoint'].map(k=>[k,V()]));
   this.suspensionRay=new R.Ray(this.wheels[0].origin,this.tmp.down);
   this.lampHealth=new T.Vector4(1,1,1,1);
   this.scars=Array.from({length:4},()=>new T.Vector4(0,0,0,0));
@@ -110,7 +111,14 @@ export class Vehicle{
    spec:this.spec});
   this.gear=gearbox.gear;this.rpm=gearbox.rpm;
   const axleTorque=gearbox.torque;
-  const planar=t.planar.set(linear.x,0,linear.z);b.applyImpulse(t.impulse.copy(planar).multiplyScalar(-(this.spec?this.drag*planar.length():.39*planar.length()+12)*dt),true);
+  const planar=t.planar.set(linear.x,0,linear.z);
+  const airflow=this.track.air;
+  if(airflow?.enabled){
+   airflow.sample(p.x,p.y,p.z,t.air,this);
+   airDrag(planar,t.air,right,this.spec?this.drag:.39,t.aero);
+   if(!this.spec)t.aero.addScaledVector(planar,-12);
+   b.applyImpulse(t.impulse.copy(t.aero).multiplyScalar(dt),true);
+  }else b.applyImpulse(t.impulse.copy(planar).multiplyScalar(-(this.spec?this.drag*planar.length():.39*planar.length()+12)*dt),true);
   const com=b.worldCom?.()||p,center=t.center.set(com.x,com.y,com.z),down=t.down.copy(up).negate();
   // At speed a large wheel angle scrubs forward momentum instead of turning.
   // Retain full parking lock, then blend to a rolling angle based on lateral acceleration.

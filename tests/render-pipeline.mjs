@@ -46,8 +46,7 @@ try{
   const {car,race}=window.nightshift;
   g.setHDR('auto');g.setResolution(1,'native');g.setAA('off');lighting.setMode('shadows');
   for(const key of ['indexed','frontFirst']){
-   const toggle=document.querySelector('#renderOptions [value='+key+']');
-   if(!toggle.checked)toggle.click();
+   window.nightshift.renderOptions.set(key,true);
   }
   g.setVehicleAO('gtao','player');capture('native-free');
   race.setMode('race');review.cameraMode(0);review.raceAdvance(8);capture('native-grid');

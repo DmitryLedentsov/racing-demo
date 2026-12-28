@@ -4,7 +4,7 @@ import * as T from 'three';
 import R from 'rapier';
 import {createDamage} from './damage.js?v=rain2';
 import {createImpacts} from './impacts.js?v=mt09';
-import {Vehicle,steeringLimit} from './vehicle.js?v=drive3';
+import {Vehicle,steeringLimit} from './vehicle.js?v=air1';
 import {clearance} from './race-core.js?v=drive3';
 import {createRaceSimulation} from './race-simulation.js?v=drive3';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),ZERO={gas:0,reverse:0,steer:0,hand:false};

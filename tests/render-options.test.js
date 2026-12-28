@@ -34,7 +34,7 @@ test('indexed wheels batch together and geometry survives dents, repair and exce
  opts.bind(imported.parts,rivals);
  const batches=createRivalWheelBatches(scene);
  assert.throws(()=>opts.withGeometry(()=>batches.render([a,b],()=>{
-  assert.equal(imported.parts.wheels[0].geometry,g);
+  assert.ok(imported.parts.wheels[0].geometry.index);
   assert.equal(body.geometry,dent);
   const batch=scene.children.find(o=>o.isInstancedMesh);
   assert.equal(batch.count,2);

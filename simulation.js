@@ -20,6 +20,7 @@ export class Simulation{
   const {world,track,race}=this;
   // Preserve the hidden-HUD fast path: no clock reads or timing allocations.
   if(!profile){
+   track.air?.prepare(this.time,race.entries);
    track.weather.step(dt);
    const applied=race.beforeStep(dt,input);
    world.step();
@@ -28,6 +29,7 @@ export class Simulation{
    return applied;
   }
   const start=this.clock();
+  track.air?.prepare(this.time,race.entries);
   track.weather.step(dt);
   const applied=race.beforeStep(dt,input);
   const before=this.clock();

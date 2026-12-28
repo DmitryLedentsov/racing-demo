@@ -88,3 +88,16 @@ body:has(#perfHUD:not([hidden])) .tag{visibility:hidden}
  }
  #panel {z-index:2}
 }
+
+/* Workshop: fixed tabs, independent scroll areas and larger mobile targets. */
+#panel{width:min(420px,94vw);padding:0 20px 20px;z-index:5;overscroll-behavior:contain;border-radius:10px;max-height:calc(100dvh - 90px)}
+#panel .workshop-head{position:sticky;top:0;background:#181315;z-index:1;padding:18px 0 12px;border-bottom:1px solid #795241;margin-bottom:14px}
+#panel nav{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:16px}
+#panel nav button{border-radius:5px;font-weight:600;min-height:40px}
+#panel nav button[aria-selected=true]{background:#e98a4f;color:#181315;border-color:#e98a4f}
+#panel [role=tabpanel][hidden]{display:none}
+#panel h3{margin:22px 0 8px;padding-top:12px;border-top:1px solid #533a31;color:#f2a774;font:600 11px/1.3 system-ui;letter-spacing:1.2px;text-transform:uppercase}
+#panel small{display:block;color:#a99487;line-height:1.4;margin:5px 0}
+#panel select{min-height:36px;border-radius:5px}
+#panel details{margin-top:20px}#panel summary{cursor:pointer;color:#ef965c;padding:8px 0}
+@media(pointer:coarse),(max-width:620px){#panel{right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:min(420px,calc(100vw - 16px));max-height:calc(100dvh - 16px);padding:0 14px 14px}#panel select,#panel nav button{min-height:44px;font-size:14px}#panel label{font-size:13px}#panel input[type=checkbox]{width:20px;height:20px}#close{min-width:40px;min-height:32px}}

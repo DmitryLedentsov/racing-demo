@@ -15,7 +15,7 @@ export function createTireParticleMesh(source,atlas,count){
   geometry.setAttribute(name==='position'?'particleCenter':name,new T.InstancedBufferAttribute(a.array,a.itemSize).setUsage(T.DynamicDrawUsage));
  }
  geometry.instanceCount=count;
- const screen=uniform(650),depthEnabled=uniform(false);
+ const screen=uniform(650),maxPixels=uniform(96),depthEnabled=uniform(false);
  // Depth is sampled only from a distinct, already resolved AA texture. The
  // default is a 1px depth texture so the binding type remains stable.
  const fallbackDepth=new T.DepthTexture(1,1,T.UnsignedIntType);
@@ -26,7 +26,7 @@ export function createTireParticleMesh(source,atlas,count){
  material.vertexNode=Fn(()=>{
   const mv=modelViewMatrix.mul(vec4(center,1));
   const clip=cameraProjectionMatrix.mul(mv);
-  const diameter=attribute('radius','float').mul(screen).mul(cameraProjectionMatrix.element(1).y).div(mv.z.negate().max(1)).clamp(1,96);
+  const diameter=attribute('radius','float').mul(screen).mul(cameraProjectionMatrix.element(1).y).div(mv.z.negate().max(1)).clamp(1,maxPixels);
   const offset=positionGeometry.xy.mul(diameter).mul(2).div(viewportSize).mul(clip.w);
   return clip.add(vec4(offset,0,0));
  })();
@@ -50,7 +50,7 @@ export function createTireParticleMesh(source,atlas,count){
   Discard(alpha.lessThan(.006));
   return vec4(varying(attribute('tint','vec3')),alpha);
  })();
- material.uniforms={screen,depthEnabled,softDepth};
+ material.uniforms={screen,maxPixels,depthEnabled,softDepth};
  material.userData.fallbackDepth=fallbackDepth;
  return new T.Mesh(geometry,material);
 }

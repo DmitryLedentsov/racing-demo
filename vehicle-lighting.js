@@ -1,3 +1,4 @@
+import {restoreBodyWeatherNodeFinish} from './body-weather.js';
 import {localLighting,vehiclePCF} from './lighting-nodes.js';
 import {createGlassController} from './racing-glass.js?v=wg1';
 import * as T from 'three';
@@ -137,6 +138,7 @@ export function upgradeFinish(base,meshName,environment){
  const finish=civil?(wheel?'wheel':paint?'body':'interior'):'generic';
  if(base.isNodeMaterial){
   nodeFinish(physical,finish,paint&&!imported);
+  restoreBodyWeatherNodeFinish(base,physical);
   return physical;
  }
  physical.customProgramCacheKey=()=>base.customProgramCacheKey()+'|finish-'+finish;

@@ -1,3 +1,4 @@
+import {attachBodyWeather,createBodyWeather} from './body-weather.js';
 import {profileFor,vehicleSpecs} from './vehicle-specs.js';
 import {addImpalaGlass} from './racing-glass.js?v=wg1';
 import {createBeamGrid,createRivalGlows} from './rival-effects.js';
@@ -205,6 +206,8 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
   }
   if(impala){for(const m of newBody.children){if(m.name!=='Paint')continue;for(const mat of Array.isArray(m.material)?m.material:[m.material])if(mat.map)impalaLampMaterial(mat,lampLevels);}}
   for(const mesh of newBody.children)if(!mesh.userData.generatedGlass)for(const m of Array.isArray(mesh.material)?mesh.material:[mesh.material]){if(redBrakeMesh(mesh.name)||frontLens(mesh.name))importedLamp(m,lampLevels,frontLens(mesh.name));scratchMaterial(m,{scars:visualScars});}
+  const surfaceWeather=createBodyWeather(newBody,width,length);
+  for(const mesh of newBody.children)for(const m of Array.isArray(mesh.material)?mesh.material:[mesh.material])attachBodyWeather(mesh,m,surfaceWeather);
   lamps.forEach((l,i)=>{const s=i===0?-1:1;l.position.copy(lens.head[i]);l.position.z+=.035;l.target.position.copy(l.position).add(V(s*.22,-.72,17));});
   rearLamps.forEach((l,i)=>{l.position.copy(lens.tail[i]);l.position.z-=.06;});
   shadowWidth=width/1.75;shadowLength=length/4.2;
@@ -216,7 +219,7 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
   if(custom)root.remove(custom.body,...custom.wheels);
   else root.remove(shellGroup,...wheels.map(w=>w.steer));
   brakeLight.visible=false;
-  custom={body:newBody,wheels:newWheels,texture:tex,emissive:emit,lens,width,length,model:impala?'1979 Chevrolet Impala':fbx.name};root.add(newBody,...newWheels);
+  custom={body:newBody,wheels:newWheels,surfaceWeather,texture:tex,emissive:emit,lens,width,length,model:impala?'1979 Chevrolet Impala':fbx.name};root.add(newBody,...newWheels);
   return {missing,label:spec?.label};
  }
  async function setPaint(file){if(!custom)return;const url=URL.createObjectURL(file);let tex;try{tex=await new T.TextureLoader().loadAsync(url);}finally{URL.revokeObjectURL(url);}tex.colorSpace=T.SRGBColorSpace;tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;tex.anisotropy=8;const prev=custom.texture;for(const group of [custom.body,...custom.wheels])group.traverse(o=>{if(!o.isMesh)return;for(const m of Array.isArray(o.material)?o.material:[o.material]){if(m.map===prev){m.map=tex;m.needsUpdate=true;}}});custom.texture=tex;prev?.dispose();}
@@ -253,8 +256,9 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
   custom.shared=true;
   const group=new T.Group(),body=custom.body.clone(true),wheels=custom.wheels.map(w=>w.clone(true));
   const visualHealth=rival.lampHealth.clone(),visualScars=rival.scars.map(s=>s.clone());
+  const surfaceWeather=createBodyWeather(body,custom.width,custom.length);
   const levels={health:{value:visualHealth},head:{value:3.2},tail:{value:1.45},reverse:{value:0}},materials=new Map();
-  for(const o of [body,...wheels])o.traverse(m=>{if(!m.isMesh||m.userData.generatedGlass)return;const map=old=>{if(custom.model==='1979 Chevrolet Impala'&&o!==body&&!old.transparent&&!redBrakeMesh(m.name)&&m.name!=='Paint'){let mat=sharedWheelMaterials.get(old);if(!mat){mat=old.clone();pixelMaterial(mat);sharedWheelMaterials.set(old,mat);}m.userData.batchRivalWheel=true;return mat;}if(materials.has(old))return materials.get(old);const mat=old.clone();if(mat.isNodeMaterial){mat.colorNode=null;mat.emissiveNode=null;}if(/^(Paint|civilcarRemeshNew_(bonnet|trunk))$/.test(m.name)&&!mat.transparent){mat.color.multiply(new T.Color(tint));pixelMaterial(mat);if(m.name==='Paint'&&custom.model==='1979 Chevrolet Impala')impalaLampMaterial(mat,levels);}else if(!mat.transparent)pixelMaterial(mat);if(redBrakeMesh(m.name)||frontLens(m.name))importedLamp(mat,levels,frontLens(m.name));if(o===body)scratchMaterial(mat,{scars:visualScars});materials.set(old,mat);return mat;};m.material=Array.isArray(m.material)?m.material.map(map):map(m.material);});
+  for(const o of [body,...wheels])o.traverse(m=>{if(!m.isMesh||m.userData.generatedGlass)return;const map=old=>{if(custom.model==='1979 Chevrolet Impala'&&o!==body&&!old.transparent&&!redBrakeMesh(m.name)&&m.name!=='Paint'){let mat=sharedWheelMaterials.get(old);if(!mat){mat=old.clone();pixelMaterial(mat);sharedWheelMaterials.set(old,mat);}m.userData.batchRivalWheel=true;return mat;}if(materials.has(old))return materials.get(old);const mat=old.clone();if(mat.isNodeMaterial){mat.colorNode=null;mat.emissiveNode=null;mat.normalNode=null;mat.roughnessNode=null;mat.metalnessNode=null;}if(/^(Paint|civilcarRemeshNew_(bonnet|trunk))$/.test(m.name)&&!mat.transparent){mat.color.multiply(new T.Color(tint));pixelMaterial(mat);if(m.name==='Paint'&&custom.model==='1979 Chevrolet Impala')impalaLampMaterial(mat,levels);}else if(!mat.transparent)pixelMaterial(mat);if(redBrakeMesh(m.name)||frontLens(m.name))importedLamp(mat,levels,frontLens(m.name));if(o===body){scratchMaterial(mat,{scars:visualScars});attachBodyWeather(m,mat,surfaceWeather);}materials.set(old,mat);return mat;};m.material=Array.isArray(m.material)?m.material.map(map):map(m.material);});
   group.add(body,...wheels);scene.add(group);
   rival.configureGeometry(vehicle.geometryConfig(custom.width,custom.length));
   const shadowBody=custom.model==='1979 Chevrolet Impala'?prepareRival(body,wheels):null;
@@ -272,7 +276,7 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
   const angles=new T.Euler();
   beamGeo.boundingSphere=new T.Sphere();
   let beamClock=0;function visible(on){group.visible=shade.visible=beam.visible=on;}
-  return {root:group,visible,updateLOD,shadowBody,refreshContact:()=>refreshContact(contact),parts:{body,wheels,lens:custom.lens},
+  return {root:group,visible,updateLOD,shadowBody,refreshContact:()=>refreshContact(contact),parts:{body,wheels,lod:updateLOD?.group,lens:custom.lens,surfaceWeather},
    lampPower:i=>visualHealth.getComponent(i),get headPower(){return (visualHealth.x+visualHealth.y)*.5;},
    get lightInfo(){return {head:levels.head.value,tail:levels.tail.value,glows:glows.length,beam:beam.visible};},update(pose,input,state=rival){visualHealth.copy(state.lampHealth);state.scars.forEach((s,i)=>visualScars[i].copy(s));group.position.copy(pose.p);group.quaternion.copy(pose.q);for(let i=0;i<4;i++){const w=state.wheels[i],a=wheels[i];a.position.copy(w.mount);a.position.y-=pose.lengths[i];a.rotation.y=w.angle;a.rotation.z=Math.sign(w.mount.x)*.23*w.wear;a.children[0].rotation.x=pose.rotations[i];}
    shade.material.opacity=state.wheels.some(w=>w.contact)?1:.35;

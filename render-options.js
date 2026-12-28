@@ -47,23 +47,28 @@ export function indexedCopy(source){
 export function createRenderOptions(renderer,scene){
  const flags={indexed:false,frontFirst:false,noSpots:false};
  const stock=new WeakMap(),original=new WeakMap(),spots=[],swaps=[],hidden=[];
- let initialized=false;
+
  function bind(player,rivals){
+  const previous=new Set(swaps.map(s=>s.entry));
   spots.length=swaps.length=0;
   scene.traverse(o=>{if(o.isSpotLight)spots.push(o);});
-  // Only the initial bundled car and its clones are eligible. On a
-  // model change, never register a dented geometry or an imported FBX.
+  // Track each mesh's immutable rest geometry; never index a mutable dent.
   for(const parts of [player,...rivals]){
-   for(const root of [parts.body,...parts.wheels])root.traverse(mesh=>{
+   for(const root of [parts.body,...parts.wheels,parts.lod].filter(Boolean))root.traverse(mesh=>{
     if(!mesh.isMesh||mesh.userData.generatedGlass)return;
     const base=mesh.geometry;
-    if(!initialized&&!stock.has(base))stock.set(base,{base,copy:null});
-    if(!initialized)original.set(mesh,stock.get(base));
-    const entry=original.get(mesh);
-    if(entry)swaps.push({mesh,entry});
+    let entry=original.get(mesh);
+    if(!entry){
+     if(!stock.has(base))stock.set(base,{base,copy:null});
+     entry=stock.get(base);original.set(mesh,entry);
+    }
+    swaps.push({mesh,entry});
+    if(flags.indexed)entry.copy??=indexedCopy(entry.base);
    });
   }
-  initialized=true;
+  for(const entry of previous)if(!swaps.some(s=>s.entry===entry)&&entry.copy&&entry.copy!==entry.base){
+   entry.copy.dispose();entry.copy=null;
+  }
  }
  function set(key,value){
   if(!Object.hasOwn(flags,key))throw Error('Unknown render option '+key);

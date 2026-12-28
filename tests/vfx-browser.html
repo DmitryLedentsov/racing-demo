@@ -8,6 +8,8 @@ import {WebGPURenderer,MeshBasicNodeMaterial} from 'three/webgpu';
 import {createGraphics} from '../graphics.js';
 import {createTireEffects} from '../tire-effects.js';
 import {createWeatherEffects} from '../weather-effects.js';
+import {createAirflow} from '../airflow.js';
+import {createWorldPrecipitation} from '../world-precipitation.js';
 import {retireRenderObject} from '../render-retirement.js';
 const mode=new URLSearchParams(location.search).get('backend'),gpu=mode==='gpu'||mode==='tsl';
 const renderer=gpu?new WebGPURenderer({antialias:false,forceWebGL:mode==='tsl'}):new T.WebGLRenderer({antialias:false,preserveDrawingBuffer:true});
@@ -45,6 +47,21 @@ function spawn(kind){
 }
 function render(){graphics.render(.016);}
 function showWeather(on,refract){seed=1;weather.set(on?'rain':'off',1,false,false,true,refract);weather.update(.18,30);render();}
+const wind=createAirflow({enabled:true,speed:8,direction:90,gust:2});
+const precipitation=createWorldPrecipitation(scene,wind,{random});
+function showPrecipitation(kind,density=1,moving=false){
+ weather.set('off',0,false,false,false,false);effects.reset();precipitation.reset();seed=777;
+ camera.position.set(0,2.4,8);camera.lookAt(0,.8,0);
+ precipitation.set(kind,1,density,kind!=='off');
+ for(let i=0;i<8;i++){
+  if(moving){camera.position.z-=.35;camera.lookAt(0,.8,-2);}
+  wind.prepare(i/30,[]);precipitation.update(1/30,camera);
+ }
+ render();
+ return {count:precipitation.field.count,visible:precipitation.visibleCount,draw:precipitation.mesh.geometry.drawRange.count,velocity:{...precipitation.field.cameraVelocity},meshVisible:precipitation.mesh.visible};
+}
+function hidePrecipitation(){precipitation.set('off',0,0,false);render();}
+
 function retireTest(){
  // The r188 common renderer owns strong references to render objects, even
  // after scene.remove + geometry.dispose. Retiring the actual Mesh releases
@@ -69,6 +86,6 @@ function readLens(){
  return {w,h,pixels:Array.from(pixels)};
 }
 function split(){graphics.setAA('off','fxaa');render();}
-window.vfx={spawn,render,showWeather,split,retireTest,readLens,reset:()=>effects.reset(),gpu,renderer,graphics,weather,mesh:particleMesh,setLight(value){lamp=value;state.wheels=[];effects.update(.001,[],state);},readColor(){const c=particleMesh.geometry.attributes.tint.array;return [...c.slice(0,30)];}};
+window.vfx={spawn,render,showWeather,showPrecipitation,hidePrecipitation,split,retireTest,readLens,reset:()=>effects.reset(),gpu,renderer,graphics,weather,mesh:particleMesh,setLight(value){lamp=value;state.wheels=[];effects.update(.001,[],state);},readColor(){const c=particleMesh.geometry.attributes.tint.array;return [...c.slice(0,30)];}};
 render();
 </script>

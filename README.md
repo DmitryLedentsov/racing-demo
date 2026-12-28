@@ -1,3 +1,5 @@
+> **Latest update:** [Кузов, графика, частицы и APK (RU)](WEATHER-AND-GRAPHICS-RU.md) · [Android release build](android/README.md).
+
 # NIGHTSHIFT — driving study 01
 
 A static Three.js / Rapier browser prototype. Enable GitHub Pages from **master / (root)**. No backend, npm install or build step. Internet access is required for the pinned CDN modules.
@@ -6,7 +8,7 @@ A static Three.js / Rapier browser prototype. Enable GitHub Pages from **master 
 Run `python3 -m http.server 8000 --bind 127.0.0.1` from the directory containing `index.html`. Open http://127.0.0.1:8000/ in a WebGL 2 browser. Press W or click START RUN to start the elimination race. For solo driving, open Workshop (T) and select Game mode → Free drive.
 
 ## Anti-aliasing
-Press T and choose **Anti-aliasing · Cars** and **Anti-aliasing · Environment** separately. Both prefer MSAA 4× and fall back to FXAA. Cars include the player, imported bodies, wheels and AI rivals. Environment covers terrain, vegetation, buildings and sky. HUD text remains at browser resolution.
+Press T and choose **Anti-aliasing · Cars** and **Anti-aliasing · Environment** separately. PC defaults to MSAA 4× (FXAA fallback); mobile defaults to FXAA for both. Cars include the player, imported bodies, wheels and AI rivals. Environment covers terrain, vegetation, buildings and sky. HUD text remains at browser resolution.
 
 | Cars | Environment | Use |
 | --- | --- | --- |
@@ -24,7 +26,7 @@ Matching Off, FXAA or MSAA settings share one scene draw. Mixed modes and TAA us
 
 ## Performance and vehicle lighting
 
-The Workshop scales the 3D render resolution relative to the selected image quality. The default is 100%. The HUD stays at browser resolution. Original anisotropy preserves each texture’s setting. Clean 3D uses linear magnification so rural textures qualify for anisotropic filtering. The two retro styles retain nearest magnification. Grass distance defaults to 175 m and can be set to zero. HDR defaults to Auto when the device supports floating-point colour buffers. Bloom follows HDR in Auto mode and can also be forced on or off. If the requested HDR format conflicts with your selected AA modes, the previous format stays active.
+The Workshop defaults to unlimited fixed 1.0× on PC and fixed 1.5× on mobile. Render scale remains 100%. The HUD stays at browser resolution. Original anisotropy preserves each texture’s setting. Clean 3D uses linear magnification so rural textures qualify for anisotropic filtering. The two retro styles retain nearest magnification. Grass distance defaults to 175 m and can be set to zero. HDR defaults to Auto when the device supports floating-point colour buffers. Bloom follows HDR in Auto mode and can also be forced on or off. If the requested HDR format conflicts with your selected AA modes, the previous format stays active.
 
 For a high-density phone start with **Clean 3D**, **Original limits**, **100%** and **Sharpness** at 0.5. The slider adjusts local contrast before tone mapping with four extra texture reads in the existing output pass. Zero disables the filter. MSAA smooths polygon edges. The amount of texture detail still depends on the frame size shown in the Workshop.
 
@@ -147,8 +149,7 @@ bodies use their deformed geometry until repaired. Camera visibility and
 shadow visibility are checked separately for wheel instances.
 
 WebGL 2 remains the default. Open `?renderer=webgpu` on localhost or HTTPS
-to use native WebGPU. Both backends expose Indexed Impala, opaque
-front-to-back sorting, the spotlight switch and vehicle AO in the Workshop.
+to use native WebGPU. Both backends always use indexed rest geometry for all car models and opaque front-to-back sorting; spotlights remain enabled. Vehicle AO is configurable in the Graphics tab.
 The F3 panel and `nightshift.renderProbe` collect GPU timings asynchronously
 when the device supports timestamp queries.
 

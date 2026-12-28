@@ -115,12 +115,12 @@ export function createNodeGraphics(renderer,scene,camera,setWorldStyle){
   get bufferInfo(){return bufferInfo();},
   setStyle(s){style=Number(s);setWorldStyle?.(style);palette.uniforms.amount.value=style===0?0:style===2?.55:1;aa.reset();resize();},
   setAA(cars,world=cars){aa.setModes(cars,world);updateScaling();},
-  setResolution(scale,mode=resolutionMode){resolutionMode=['native','balanced'].includes(mode)?mode:'legacy';resolutionScale=scale;aa.reset();resize();},
+  setResolution(scale,mode=resolutionMode){resolutionMode=['native','balanced','fixed'].includes(mode)?mode:'legacy';resolutionScale=scale;aa.reset();resize();},
   get temporalCars(){return aa.cars.startsWith('taa');},
   supportsVehicleAO:true,setVehicleAO(algorithm,scope){ao.setMode(algorithm,scope);aa.reset();},
   setVehicles(roots){aa.classify(roots);ao.setVehicles(roots);},resetAA(){aa.reset();},
   cycleLook(){setLook((lookIndex+1)%LOOKS.length);},setFocus(p,dt){optics.setFocus(p,dt);},
-  setResolutionMode(mode){resolutionMode=['native','balanced'].includes(mode)?mode:'legacy';aa.reset();resize();},
+  setResolutionMode(mode){resolutionMode=['native','balanced','fixed'].includes(mode)?mode:'legacy';aa.reset();resize();},
   get aaOptions(){return aa.options;},get lookIndex(){return lookIndex;},
   get info(){return {vehicleAO:ao.enabled,inlinePalette:output.uniforms.inlinePalette.value>0,look:LOOKS[lookIndex].name,focus:optics.focus,depth:optics.enabled,fallback:false,hdr,bloom:bloom.enabled,resolutionScale,resolutionMode,renderWidth,renderHeight,sharpness:output.uniforms.sharpness.value,directMSAA:aa.directMSAA,aa:aa.cars===aa.world?aa.cars:'mixed',cars:aa.cars,world:aa.world,history:aa.frames};}
  };
