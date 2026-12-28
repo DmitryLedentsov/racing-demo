@@ -2,7 +2,7 @@ import {rutsFor} from './soft-ground.js';
 import {createBoundaryMaterial} from './effect-materials.js';
 import * as T from 'three';
 import R from 'rapier';
-import {createDamage} from './damage.js?v=drive3';
+import {createDamage} from './damage.js?v=rain2';
 import {createImpacts} from './impacts.js?v=mt09';
 import {Vehicle,steeringLimit} from './vehicle.js?v=drive3';
 import {clearance} from './race-core.js?v=drive3';

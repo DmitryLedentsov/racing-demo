@@ -2,8 +2,8 @@ import {rutsFor} from './soft-ground.js';
 import {T,R} from './physics-dependencies.js';
 import {Vehicle,steeringLimit} from './vehicle.js?v=drive3';
 import {makeTrack} from './rural-data.js?v=drive3';
-import {createPhysicsStream} from './physics-stream.js?v=mt22';
-import {createRoadPhysics} from './road-physics.js?v=mt09';
+import {createPhysicsStream} from './physics-stream.js?v=rain2';
+import {createRoadPhysics} from './road-physics.js?v=rain2';
 import {createDamagePhysics} from './damage-physics.js?v=drive3';
 import {createImpacts} from './impacts.js?v=mt09';
 import {createRaceSimulation} from './race-simulation.js?v=drive3';
@@ -67,7 +67,7 @@ export async function createWorkerSimulation({cars,mode='race',damageMode='full'
  function setMode(mode){rules.setMode(mode);prepare(true);}
  function cameraRay({origin,direction,length}){const hit=world.castRay(new R.Ray(origin,direction),length,true,undefined,undefined,undefined,player.body);return hit?(hit.timeOfImpact??hit.toi):null;}
  return {
-  settings,setMode,cameraRay,prepare,streamStatus:terrain.status,
+  settings,setMode,cameraRay,prepare,streamStatus:()=>({...terrain.status(),colliders:world.colliders.len(),bodies:world.bodies.len()}),
   tick:()=>simulation.tick,
   step(input,samples=null){
    if(terrain.blocked)throw Error('Terrain not ready');

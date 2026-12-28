@@ -14,7 +14,10 @@ export function createRoadPhysics(world){
   markDirty();
  }
  function* removeTile(key){
-  const c=tiles.get(key);tiles.delete(key);
+  const c=tiles.get(key);if(!c)return;
+  // A generator might still be holding this tile across a yield. Cancel it
+  // before removal so it cannot install colliders on a retired tile.
+  if(propJob)cancelProps();tiles.delete(key);
   world.removeCollider(c.terrain,false);
   terrainColliders.delete(c.terrain);
   for(const p of c.props)if(p.collider){dropProp(p);yield;}
@@ -24,6 +27,7 @@ export function createRoadPhysics(world){
  // Hysteresis keeps props near the threshold from churning.
  let anchors=[],propsDirty=true,propJob=null,activeProps=0;
  function markDirty(){propsDirty=true;}
+ function cancelProps(){propJob?.return();propJob=null;propsDirty=true;}
  function updateAnchors(positions,p){
   let count=0;
   function follow(pos){
@@ -69,9 +73,9 @@ export function createRoadPhysics(world){
   if(propJob.next().done)propJob=null;
   return true;
  }
- function resetAnchors(x,z){anchors=[{x,z}];propJob=null;}
- function flushProps(){const sync=syncProps();while(!sync.next().done){}propsDirty=false;}
- return {createTerrain,registerTerrain,addTile,removeTile,markDirty,updateAnchors,pumpProps,resetAnchors,flushProps,
+ function resetAnchors(x,z){anchors=[{x,z}];cancelProps();}
+ function flushProps(){cancelProps();const sync=syncProps();while(!sync.next().done){}propsDirty=false;}
+ return {createTerrain,registerTerrain,addTile,removeTile,markDirty,invalidateProps:cancelProps,updateAnchors,pumpProps,resetAnchors,flushProps,
   isTerrain:collider=>terrainColliders.has(collider),get anchors(){return anchors;},
   get activeProps(){return activeProps;},get pending(){return !!(propsDirty||propJob);}};
 }

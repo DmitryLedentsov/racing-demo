@@ -1,12 +1,13 @@
+import {WATER_IOR,WATER_F0,LENS_BEND,LENS_REFLECT,LENS_ENV_MIX,LENS_BLUR} from './lens-optics.js';
 import {renderSize} from './render-resolution.js';
 import {createVehicleAO} from './vehicle-ao.js?v=wg1';
 import * as T from 'three';
-import {createNodeGraphics} from './graphics-node.js?v=drive2';
-import {SceneAA,aaOptions} from './scene-aa.js?v=wg1';
+import {createNodeGraphics} from './graphics-node.js?v=rain2';
+import {SceneAA,aaOptions} from './scene-aa.js?v=vfx1';
 import {RoadBloom} from './bloom.js?v=wg1';
 import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
-export {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js?v=drive2';
+export {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js?v=rain2';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {RoadOptics,LOOKS} from './optics.js?v=wg1';
 export {pixelMaterial} from './world-shaders.js?v=native1';
@@ -43,7 +44,8 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
  const ao=createVehicleAO(renderer,scene,camera);
  const output=new OutputPass(),bloom=new RoadBloom(output,hdr);
  // Apply AO in linear HDR before adding bloom and tone mapping.
- Object.assign(output.uniforms,{vehicleAO:{value:null},useAO:{value:false},sharpness:{value:0},sourceStep:{value:new T.Vector2()}});
+ const flatLens=new T.DataTexture(new Uint8Array([128,128,0,0]),1,1);flatLens.needsUpdate=true;
+ Object.assign(output.uniforms,{vehicleAO:{value:null},useAO:{value:false},sharpness:{value:0},sourceStep:{value:new T.Vector2()},lensMap:{value:flatLens},lensEnabled:{value:false}});
  output.material.fragmentShader=output.material.fragmentShader
   .replace('uniform sampler2D tDiffuse,roadGlow;', 'uniform sampler2D tDiffuse,roadGlow,vehicleAO; uniform bool useAO; uniform float sharpness; uniform vec2 sourceStep;')
   .replace('gl_FragColor = texture2D( tDiffuse, vUv );',`$&
@@ -58,6 +60,30 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
     float l=dot(c,weights),a=dot(avg,weights);
     float gain=clamp((l-a)/(.015+l),-.28,.28);
     gl_FragColor.rgb=c*(1.+sharpness*gain);
+   }
+   if(lensEnabled){
+    vec4 bead=texture2D(lensMap,vec2(vUv.x,1.-vUv.y));
+    if(bead.a>.02){
+     // The canvas is top-left oriented, while vUv is bottom-left.
+     vec2 aspect=vec2(sourceStep.x/sourceStep.y,1.);
+     vec2 xy=(bead.rg*2.-1.)*vec2(1.,-1.);
+     xy/=max(1.,length(xy)/.999);
+     vec3 n=vec3(xy,sqrt(max(.001,1.-dot(xy,xy))));
+     vec3 ray=vec3(0.,0.,-1.);
+     vec3 transmitted=refract(ray,n,0.7501875468867217);
+     // Virtual image distance scales with the size of the water bead.
+     float lever=0.063*mix(.20,1.,bead.b);
+     vec2 q=clamp(vUv+transmitted.xy/max(.35,-transmitted.z)*lever*aspect,0.,1.);
+     vec2 blur=aspect*0.0013*mix(.5,1.3,bead.b);
+     vec3 bent=texture2D(tDiffuse,q).rgb*.64+texture2D(tDiffuse,clamp(q+blur,0.,1.)).rgb*.18+texture2D(tDiffuse,clamp(q-blur,0.,1.)).rgb*.18;
+     // Schlick Fresnel, with the live scene as a screen-space environment proxy.
+     float f=0.020373187841971414+(1.-0.020373187841971414)*pow(1.-n.z,5.);
+     vec2 rq=clamp(vUv+reflect(ray,n).xy*0.105*aspect,0.,1.);
+     vec3 reflected=texture2D(tDiffuse,rq).rgb;
+     float transmission=.985-.22*pow(1.-n.z,1.3);
+     vec3 water=mix(bent*transmission,reflected,f);
+     gl_FragColor.rgb=mix(gl_FragColor.rgb,water,smoothstep(.02,.85,bead.a));
+    }
    }
    if(useAO)gl_FragColor.rgb*=texture2D(vehicleAO,vUv).r;`);
  output.material.depthTest=output.material.depthWrite=false;
@@ -80,7 +106,7 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
  output.material.fragmentShader=outputGLSL.slice(0,mainEnd)+`
  if(inlinePalette>0.)gl_FragColor=applyPalette(gl_FragColor.rgb,inlinePalette);
  `+outputGLSL.slice(mainEnd);
- output.material.fragmentShader=output.material.fragmentShader.replace(/void\s+main\s*\(/,'uniform float inlinePalette;\n'+paletteFunctions+'void main(');
+ output.material.fragmentShader=output.material.fragmentShader.replace(/void\s+main\s*\(/,'uniform float inlinePalette; uniform sampler2D lensMap; uniform bool lensEnabled;\n'+paletteFunctions+'void main(');
 
  // FXAA needs display-space contrast. Run it after OutputPass, before grain
  // and quantization, in the existing final pass to avoid another framebuffer.
@@ -221,8 +247,9 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
    renderFrame(dt);
   }
  }
+ function setLensMap(map,enabled){if(map)output.uniforms.lensMap.value=map;output.uniforms.lensEnabled.value=!!enabled;}
  const api={
-  resize,setStyle,setSharpness,setAA,setLook,render,setResolution,setHDR,setBloom,supportsHDR,setBuffers,
+  resize,setStyle,setSharpness,setAA,setLook,render,setResolution,setHDR,setBloom,supportsHDR,setBuffers,setLensMap,
   get bufferInfo(){return bufferInfo();},
   setResolutionMode(mode){setResolution(resolutionScale,mode);},
   get temporalCars(){return aa.cars.startsWith('taa');},

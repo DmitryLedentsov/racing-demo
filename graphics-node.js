@@ -2,10 +2,10 @@ import {renderSize} from './render-resolution.js';
 import {createVehicleAO} from './vehicle-ao.js?v=wg1';
 import * as T from 'three';
 import {QuadMesh} from 'three/webgpu';
-import {SceneAA} from './scene-aa.js?v=wg1';
+import {SceneAA} from './scene-aa.js?v=vfx1';
 import {RoadBloom} from './bloom.js?v=wg1';
 import {RoadOptics,LOOKS} from './optics.js?v=wg1';
-import {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js?v=drive2';
+import {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js?v=rain2';
 
 export function createNodeGraphics(renderer,scene,camera,setWorldStyle){
  // The final graph already encodes ACES and sRGB; disable automatic output conversion.
@@ -110,7 +110,8 @@ export function createNodeGraphics(renderer,scene,camera,setWorldStyle){
    if(usePalette){palette.uniforms.carMask.value=aa.coverage||beauty.texture;run('display / palette',()=>{quad.material=palette;renderer.setRenderTarget(null);quad.render(renderer);});}
   }finally{renderer.setRenderTarget(previous,face,mip);}
  }
- return {resize,setSharpness,render,setLook,setHDR,setBloom,supportsHDR:true,setBuffers,
+ function setLensMap(map,enabled){if(map)output.uniforms.lensMap.value=map;output.uniforms.lensEnabled.value=!!enabled;}
+ return {resize,setSharpness,render,setLook,setHDR,setBloom,supportsHDR:true,setBuffers,setLensMap,
   get bufferInfo(){return bufferInfo();},
   setStyle(s){style=Number(s);setWorldStyle?.(style);palette.uniforms.amount.value=style===0?0:style===2?.55:1;aa.reset();resize();},
   setAA(cars,world=cars){aa.setModes(cars,world);updateScaling();},

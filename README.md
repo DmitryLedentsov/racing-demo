@@ -193,3 +193,7 @@ Animation frames supply elapsed time. The worker integrates up to six fixed
 1/120 s steps per request, keeping up to 100 ms of debt. Overload can slow the
 simulation. Pause and hidden tabs suspend physics without catch-up. See
 [WORKER-MT22.md](WORKER-MT22.md) for scheduling and replay tests.
+
+## Textured tire and lens VFX (vfx1)
+
+See [VFX update notes (Russian)](VFX-UPDATE-RU.md) for asset credits, controls, render modes and validation.

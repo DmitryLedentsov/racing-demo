@@ -1,6 +1,7 @@
-import {Vector2} from 'three';
+import {WATER_IOR,WATER_F0,LENS_BEND,LENS_REFLECT,LENS_ENV_MIX,LENS_BLUR} from './lens-optics.js';
+import {Vector2,DataTexture} from 'three';
 import {MeshBasicNodeMaterial} from 'three/webgpu';
-import {texture,uniformTexture,uniform,uv,vec2,vec3,vec4,float,smoothstep,luminance,textureSize,Fn,If,max,abs,mix,clamp,sqrt,dot,screenCoordinate,screenSize,acesFilmicToneMapping,sRGBTransferOETF} from 'three/tsl';
+import {texture,uniformTexture,uniform,uv,vec2,vec3,vec4,float,smoothstep,luminance,textureSize,Fn,If,max,abs,mix,clamp,sqrt,dot,refract,reflect,screenCoordinate,screenSize,acesFilmicToneMapping,sRGBTransferOETF} from 'three/tsl';
 
 import {fxaa} from 'three/addons/tsl/display/FXAANode.js';
 
@@ -84,6 +85,8 @@ export function outputNodeMaterial(source,exposure=1.13,glow=source,ao=source){
  const tDiffuse=texture(source),toneMappingExposure=uniform(exposure);
  const roadGlow=uniformTexture(glow),glowAmount=uniform(0),inlinePalette=uniform(0),sharpness=uniform(0);
  const vehicleAO=uniformTexture(ao),useAO=uniform(false);
+ const flatLens=new DataTexture(new Uint8Array([128,128,0,0]),1,1);flatLens.needsUpdate=true;
+ const lensMap=uniformTexture(flatLens),lensEnabled=uniform(false);
  const fragment=Fn(()=>{
   const c=tDiffuse.sample(uv()).toVar();
   If(sharpness.greaterThan(0),()=>{
@@ -95,13 +98,35 @@ export function outputNodeMaterial(source,exposure=1.13,glow=source,ao=source){
    const gain=l.sub(luminance(avg)).div(l.add(.015)).clamp(-.28,.28);
    c.rgb.mulAssign(gain.mul(sharpness).add(1));
   });
+  // The lens map is top-left oriented, like QuadMesh UVs, with RG as the
+  // signed normal and alpha as coverage. Only droplets need extra HDR taps.
+  If(lensEnabled,()=>{
+   const v=uv(),bead=lensMap.sample(v).toVar();
+   If(bead.a.greaterThan(.02),()=>{
+    const sz=vec2(textureSize(tDiffuse,0)),aspect=vec2(sz.y.div(sz.x),1);
+    const xy=bead.rg.mul(2).sub(1).toVar();
+    xy.divAssign(max(1,xy.length().div(.999)));
+    const n=vec3(xy,sqrt(max(.001,float(1).sub(dot(xy,xy))))).toVar(),ray=vec3(0,0,-1);
+    const transmitted=refract(ray,n,1/WATER_IOR).toVar();
+    const lever=mix(.20,1,bead.b).mul(LENS_BEND);
+    const q=v.add(transmitted.xy.div(max(.35,transmitted.z.negate())).mul(lever).mul(aspect)).clamp(0,1);
+    const blur=aspect.mul(LENS_BLUR).mul(mix(.5,1.3,bead.b));
+    const bent=tDiffuse.sample(q).rgb.mul(.64).add(tDiffuse.sample(q.add(blur).clamp(0,1)).rgb.mul(.18)).add(tDiffuse.sample(q.sub(blur).clamp(0,1)).rgb.mul(.18));
+    const fresnel=float(WATER_F0).add(float(1).sub(n.z).pow(5).mul(1-WATER_F0));
+    const environment=vec2(.5).add(reflect(ray,n).xy.mul(LENS_REFLECT));
+    const rq=mix(v,environment,LENS_ENV_MIX).clamp(0,1);
+    const transmission=float(.985).sub(float(1).sub(n.z).pow(1.3).mul(.22));
+    const water=mix(bent.mul(transmission),tDiffuse.sample(rq).rgb,fresnel);
+    c.rgb.assign(mix(c.rgb,water,smoothstep(.02,.85,bead.a)));
+   });
+  });
   If(useAO,()=>{c.rgb.mulAssign(vehicleAO.sample(uv()).r);});
   If(glowAmount.greaterThan(0),()=>{c.rgb.addAssign(roadGlow.sample(uv()).rgb.mul(glowAmount));});
   const result=vec4(sRGBTransferOETF(acesFilmicToneMapping(c.rgb,toneMappingExposure)),c.a).toVar();
   If(inlinePalette.greaterThan(0),()=>{result.assign(applyPalette(result.rgb.toVar(),inlinePalette,uv()));});
   return result;
  })();
- return material(fragment,{tDiffuse,toneMappingExposure,roadGlow,glowAmount,vehicleAO,useAO,inlinePalette,sharpness});
+ return material(fragment,{tDiffuse,toneMappingExposure,roadGlow,glowAmount,vehicleAO,useAO,inlinePalette,sharpness,lensMap,lensEnabled});
 }
 
 // Display-space FXAA and palette, matching NightshiftDisplay. The final

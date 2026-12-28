@@ -227,7 +227,15 @@ export class SceneAA extends Pass{
     // against the combined depth. Do not retain these transients in history.
     camera.layers.set(EFFECTS);
     renderer.autoClear=false;
-    renderer.render(this.scene,camera);
+    // The resolved vehicle/world depth is not the active output attachment.
+    // Share it with the particle shader instead of introducing a depth pass.
+    const softDepth=this.scene.userData.tireParticleSoftDepth;
+    // A multisampled WebGPU depth binding has a different shader type. Use the
+    // terrain fade instead unless the existing depth source is single-sampled.
+    const depthTarget=(this.vehicle||this.environment).target;
+    const readable=depthTarget.depthTexture&&(!this.webgpu||!depthTarget.samples);
+    softDepth?.(readable?depthTarget.depthTexture:null,camera);
+    try{renderer.render(this.scene,camera);}finally{softDepth?.(null,camera);}
    }
    return output;
   }finally{

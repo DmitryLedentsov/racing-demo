@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node --test tests/*.test.js",
     "smoke": "node tests/smoke.mjs",
-    "reference:capture": "node tools/capture-reference.mjs"
+    "reference:capture": "node tools/capture-reference.mjs",
+    "test:vfx:browser": "node tests/vfx-browser.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.51.1",

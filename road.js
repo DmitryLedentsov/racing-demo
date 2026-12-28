@@ -1,3 +1,4 @@
+import {retireRenderObject} from './render-retirement.js';
 import {terrainNodeMaterial} from './terrain-node-material.js?v=drive3';
 import {RetroLambertNodeMaterial,retroStandardNodeMaterial} from './retro-node-materials.js?v=wg1';
 import {createTerrainLOD} from './terrain-lod.js';
@@ -7,7 +8,7 @@ import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 import {TILE,SEG,seeded,tileData} from './rural-data.js?v=drive3';
 export {makeTrack} from './rural-data.js?v=drive3';
 import * as T from 'three';
-import {createRoadPhysics} from './road-physics.js?v=mt09';
+import {createRoadPhysics} from './road-physics.js?v=rain2';
 import {pixelMaterial,setClean} from './world-shaders.js?v=native1';
 import {createSceneryBatches} from './scenery-batches.js?v=frame5';
 import {meshData,images} from './assets/rural-environment-v1.js';
@@ -280,11 +281,11 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
   chunks.delete(key);
   scene.remove(c.group);
   if(!remote)yield* physics.removeTile(key);
-  for(const source of c.sources)source.dispose();
-  for(const o of c.group.children){
+  for(const source of c.sources)retireRenderObject(source);
+  for(const o of [...c.group.children]){
+   retireRenderObject(o);
    if(o.geometry&&!shared.has(o.geometry))o.geometry.dispose();
    if(o.userData.ownedMat){o.material.map.dispose();o.material.dispose();}
-   if(o.isInstancedMesh)o.dispose();
    yield;
   }
  }
@@ -348,7 +349,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false){
   }
   if(retire.length&&(!pending.length||chunks.size>36)){
    const key=retire.shift(),c=chunks.get(key);
-   if(c&&!wanted.has(key))cleanup=removeChunk(key,c);
+   if(c&&!wanted.has(key)){cleanup=removeChunk(key,c);cleanup.next();}
    return true;
   }
   if(!pending.length){ready=null;return false;}

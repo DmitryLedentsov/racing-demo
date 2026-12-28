@@ -1,4 +1,4 @@
-import {opticsNodeMaterial} from './postprocess-materials.js?v=wg1';
+import {opticsNodeMaterial} from './postprocess-materials.js?v=vfx1';
 import * as T from 'three';
 import {QuadMesh} from 'three/webgpu';
 import {Pass,FullScreenQuad} from 'three/addons/postprocessing/Pass.js';

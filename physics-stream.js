@@ -54,7 +54,7 @@ export function createPhysicsStream(physics,port,{treeCount,plantCount},onFailur
   physics.updateAnchors(positions,focus);
   const anchors=physics.anchors;
   if(!reset&&old.length===anchors.length&&anchors.every((a,i)=>a===old[i]))return !blocked;
-  if(reset){critical=true;physics.markDirty();}
+  if(reset){critical=true;physics.invalidateProps();}
   const key=anchors.map(a=>Math.floor(a.x/TILE)+','+Math.floor(a.z/TILE)).join(';');
   if(key!==signature){
    signature=key;wanted.clear();

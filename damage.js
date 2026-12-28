@@ -1,3 +1,4 @@
+import {retireRenderObject} from './render-retirement.js';
 import {hitPane,breakWindow,createGlassShards} from './window-damage.js';
 import {nodeScratches} from './car-node-materials.js?v=drive3';
 import * as T from 'three';
@@ -108,9 +109,11 @@ export function createDamage(world,scene,entries,car){
   }else if(event.type==='detach'){
    const pivot=parts.wheels[event.wheel],source=pivot.children[0].children[0],mesh=source.clone();
    mesh.position.fromArray(event.p);mesh.quaternion.fromArray(event.q);scene.add(mesh);pivot.visible=false;
+   // Defensive: duplicate detach events must not orphan the previous mesh.
+   const old=debris.get(event.id);if(old)retireRenderObject(old.mesh);
    debris.set(event.id,{mesh,source});view.refreshContact();
   }else if(event.type==='remove'){
-   const piece=debris.get(event.id);if(piece){scene.remove(piece.mesh);debris.delete(event.id);}
+   const piece=debris.get(event.id);if(piece){retireRenderObject(piece.mesh);debris.delete(event.id);}
   }else if(event.type==='repair'){
    shards.clear(event.vehicleId);
    for(const [mesh,original] of originals){
@@ -124,7 +127,7 @@ export function createDamage(world,scene,entries,car){
  }
  const physics=createDamagePhysics(world,vehicles,{geometry,emit});
  return {get mode(){return physics.mode;},get multiplier(){return physics.multiplier;},get looseCount(){return physics.looseCount;},
-  geometry,emit,clearPresentation(){for(const {mesh} of debris.values())scene.remove(mesh);debris.clear();for(let id=0;id<views.length;id++)emit({type:'repair',vehicleId:id,missing:true});},repair:physics.repair,setMode:physics.setMode,setMultiplier:physics.setMultiplier,record:physics.record,step:physics.step,debrisPoses:physics.debrisPoses,
+  geometry,emit,clearPresentation(){for(const {mesh} of debris.values())retireRenderObject(mesh);debris.clear();for(let id=0;id<views.length;id++)emit({type:'repair',vehicleId:id,missing:true});},repair:physics.repair,setMode:physics.setMode,setMultiplier:physics.setMultiplier,record:physics.record,step:physics.step,debrisPoses:physics.debrisPoses,
   update(poses=physics.debrisPoses(),dt=0){shards.update(dt);for(const {id,p,q} of poses){
    const piece=debris.get(id);if(!piece)continue;const {mesh,source}=piece;mesh.material=source.material;mesh.position.fromArray(p);mesh.quaternion.fromArray(q);
   }}
