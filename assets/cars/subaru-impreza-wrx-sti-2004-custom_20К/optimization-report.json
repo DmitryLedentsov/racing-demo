@@ -1,0 +1,2780 @@
+{
+  "tool_version": "1.0.2",
+  "blender_version": "4.5.9 LTS",
+  "source": "/home/potatocoder228/racing-demo/assets/cars/subaru-impreza-wrx-sti-2004-custom/SIWRX2004 MRT.fbx",
+  "output": "/home/potatocoder228/racing-demo/assets/cars/subaru-impreza-wrx-sti-2004-custom_20К/SIWRX2004 MRT.fbx",
+  "target_triangles": 20000,
+  "preset": "quality",
+  "profile": "vehicle",
+  "source_unchanged_copy": false,
+  "source_stats": {
+    "triangles": 77020,
+    "vertices": 45958,
+    "mesh_objects": 38,
+    "material_groups": 80,
+    "categories": {
+      "exterior": 6668,
+      "lights": 3808,
+      "mirrors": 908,
+      "other": 12338,
+      "shell": 22652,
+      "underbody": 2492,
+      "wheels": 25340,
+      "windows": 2814
+    }
+  },
+  "output_stats": {
+    "triangles": 19978,
+    "vertices": 14323,
+    "mesh_objects": 38,
+    "material_groups": 80,
+    "categories": {
+      "exterior": 1456,
+      "lights": 591,
+      "mirrors": 216,
+      "other": 2448,
+      "shell": 7433,
+      "underbody": 207,
+      "wheels": 5950,
+      "windows": 1677
+    }
+  },
+  "reduction_percent": 74.0613,
+  "budget_met_with_5pct_tolerance": true,
+  "roundtrip_verified": true,
+  "roundtrip_errors": [],
+  "material_graph": {
+    "restored": true,
+    "materials": 21,
+    "textures_and_videos": 5,
+    "connections": 6
+  },
+  "normal_repair": {
+    "zero_or_nonfinite": 0,
+    "opposed_or_tangent": 4134,
+    "degenerate_faces": 0,
+    "layers": 38
+  },
+  "geometry_cleanup": {
+    "removed_zero_area_triangles": 0,
+    "meshes_cleaned": 0
+  },
+  "export_attempts": 1,
+  "roundtrip_retry_notes": [],
+  "textures_copied": [
+    "Random_Normal_Map_Texture.png",
+    "internal_ground_ao_texture.jpeg"
+  ],
+  "missing_images": [
+    "/home/potatocoder228/racing-demo/assets/cars/subaru-impreza-wrx-sti-2004-custom/C:/Users/mifta/Saved Pictures/Random/Lines (NRML).png"
+  ],
+  "source_bytes": 2632988,
+  "output_bytes": 977420,
+  "warnings": [
+    "Missing source image: /home/potatocoder228/racing-demo/assets/cars/subaru-impreza-wrx-sti-2004-custom/C:/Users/mifta/Saved Pictures/Random/Lines (NRML).png"
+  ],
+  "meshes": [
+    {
+      "before": {
+        "name": "Aftermarket_Cooler",
+        "category": "other",
+        "triangles": 640,
+        "vertices": 450,
+        "materials": {
+          "Cooler": 640
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.542141318321228,
+            0.542141318321228
+          ],
+          [
+            -2.760960102081299,
+            -2.5933592319488525
+          ],
+          [
+            0.38983628153800964,
+            0.5542470812797546
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Aftermarket_Cooler",
+        "category": "other",
+        "triangles": 127,
+        "vertices": 137,
+        "materials": {
+          "Cooler": 127
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.5422440767288208,
+            0.5422321557998657
+          ],
+          [
+            -2.762829065322876,
+            -2.5933592319488525
+          ],
+          [
+            0.3898366093635559,
+            0.5542473196983337
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Cooler": 127
+        }
+      },
+      "requested": 127,
+      "actual": 127,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 127
+    },
+    {
+      "before": {
+        "name": "Aftermarket_HoodBonnet",
+        "category": "shell",
+        "triangles": 1714,
+        "vertices": 1002,
+        "materials": {
+          "Car Paint": 1546,
+          "Bottom": 36,
+          "Matte (Rough)": 132
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.9762499332427979,
+            0.9762499332427979
+          ],
+          [
+            -2.756415367126465,
+            -1.060392141342163
+          ],
+          [
+            0.8653910756111145,
+            1.267140507698059
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Aftermarket_HoodBonnet",
+        "category": "shell",
+        "triangles": 562,
+        "vertices": 383,
+        "materials": {
+          "Car Paint": 475,
+          "Bottom": 34,
+          "Matte (Rough)": 53
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.9763213992118835,
+            0.9763213992118835
+          ],
+          [
+            -2.7566235065460205,
+            -1.0603920221328735
+          ],
+          [
+            0.8654370307922363,
+            1.2670382261276245
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Car Paint": 475,
+          "Bottom": 34,
+          "Matte (Rough)": 53
+        }
+      },
+      "requested": 563,
+      "actual": 562,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 562
+    },
+    {
+      "before": {
+        "name": "Aftermarket_Horns",
+        "category": "other",
+        "triangles": 1248,
+        "vertices": 866,
+        "materials": {
+          "Horns": 1088,
+          "Matte (Rough)": 64,
+          "Chrome (Rough)": 96
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.29050588607788086,
+            0.29050588607788086
+          ],
+          [
+            -2.595043897628784,
+            -2.5282936096191406
+          ],
+          [
+            0.7294817566871643,
+            0.9068443775177002
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Aftermarket_Horns",
+        "category": "other",
+        "triangles": 248,
+        "vertices": 230,
+        "materials": {
+          "Horns": 191,
+          "Matte (Rough)": 46,
+          "Chrome (Rough)": 11
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.29080072045326233,
+            0.29054883122444153
+          ],
+          [
+            -2.5946927070617676,
+            -2.528463125228882
+          ],
+          [
+            0.7294397950172424,
+            0.9071350693702698
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Horns": 191,
+          "Matte (Rough)": 46,
+          "Chrome (Rough)": 11
+        }
+      },
+      "requested": 248,
+      "actual": 248,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 248
+    },
+    {
+      "before": {
+        "name": "Aftermarket_Mirrors",
+        "category": "mirrors",
+        "triangles": 908,
+        "vertices": 524,
+        "materials": {
+          "Matte (Shiny)": 844,
+          "Chrome": 64
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.3807661533355713,
+            1.3807661533355713
+          ],
+          [
+            -0.8210121989250183,
+            -0.7114941477775574
+          ],
+          [
+            1.1373311281204224,
+            1.3251389265060425
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Aftermarket_Mirrors",
+        "category": "mirrors",
+        "triangles": 216,
+        "vertices": 152,
+        "materials": {
+          "Matte (Shiny)": 160,
+          "Chrome": 56
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.3804341554641724,
+            1.3804341554641724
+          ],
+          [
+            -0.8202046751976013,
+            -0.71230149269104
+          ],
+          [
+            1.1380081176757812,
+            1.3244576454162598
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Matte (Shiny)": 160,
+          "Chrome": 56
+        }
+      },
+      "requested": 217,
+      "actual": 216,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 216
+    },
+    {
+      "before": {
+        "name": "Aftermarket_Sideskirts",
+        "category": "other",
+        "triangles": 992,
+        "vertices": 528,
+        "materials": {
+          "Car Paint": 992
+        },
+        "uv_layers": [],
+        "bounds": [
+          [
+            -1.1499359607696533,
+            1.1499359607696533
+          ],
+          [
+            -1.122186541557312,
+            1.3125687837600708
+          ],
+          [
+            0.2314862757921219,
+            0.3706602156162262
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Aftermarket_Sideskirts",
+        "category": "other",
+        "triangles": 196,
+        "vertices": 108,
+        "materials": {
+          "Car Paint": 196
+        },
+        "uv_layers": [],
+        "bounds": [
+          [
+            -1.1499359607696533,
+            1.1499359607696533
+          ],
+          [
+            -1.122186303138733,
+            1.3125686645507812
+          ],
+          [
+            0.23148611187934875,
+            0.37066036462783813
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Car Paint": 196
+        }
+      },
+      "requested": 197,
+      "actual": 196,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 196
+    },
+    {
+      "before": {
+        "name": "Aftermarket_Sideskirts_Parts",
+        "category": "other",
+        "triangles": 550,
+        "vertices": 326,
+        "materials": {
+          "Car Paint": 550
+        },
+        "uv_layers": [],
+        "bounds": [
+          [
+            -1.1752405166625977,
+            1.1752405166625977
+          ],
+          [
+            -1.1285701990127563,
+            1.314454436302185
+          ],
+          [
+            0.19707392156124115,
+            0.3266187608242035
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Aftermarket_Sideskirts_Parts",
+        "category": "other",
+        "triangles": 108,
+        "vertices": 74,
+        "materials": {
+          "Car Paint": 108
+        },
+        "uv_layers": [],
+        "bounds": [
+          [
+            -1.1752638816833496,
+            1.1752638816833496
+          ],
+          [
+            -1.128570795059204,
+            1.3144550323486328
+          ],
+          [
+            0.1970789134502411,
+            0.3266189396381378
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Car Paint": 108
+        }
+      },
+      "requested": 109,
+      "actual": 108,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 108
+    },
+    {
+      "before": {
+        "name": "Body",
+        "category": "shell",
+        "triangles": 2126,
+        "vertices": 1184,
+        "materials": {
+          "Car Paint": 2126
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.1841533184051514,
+            1.1841533184051514
+          ],
+          [
+            -1.0459836721420288,
+            2.8423643112182617
+          ],
+          [
+            0.37065941095352173,
+            1.9194289445877075
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Body",
+        "category": "shell",
+        "triangles": 698,
+        "vertices": 438,
+        "materials": {
+          "Car Paint": 698
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.1841518878936768,
+            1.1841518878936768
+          ],
+          [
+            -1.0456249713897705,
+            2.8424224853515625
+          ],
+          [
+            0.3706592321395874,
+            1.9194221496582031
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Car Paint": 698
+        }
+      },
+      "requested": 698,
+      "actual": 698,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 698
+    },
+    {
+      "before": {
+        "name": "Doors",
+        "category": "shell",
+        "triangles": 3520,
+        "vertices": 1968,
+        "materials": {
+          "Car Paint": 3520
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.1753836870193481,
+            1.1753836870193481
+          ],
+          [
+            -1.0115914344787598,
+            1.6920325756072998
+          ],
+          [
+            0.3706594407558441,
+            1.3042473793029785
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Doors",
+        "category": "shell",
+        "triangles": 1156,
+        "vertices": 719,
+        "materials": {
+          "Car Paint": 1156
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.1753836870193481,
+            1.1753836870193481
+          ],
+          [
+            -1.0115913152694702,
+            1.692032814025879
+          ],
+          [
+            0.3706592321395874,
+            1.3042471408843994
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Car Paint": 1156
+        }
+      },
+      "requested": 1156,
+      "actual": 1156,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 1156
+    },
+    {
+      "before": {
+        "name": "Front_Bumper_Attachment",
+        "category": "exterior",
+        "triangles": 1696,
+        "vertices": 1048,
+        "materials": {
+          "Matte (Rough)": 1000,
+          "Chrome (Rough)": 696
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.1805073022842407,
+            1.1805073022842407
+          ],
+          [
+            -2.0699808597564697,
+            -1.9739205837249756
+          ],
+          [
+            0.7228450179100037,
+            0.820310652256012
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Front_Bumper_Attachment",
+        "category": "exterior",
+        "triangles": 371,
+        "vertices": 270,
+        "materials": {
+          "Matte (Rough)": 255,
+          "Chrome (Rough)": 116
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.1805094480514526,
+            1.1805094480514526
+          ],
+          [
+            -2.069784164428711,
+            -1.9741172790527344
+          ],
+          [
+            0.7228921055793762,
+            0.8201070427894592
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Matte (Rough)": 255,
+          "Chrome (Rough)": 116
+        }
+      },
+      "requested": 371,
+      "actual": 371,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 371
+    },
+    {
+      "before": {
+        "name": "Front_Bumper_Skirt",
+        "category": "exterior",
+        "triangles": 1106,
+        "vertices": 763,
+        "materials": {
+          "Matte (Rough)": 586,
+          "Dark Chrome": 336,
+          "Chrome": 184
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.20427405834198,
+            1.20427405834198
+          ],
+          [
+            -3.0546891689300537,
+            -2.100174903869629
+          ],
+          [
+            0.1762751340866089,
+            0.46934592723846436
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Front_Bumper_Skirt",
+        "category": "exterior",
+        "triangles": 242,
+        "vertices": 238,
+        "materials": {
+          "Matte (Rough)": 81,
+          "Dark Chrome": 137,
+          "Chrome": 24
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.2045570611953735,
+            1.204556941986084
+          ],
+          [
+            -3.054992198944092,
+            -2.0999960899353027
+          ],
+          [
+            0.17627538740634918,
+            0.4686426520347595
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Matte (Rough)": 81,
+          "Dark Chrome": 137,
+          "Chrome": 24
+        }
+      },
+      "requested": 242,
+      "actual": 242,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 242
+    },
+    {
+      "before": {
+        "name": "Front_Bumper_w_Foglights",
+        "category": "shell",
+        "triangles": 6312,
+        "vertices": 3678,
+        "materials": {
+          "Car Paint": 4424,
+          "Matte (Rough)": 410,
+          "Bottom": 74,
+          "Chrome": 676,
+          "Chrome (Textured)": 260,
+          "Clear": 468
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.1675727367401123,
+            1.1675727367401123
+          ],
+          [
+            -2.8758883476257324,
+            -1.9886524677276611
+          ],
+          [
+            0.2489185780286789,
+            0.8923876285552979
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Front_Bumper_w_Foglights",
+        "category": "shell",
+        "triangles": 2073,
+        "vertices": 1434,
+        "materials": {
+          "Car Paint": 1466,
+          "Matte (Rough)": 162,
+          "Bottom": 46,
+          "Chrome": 172,
+          "Chrome (Textured)": 122,
+          "Clear": 105
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.16757333278656,
+            1.16757333278656
+          ],
+          [
+            -2.8758881092071533,
+            -1.9886523485183716
+          ],
+          [
+            0.2489154189825058,
+            0.8930141925811768
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Car Paint": 1466,
+          "Matte (Rough)": 162,
+          "Bottom": 46,
+          "Chrome": 172,
+          "Chrome (Textured)": 122,
+          "Clear": 105
+        }
+      },
+      "requested": 2074,
+      "actual": 2073,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 2073
+    },
+    {
+      "before": {
+        "name": "Front_Canards",
+        "category": "other",
+        "triangles": 1344,
+        "vertices": 768,
+        "materials": {
+          "Matte (Shiny)": 304,
+          "Car Paint": 1040
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.205744981765747,
+            1.205744981765747
+          ],
+          [
+            -2.4519729614257812,
+            -2.1188912391662598
+          ],
+          [
+            0.28993862867355347,
+            0.5502142906188965
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Front_Canards",
+        "category": "other",
+        "triangles": 266,
+        "vertices": 229,
+        "materials": {
+          "Matte (Shiny)": 64,
+          "Car Paint": 202
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.205744981765747,
+            1.205744981765747
+          ],
+          [
+            -2.451972723007202,
+            -2.118891477584839
+          ],
+          [
+            0.29001641273498535,
+            0.5511810183525085
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Matte (Shiny)": 64,
+          "Car Paint": 202
+        }
+      },
+      "requested": 267,
+      "actual": 266,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 266
+    },
+    {
+      "before": {
+        "name": "Front_Side",
+        "category": "other",
+        "triangles": 1712,
+        "vertices": 988,
+        "materials": {
+          "Car Paint": 1296,
+          "Chrome (Rough)": 96,
+          "Turn Signals": 224,
+          "Clear Side Signal Glass": 96
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.184897541999817,
+            1.184897541999817
+          ],
+          [
+            -2.4633536338806152,
+            -0.9432589411735535
+          ],
+          [
+            0.3706601560115814,
+            1.2688645124435425
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Front_Side",
+        "category": "other",
+        "triangles": 340,
+        "vertices": 253,
+        "materials": {
+          "Car Paint": 278,
+          "Chrome (Rough)": 26,
+          "Turn Signals": 12,
+          "Clear Side Signal Glass": 24
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.1850948333740234,
+            1.1850948333740234
+          ],
+          [
+            -2.4631364345550537,
+            -0.9430993795394897
+          ],
+          [
+            0.37066033482551575,
+            1.2689462900161743
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Car Paint": 278,
+          "Chrome (Rough)": 26,
+          "Turn Signals": 12,
+          "Clear Side Signal Glass": 24
+        }
+      },
+      "requested": 341,
+      "actual": 340,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 340
+    },
+    {
+      "before": {
+        "name": "Front_Window",
+        "category": "windows",
+        "triangles": 242,
+        "vertices": 140,
+        "materials": {
+          "Window": 242
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.9868732690811157,
+            0.9868732690811157
+          ],
+          [
+            -1.2651920318603516,
+            -0.21899229288101196
+          ],
+          [
+            1.2329838275909424,
+            1.8566441535949707
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Front_Window",
+        "category": "windows",
+        "triangles": 144,
+        "vertices": 87,
+        "materials": {
+          "Window": 144
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.9868621230125427,
+            0.9868645071983337
+          ],
+          [
+            -1.2652390003204346,
+            -0.21890509128570557
+          ],
+          [
+            1.232983946800232,
+            1.8570454120635986
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Window": 144
+        }
+      },
+      "requested": 144,
+      "actual": 144,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 144
+    },
+    {
+      "before": {
+        "name": "GDB_Front_Grill",
+        "category": "other",
+        "triangles": 832,
+        "vertices": 509,
+        "materials": {
+          "Car Paint": 704,
+          "Matte (Rough)": 72,
+          "Grill": 56
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.48577821254730225,
+            0.48577821254730225
+          ],
+          [
+            -2.866828441619873,
+            -2.5384891033172607
+          ],
+          [
+            0.6895055770874023,
+            0.9163675308227539
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "GDB_Front_Grill",
+        "category": "other",
+        "triangles": 165,
+        "vertices": 123,
+        "materials": {
+          "Car Paint": 125,
+          "Matte (Rough)": 20,
+          "Grill": 20
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.486855149269104,
+            0.486855149269104
+          ],
+          [
+            -2.8669416904449463,
+            -2.5384891033172607
+          ],
+          [
+            0.6895020008087158,
+            0.9163321256637573
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Car Paint": 125,
+          "Matte (Rough)": 20,
+          "Grill": 20
+        }
+      },
+      "requested": 165,
+      "actual": 165,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 165
+    },
+    {
+      "before": {
+        "name": "HKS_Exhaust_Tilted",
+        "category": "underbody",
+        "triangles": 1054,
+        "vertices": 672,
+        "materials": {
+          "Exhaust": 1024,
+          "Bottom": 30
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.05370675399899483,
+            0.6020673513412476
+          ],
+          [
+            -1.0096039772033691,
+            3.0363106727600098
+          ],
+          [
+            0.27140966057777405,
+            0.5404499173164368
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "HKS_Exhaust_Tilted",
+        "category": "underbody",
+        "triangles": 88,
+        "vertices": 78,
+        "materials": {
+          "Exhaust": 81,
+          "Bottom": 7
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.06070391833782196,
+            0.605980634689331
+          ],
+          [
+            -1.0096038579940796,
+            3.0367705821990967
+          ],
+          [
+            0.268780380487442,
+            0.5473925471305847
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Exhaust": 81,
+          "Bottom": 7
+        }
+      },
+      "requested": 88,
+      "actual": 88,
+      "attempts": 1,
+      "normals": "decimate",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 88
+    },
+    {
+      "before": {
+        "name": "HL_Glass",
+        "category": "windows",
+        "triangles": 940,
+        "vertices": 506,
+        "materials": {
+          "Clear": 940
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.037328839302063,
+            1.037328839302063
+          ],
+          [
+            -2.7488160133361816,
+            -2.3289403915405273
+          ],
+          [
+            0.7498281002044678,
+            1.021644949913025
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "HL_Glass",
+        "category": "windows",
+        "triangles": 561,
+        "vertices": 315,
+        "materials": {
+          "Clear": 561
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.037328839302063,
+            1.037328839302063
+          ],
+          [
+            -2.7488160133361816,
+            -2.3289403915405273
+          ],
+          [
+            0.7498284578323364,
+            1.0216453075408936
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Clear": 561
+        }
+      },
+      "requested": 561,
+      "actual": 561,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 561
+    },
+    {
+      "before": {
+        "name": "Matte_Parts",
+        "category": "other",
+        "triangles": 1940,
+        "vertices": 1155,
+        "materials": {
+          "Matte (Shiny)": 1940
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.068312168121338,
+            1.068312168121338
+          ],
+          [
+            -0.968757688999176,
+            2.1451494693756104
+          ],
+          [
+            1.1978750228881836,
+            1.9251537322998047
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Matte_Parts",
+        "category": "other",
+        "triangles": 386,
+        "vertices": 292,
+        "materials": {
+          "Matte (Shiny)": 386
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.0684921741485596,
+            1.0684921741485596
+          ],
+          [
+            -0.968757688999176,
+            2.145038366317749
+          ],
+          [
+            1.1978751420974731,
+            1.9251502752304077
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Matte (Shiny)": 386
+        }
+      },
+      "requested": 386,
+      "actual": 386,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 386
+    },
+    {
+      "before": {
+        "name": "Rear_Bumper",
+        "category": "shell",
+        "triangles": 2632,
+        "vertices": 1441,
+        "materials": {
+          "Car Paint": 2632
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.1893233060836792,
+            1.1893233060836792
+          ],
+          [
+            2.031456708908081,
+            3.054689407348633
+          ],
+          [
+            0.3437403440475464,
+            0.9515515565872192
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Rear_Bumper",
+        "category": "shell",
+        "triangles": 865,
+        "vertices": 515,
+        "materials": {
+          "Car Paint": 865
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.1892566680908203,
+            1.1892566680908203
+          ],
+          [
+            2.03145694732666,
+            3.05471134185791
+          ],
+          [
+            0.34373417496681213,
+            0.9515512585639954
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Car Paint": 865
+        }
+      },
+      "requested": 865,
+      "actual": 865,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 865
+    },
+    {
+      "before": {
+        "name": "Rear_Bumper_Diffuser",
+        "category": "exterior",
+        "triangles": 1514,
+        "vertices": 865,
+        "materials": {
+          "Matte (Rough)": 903,
+          "Matte (Shiny)": 611
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.0643606185913086,
+            1.0643606185913086
+          ],
+          [
+            2.316621780395508,
+            3.0522966384887695
+          ],
+          [
+            0.27646568417549133,
+            0.685692310333252
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Rear_Bumper_Diffuser",
+        "category": "exterior",
+        "triangles": 330,
+        "vertices": 233,
+        "materials": {
+          "Matte (Rough)": 180,
+          "Matte (Shiny)": 150
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.0643216371536255,
+            1.0643216371536255
+          ],
+          [
+            2.3167617321014404,
+            3.052381992340088
+          ],
+          [
+            0.27851372957229614,
+            0.6857683062553406
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Matte (Rough)": 180,
+          "Matte (Shiny)": 150
+        }
+      },
+      "requested": 331,
+      "actual": 330,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 330
+    },
+    {
+      "before": {
+        "name": "Rear_Bumper_Diffuser_Bolts",
+        "category": "exterior",
+        "triangles": 1044,
+        "vertices": 606,
+        "materials": {
+          "Chrome (Rough)": 1044
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.7486281394958496,
+            0.021574275568127632
+          ],
+          [
+            2.7464752197265625,
+            2.8337934017181396
+          ],
+          [
+            0.3891281187534332,
+            0.44846343994140625
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Rear_Bumper_Diffuser_Bolts",
+        "category": "exterior",
+        "triangles": 228,
+        "vertices": 165,
+        "materials": {
+          "Chrome (Rough)": 228
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.7486281394958496,
+            0.021261682733893394
+          ],
+          [
+            2.7457265853881836,
+            2.8333287239074707
+          ],
+          [
+            0.3885360360145569,
+            0.44733837246894836
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Chrome (Rough)": 228
+        }
+      },
+      "requested": 228,
+      "actual": 228,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 228
+    },
+    {
+      "before": {
+        "name": "Rear_Bumper_Diffuser_Screw_Covers",
+        "category": "exterior",
+        "triangles": 616,
+        "vertices": 448,
+        "materials": {
+          "Matte (Rough)": 616
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.9925451874732971,
+            0.9925451874732971
+          ],
+          [
+            2.8439505100250244,
+            3.050189256668091
+          ],
+          [
+            0.4394914209842682,
+            0.6695877909660339
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Rear_Bumper_Diffuser_Screw_Covers",
+        "category": "exterior",
+        "triangles": 134,
+        "vertices": 190,
+        "materials": {
+          "Matte (Rough)": 134
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.9925451874732971,
+            0.9925451874732971
+          ],
+          [
+            2.8439507484436035,
+            3.050114631652832
+          ],
+          [
+            0.4394910931587219,
+            0.6700763702392578
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Matte (Rough)": 134
+        }
+      },
+      "requested": 134,
+      "actual": 134,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 134
+    },
+    {
+      "before": {
+        "name": "Rear_Bumper_Diffuser_Tow_Hook",
+        "category": "exterior",
+        "triangles": 692,
+        "vertices": 358,
+        "materials": {
+          "Tow Hook": 692
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.733789324760437,
+            -0.7136458158493042
+          ],
+          [
+            2.418513298034668,
+            2.97267746925354
+          ],
+          [
+            0.35314080119132996,
+            0.4701284170150757
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Rear_Bumper_Diffuser_Tow_Hook",
+        "category": "exterior",
+        "triangles": 151,
+        "vertices": 84,
+        "materials": {
+          "Tow Hook": 151
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.7334895730018616,
+            -0.7136458158493042
+          ],
+          [
+            2.418513298034668,
+            2.9722280502319336
+          ],
+          [
+            0.3531932234764099,
+            0.46955081820487976
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Tow Hook": 151
+        }
+      },
+      "requested": 151,
+      "actual": 151,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 151
+    },
+    {
+      "before": {
+        "name": "Rear_Bumper_Ext",
+        "category": "shell",
+        "triangles": 2974,
+        "vertices": 1655,
+        "materials": {
+          "Car Paint": 2974
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.1893233060836792,
+            1.1979354619979858
+          ],
+          [
+            1.256163477897644,
+            3.054689407348633
+          ],
+          [
+            0.3437403440475464,
+            0.9551323652267456
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Rear_Bumper_Ext",
+        "category": "shell",
+        "triangles": 976,
+        "vertices": 600,
+        "materials": {
+          "Car Paint": 976
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.1892902851104736,
+            1.1979140043258667
+          ],
+          [
+            1.256163477897644,
+            3.05471134185791
+          ],
+          [
+            0.34373417496681213,
+            0.9551321864128113
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Car Paint": 976
+        }
+      },
+      "requested": 977,
+      "actual": 976,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 976
+    },
+    {
+      "before": {
+        "name": "Rear_Window",
+        "category": "windows",
+        "triangles": 160,
+        "vertices": 96,
+        "materials": {
+          "Window": 160
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.8539125919342041,
+            0.8539125919342041
+          ],
+          [
+            1.3978508710861206,
+            2.3380136489868164
+          ],
+          [
+            1.3867288827896118,
+            1.8770066499710083
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Rear_Window",
+        "category": "windows",
+        "triangles": 95,
+        "vertices": 61,
+        "materials": {
+          "Window": 95
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.8539032340049744,
+            0.8539073467254639
+          ],
+          [
+            1.3978582620620728,
+            2.338015079498291
+          ],
+          [
+            1.3867169618606567,
+            1.8770039081573486
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Window": 95
+        }
+      },
+      "requested": 95,
+      "actual": 95,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 95
+    },
+    {
+      "before": {
+        "name": "Side_Windows",
+        "category": "windows",
+        "triangles": 308,
+        "vertices": 196,
+        "materials": {
+          "Window": 308
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.042072057723999,
+            1.042072057723999
+          ],
+          [
+            -0.6417487263679504,
+            1.4933103322982788
+          ],
+          [
+            1.2290476560592651,
+            1.8234491348266602
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Side_Windows",
+        "category": "windows",
+        "triangles": 183,
+        "vertices": 119,
+        "materials": {
+          "Window": 183
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.042072057723999,
+            1.042072057723999
+          ],
+          [
+            -0.6417485475540161,
+            1.4933186769485474
+          ],
+          [
+            1.2290483713150024,
+            1.8234490156173706
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Window": 183
+        }
+      },
+      "requested": 184,
+      "actual": 183,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 183
+    },
+    {
+      "before": {
+        "name": "Spoiler",
+        "category": "shell",
+        "triangles": 1586,
+        "vertices": 994,
+        "materials": {
+          "Car Paint": 1334,
+          "Clear": 12,
+          "Chrome": 240
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.9272392392158508,
+            0.9272392392158508
+          ],
+          [
+            2.409438133239746,
+            2.829549789428711
+          ],
+          [
+            1.364272117614746,
+            1.7629188299179077
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Spoiler",
+        "category": "shell",
+        "triangles": 520,
+        "vertices": 427,
+        "materials": {
+          "Car Paint": 280,
+          "Clear": 8,
+          "Chrome": 232
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.9273128509521484,
+            0.9273128509521484
+          ],
+          [
+            2.4094347953796387,
+            2.82955002784729
+          ],
+          [
+            1.3642669916152954,
+            1.7629188299179077
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Car Paint": 280,
+          "Clear": 8,
+          "Chrome": 232
+        }
+      },
+      "requested": 521,
+      "actual": 520,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 520
+    },
+    {
+      "before": {
+        "name": "Stock_HL_w_Reflector",
+        "category": "lights",
+        "triangles": 3808,
+        "vertices": 2436,
+        "materials": {
+          "Chrome": 2898,
+          "Chrome (Textured)": 336,
+          "Clear": 220,
+          "Turn Signals": 324,
+          "Reflector": 30
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.030850887298584,
+            1.030850887298584
+          ],
+          [
+            -2.7188594341278076,
+            -2.228062868118286
+          ],
+          [
+            0.7498281002044678,
+            1.0201070308685303
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Stock_HL_w_Reflector",
+        "category": "lights",
+        "triangles": 591,
+        "vertices": 585,
+        "materials": {
+          "Chrome (Textured)": 114,
+          "Chrome": 397,
+          "Clear": 20,
+          "Turn Signals": 44,
+          "Reflector": 16
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.0349040031433105,
+            1.0349040031433105
+          ],
+          [
+            -2.7257845401763916,
+            -2.228062868118286
+          ],
+          [
+            0.7498284578323364,
+            1.0176944732666016
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Chrome (Textured)": 114,
+          "Chrome": 397,
+          "Clear": 20,
+          "Turn Signals": 44,
+          "Reflector": 16
+        }
+      },
+      "requested": 591,
+      "actual": 591,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 591
+    },
+    {
+      "before": {
+        "name": "TL_Glass",
+        "category": "windows",
+        "triangles": 1164,
+        "vertices": 624,
+        "materials": {
+          "Red": 1028,
+          "Clear": 136
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.0865967273712158,
+            1.0865967273712158
+          ],
+          [
+            2.563709259033203,
+            2.929353713989258
+          ],
+          [
+            0.882341206073761,
+            1.274773359298706
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "TL_Glass",
+        "category": "windows",
+        "triangles": 694,
+        "vertices": 384,
+        "materials": {
+          "Red": 620,
+          "Clear": 74
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.0865418910980225,
+            1.0865942239761353
+          ],
+          [
+            2.5637006759643555,
+            2.929358959197998
+          ],
+          [
+            0.8823408484458923,
+            1.274773120880127
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Red": 620,
+          "Clear": 74
+        }
+      },
+      "requested": 695,
+      "actual": 694,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 694
+    },
+    {
+      "before": {
+        "name": "TL_Housing",
+        "category": "other",
+        "triangles": 3080,
+        "vertices": 1888,
+        "materials": {
+          "Chrome": 2856,
+          "Chrome (Textured)": 224
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.0841717720031738,
+            1.0841717720031738
+          ],
+          [
+            2.564100980758667,
+            2.924579381942749
+          ],
+          [
+            0.882341206073761,
+            1.274773359298706
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "TL_Housing",
+        "category": "other",
+        "triangles": 612,
+        "vertices": 532,
+        "materials": {
+          "Chrome": 592,
+          "Chrome (Textured)": 20
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.0841611623764038,
+            1.0841597318649292
+          ],
+          [
+            2.5640995502471924,
+            2.924929618835449
+          ],
+          [
+            0.8817765116691589,
+            1.2747688293457031
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Chrome": 592,
+          "Chrome (Textured)": 20
+        }
+      },
+      "requested": 613,
+      "actual": 612,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 612
+    },
+    {
+      "before": {
+        "name": "Top_w_Spec_C_Roof_Vent_Closed",
+        "category": "shell",
+        "triangles": 620,
+        "vertices": 359,
+        "materials": {
+          "Car Paint": 440,
+          "Matte (Rough)": 180
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.7007179260253906,
+            0.7007179260253906
+          ],
+          [
+            -0.29174256324768066,
+            1.49919855594635
+          ],
+          [
+            1.8059569597244263,
+            1.9687191247940063
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Top_w_Spec_C_Roof_Vent_Closed",
+        "category": "shell",
+        "triangles": 202,
+        "vertices": 143,
+        "materials": {
+          "Car Paint": 138,
+          "Matte (Rough)": 64
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.7007137537002563,
+            0.7007196545600891
+          ],
+          [
+            -0.29052630066871643,
+            1.4971959590911865
+          ],
+          [
+            1.8059512376785278,
+            1.9651813507080078
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Car Paint": 138,
+          "Matte (Rough)": 64
+        }
+      },
+      "requested": 203,
+      "actual": 202,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 202
+    },
+    {
+      "before": {
+        "name": "Trunk",
+        "category": "shell",
+        "triangles": 594,
+        "vertices": 325,
+        "materials": {
+          "Car Paint": 594
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.8968799114227295,
+            0.8968799114227295
+          ],
+          [
+            2.120818853378296,
+            2.951195001602173
+          ],
+          [
+            0.8441677689552307,
+            1.4078006744384766
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Trunk",
+        "category": "shell",
+        "triangles": 194,
+        "vertices": 118,
+        "materials": {
+          "Car Paint": 194
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.896880030632019,
+            0.8968799710273743
+          ],
+          [
+            2.120819091796875,
+            2.951195001602173
+          ],
+          [
+            0.8441674709320068,
+            1.4078031778335571
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Car Paint": 194
+        }
+      },
+      "requested": 195,
+      "actual": 194,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 194
+    },
+    {
+      "before": {
+        "name": "Trunk_Key",
+        "category": "shell",
+        "triangles": 574,
+        "vertices": 393,
+        "materials": {
+          "Chrome": 574
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.3425295352935791,
+            -0.3000451922416687
+          ],
+          [
+            2.9336273670196533,
+            2.9517743587493896
+          ],
+          [
+            0.9274134039878845,
+            0.9698978066444397
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Trunk_Key",
+        "category": "shell",
+        "triangles": 187,
+        "vertices": 165,
+        "materials": {
+          "Chrome": 187
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.34251952171325684,
+            -0.30005520582199097
+          ],
+          [
+            2.9336273670196533,
+            2.9517767429351807
+          ],
+          [
+            0.9273905754089355,
+            0.9698874950408936
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Chrome": 187
+        }
+      },
+      "requested": 188,
+      "actual": 187,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 187
+    },
+    {
+      "before": {
+        "name": "Underbody",
+        "category": "underbody",
+        "triangles": 1438,
+        "vertices": 839,
+        "materials": {
+          "Bottom": 1438
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.1648848056793213,
+            1.1648848056793213
+          ],
+          [
+            -2.774120569229126,
+            2.960461378097534
+          ],
+          [
+            0.21861983835697174,
+            0.9134931564331055
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "Underbody",
+        "category": "underbody",
+        "triangles": 119,
+        "vertices": 96,
+        "materials": {
+          "Bottom": 119
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.1653461456298828,
+            1.1653461456298828
+          ],
+          [
+            -2.7730493545532227,
+            2.9604616165161133
+          ],
+          [
+            0.21829751133918762,
+            0.9256063103675842
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Bottom": 119
+        }
+      },
+      "requested": 120,
+      "actual": 119,
+      "attempts": 1,
+      "normals": "decimate",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 119
+    },
+    {
+      "before": {
+        "name": "wheel_FL",
+        "category": "wheels",
+        "triangles": 6335,
+        "vertices": 3840,
+        "materials": {
+          "Tire": 1024,
+          "Rim": 4297,
+          "Dark Chrome": 224,
+          "Chrome": 790
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            0.8645179271697998,
+            1.1533876657485962
+          ],
+          [
+            -2.012432813644409,
+            -1.1842782497406006
+          ],
+          [
+            2.60405215612991e-07,
+            0.8281546235084534
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "wheel_FL",
+        "category": "wheels",
+        "triangles": 1487,
+        "vertices": 1086,
+        "materials": {
+          "Tire": 319,
+          "Rim": 1049,
+          "Dark Chrome": 18,
+          "Chrome": 101
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            0.8644441962242126,
+            1.1534614562988281
+          ],
+          [
+            -2.0110394954681396,
+            -1.1856715679168701
+          ],
+          [
+            0.0013937267940491438,
+            0.8267616033554077
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Tire": 319,
+          "Rim": 1049,
+          "Dark Chrome": 18,
+          "Chrome": 101
+        }
+      },
+      "requested": 1488,
+      "actual": 1487,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 1487
+    },
+    {
+      "before": {
+        "name": "wheel_FR",
+        "category": "wheels",
+        "triangles": 6335,
+        "vertices": 3840,
+        "materials": {
+          "Tire": 1024,
+          "Rim": 4297,
+          "Dark Chrome": 224,
+          "Chrome": 790
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.1533852815628052,
+            -0.8645154237747192
+          ],
+          [
+            -2.01243257522583,
+            -1.1842782497406006
+          ],
+          [
+            2.6040515876957215e-07,
+            0.8281546235084534
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "wheel_FR",
+        "category": "wheels",
+        "triangles": 1488,
+        "vertices": 1087,
+        "materials": {
+          "Tire": 320,
+          "Rim": 1053,
+          "Dark Chrome": 18,
+          "Chrome": 97
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.1534589529037476,
+            -0.8644416928291321
+          ],
+          [
+            -2.0110394954681396,
+            -1.1856715679168701
+          ],
+          [
+            0.0013938689371570945,
+            0.8267614841461182
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Tire": 320,
+          "Rim": 1053,
+          "Dark Chrome": 18,
+          "Chrome": 97
+        }
+      },
+      "requested": 1488,
+      "actual": 1488,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 1488
+    },
+    {
+      "before": {
+        "name": "wheel_RL",
+        "category": "wheels",
+        "triangles": 6335,
+        "vertices": 3840,
+        "materials": {
+          "Tire": 1024,
+          "Rim": 4297,
+          "Dark Chrome": 224,
+          "Chrome": 790
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            0.8645179271697998,
+            1.1533876657485962
+          ],
+          [
+            1.4046545028686523,
+            2.2328085899353027
+          ],
+          [
+            -2.9630891162923945e-07,
+            0.8281540870666504
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "wheel_RL",
+        "category": "wheels",
+        "triangles": 1487,
+        "vertices": 1087,
+        "materials": {
+          "Tire": 312,
+          "Rim": 1055,
+          "Dark Chrome": 20,
+          "Chrome": 100
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            0.8644440770149231,
+            1.1534614562988281
+          ],
+          [
+            1.4060478210449219,
+            2.2314155101776123
+          ],
+          [
+            0.001392762758769095,
+            0.8267605900764465
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Tire": 312,
+          "Rim": 1055,
+          "Dark Chrome": 20,
+          "Chrome": 100
+        }
+      },
+      "requested": 1488,
+      "actual": 1487,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 1487
+    },
+    {
+      "before": {
+        "name": "wheel_RR",
+        "category": "wheels",
+        "triangles": 6335,
+        "vertices": 3840,
+        "materials": {
+          "Tire": 1024,
+          "Rim": 4297,
+          "Dark Chrome": 224,
+          "Chrome": 790
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.1533852815628052,
+            -0.8645154237747192
+          ],
+          [
+            1.4046545028686523,
+            2.232808828353882
+          ],
+          [
+            -2.963089684726583e-07,
+            0.8281540870666504
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "wheel_RR",
+        "category": "wheels",
+        "triangles": 1488,
+        "vertices": 1086,
+        "materials": {
+          "Tire": 313,
+          "Rim": 1051,
+          "Dark Chrome": 22,
+          "Chrome": 102
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -1.153459072113037,
+            -0.864515483379364
+          ],
+          [
+            1.4060479402542114,
+            2.2314155101776123
+          ],
+          [
+            0.0013929051347076893,
+            0.826760470867157
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "Tire": 313,
+          "Rim": 1051,
+          "Dark Chrome": 22,
+          "Chrome": 102
+        }
+      },
+      "requested": 1488,
+      "actual": 1488,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 1488
+    }
+  ]
+}

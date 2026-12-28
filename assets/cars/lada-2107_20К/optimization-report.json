@@ -1,0 +1,1225 @@
+{
+  "tool_version": "1.0.2",
+  "blender_version": "4.5.9 LTS",
+  "source": "/home/potatocoder228/racing-demo/assets/cars/lada-2107/2107.fbx",
+  "output": "/home/potatocoder228/racing-demo/assets/cars/lada-2107_20К/2107.fbx",
+  "target_triangles": 20000,
+  "preset": "quality",
+  "profile": "vehicle",
+  "source_unchanged_copy": false,
+  "source_stats": {
+    "triangles": 105211,
+    "vertices": 95679,
+    "mesh_objects": 15,
+    "material_groups": 62,
+    "categories": {
+      "other": 78811,
+      "wheels": 26400
+    }
+  },
+  "output_stats": {
+    "triangles": 19961,
+    "vertices": 35112,
+    "mesh_objects": 15,
+    "material_groups": 62,
+    "categories": {
+      "other": 14298,
+      "wheels": 5663
+    }
+  },
+  "reduction_percent": 81.0276,
+  "budget_met_with_5pct_tolerance": true,
+  "roundtrip_verified": true,
+  "roundtrip_errors": [],
+  "material_graph": {
+    "restored": true,
+    "materials": 16,
+    "textures_and_videos": 4,
+    "connections": 6
+  },
+  "normal_repair": {
+    "zero_or_nonfinite": 0,
+    "opposed_or_tangent": 14395,
+    "degenerate_faces": 0,
+    "layers": 15
+  },
+  "geometry_cleanup": {
+    "removed_zero_area_triangles": 31,
+    "meshes_cleaned": 5
+  },
+  "export_attempts": 1,
+  "roundtrip_retry_notes": [],
+  "textures_copied": [
+    "disk.png",
+    "tex_obshivka.png"
+  ],
+  "missing_images": [],
+  "source_bytes": 5247900,
+  "output_bytes": 1795916,
+  "warnings": [
+    "base: triangle count changed on export/reimport (12275 -> 12274) (1 potentially valid triangles lost, within the original tolerance)"
+  ],
+  "meshes": [
+    {
+      "before": {
+        "name": "DverP",
+        "category": "other",
+        "triangles": 1607,
+        "vertices": 1539,
+        "materials": {
+          "BaseColorCuzov": 337,
+          "plastik": 1061,
+          "hrom": 198,
+          "steclo": 11
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.9027572870254517,
+            -0.7202572226524353
+          ],
+          [
+            0.016815833747386932,
+            1.0097163915634155
+          ],
+          [
+            0.3454767167568207,
+            1.4155765771865845
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "DverP",
+        "category": "other",
+        "triangles": 284,
+        "vertices": 508,
+        "materials": {
+          "BaseColorCuzov": 83,
+          "plastik": 181,
+          "hrom": 15,
+          "steclo": 5
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.9058414697647095,
+            -0.7202948927879333
+          ],
+          [
+            0.016815898939967155,
+            1.012905240058899
+          ],
+          [
+            0.3454767167568207,
+            1.4155980348587036
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "BaseColorCuzov": 83,
+          "plastik": 181,
+          "hrom": 15,
+          "steclo": 5
+        }
+      },
+      "requested": 292,
+      "actual": 291,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 7,
+      "exported_triangles": 284
+    },
+    {
+      "before": {
+        "name": "DverP001",
+        "category": "other",
+        "triangles": 1709,
+        "vertices": 1639,
+        "materials": {
+          "BaseColorCuzov": 276,
+          "plastik": 1150,
+          "hrom": 260,
+          "zerkalo": 14,
+          "steclo": 9
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            0.7196579575538635,
+            0.9941571354866028
+          ],
+          [
+            -1.0006836652755737,
+            0.010216176509857178
+          ],
+          [
+            0.3453769385814667,
+            1.4144775867462158
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "DverP001",
+        "category": "other",
+        "triangles": 303,
+        "vertices": 529,
+        "materials": {
+          "BaseColorCuzov": 74,
+          "plastik": 197,
+          "hrom": 26,
+          "zerkalo": 2,
+          "steclo": 4
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            0.7192463278770447,
+            0.9901997447013855
+          ],
+          [
+            -1.003399133682251,
+            0.010832762345671654
+          ],
+          [
+            0.3452347218990326,
+            1.4159172773361206
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "BaseColorCuzov": 74,
+          "plastik": 197,
+          "hrom": 26,
+          "zerkalo": 2,
+          "steclo": 4
+        }
+      },
+      "requested": 310,
+      "actual": 310,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 7,
+      "exported_triangles": 303
+    },
+    {
+      "before": {
+        "name": "DverP002",
+        "category": "other",
+        "triangles": 1607,
+        "vertices": 1539,
+        "materials": {
+          "BaseColorCuzov": 337,
+          "plastik": 1061,
+          "hrom": 198,
+          "steclo": 11
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            0.7217910289764404,
+            0.9042910933494568
+          ],
+          [
+            0.01681593805551529,
+            1.0097163915634155
+          ],
+          [
+            0.3454767167568207,
+            1.4155765771865845
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "DverP002",
+        "category": "other",
+        "triangles": 284,
+        "vertices": 508,
+        "materials": {
+          "BaseColorCuzov": 83,
+          "plastik": 181,
+          "hrom": 15,
+          "steclo": 5
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            0.7218286991119385,
+            0.9073752760887146
+          ],
+          [
+            0.016815969720482826,
+            1.012905240058899
+          ],
+          [
+            0.3454767167568207,
+            1.4155980348587036
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "BaseColorCuzov": 83,
+          "plastik": 181,
+          "hrom": 15,
+          "steclo": 5
+        }
+      },
+      "requested": 292,
+      "actual": 291,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 7,
+      "exported_triangles": 284
+    },
+    {
+      "before": {
+        "name": "DverP_1",
+        "category": "other",
+        "triangles": 1709,
+        "vertices": 1639,
+        "materials": {
+          "BaseColorCuzov": 276,
+          "plastik": 1150,
+          "hrom": 260,
+          "zerkalo": 14,
+          "steclo": 9
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.9941571354866028,
+            -0.719657301902771
+          ],
+          [
+            -1.0006839036941528,
+            0.010215855203568935
+          ],
+          [
+            0.3453769385814667,
+            1.4144775867462158
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "DverP_1",
+        "category": "other",
+        "triangles": 303,
+        "vertices": 529,
+        "materials": {
+          "BaseColorCuzov": 74,
+          "plastik": 197,
+          "hrom": 26,
+          "zerkalo": 2,
+          "steclo": 4
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.9901997447013855,
+            -0.719245195388794
+          ],
+          [
+            -1.0033996105194092,
+            0.01083241868764162
+          ],
+          [
+            0.34523484110832214,
+            1.4159173965454102
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "BaseColorCuzov": 74,
+          "plastik": 197,
+          "hrom": 26,
+          "zerkalo": 2,
+          "steclo": 4
+        }
+      },
+      "requested": 310,
+      "actual": 310,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 7,
+      "exported_triangles": 303
+    },
+    {
+      "before": {
+        "name": "PBamp",
+        "category": "other",
+        "triangles": 550,
+        "vertices": 539,
+        "materials": {
+          "plastik": 358,
+          "hrom": 180,
+          "obshivka": 12
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.8636568188667297,
+            0.8662432432174683
+          ],
+          [
+            -2.2782156467437744,
+            -2.02968430519104
+          ],
+          [
+            0.33037716150283813,
+            0.5296772122383118
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "PBamp",
+        "category": "other",
+        "triangles": 100,
+        "vertices": 152,
+        "materials": {
+          "plastik": 74,
+          "hrom": 24,
+          "obshivka": 2
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.8636568188667297,
+            0.8662432432174683
+          ],
+          [
+            -2.28216552734375,
+            -2.0272979736328125
+          ],
+          [
+            0.33026477694511414,
+            0.5331485867500305
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "plastik": 74,
+          "hrom": 24,
+          "obshivka": 2
+        }
+      },
+      "requested": 100,
+      "actual": 100,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 100
+    },
+    {
+      "before": {
+        "name": "WinP",
+        "category": "other",
+        "triangles": 425,
+        "vertices": 282,
+        "materials": {
+          "plastik": 347,
+          "steclo": 78
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.7917852997779846,
+            0.79462069272995
+          ],
+          [
+            -1.1794226169586182,
+            -0.693361222743988
+          ],
+          [
+            0.9993531703948975,
+            1.4694918394088745
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "WinP",
+        "category": "other",
+        "triangles": 77,
+        "vertices": 71,
+        "materials": {
+          "plastik": 60,
+          "steclo": 17
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.7927910089492798,
+            0.7956263422966003
+          ],
+          [
+            -1.1793735027313232,
+            -0.6903345584869385
+          ],
+          [
+            0.9985566735267639,
+            1.4737685918807983
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "plastik": 60,
+          "steclo": 17
+        }
+      },
+      "requested": 77,
+      "actual": 77,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 77
+    },
+    {
+      "before": {
+        "name": "WinZ",
+        "category": "other",
+        "triangles": 422,
+        "vertices": 274,
+        "materials": {
+          "plastik": 330,
+          "steclo": 92
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.772757887840271,
+            0.7761420607566833
+          ],
+          [
+            1.003815770149231,
+            1.4548159837722778
+          ],
+          [
+            0.9808768630027771,
+            1.448876976966858
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "WinZ",
+        "category": "other",
+        "triangles": 76,
+        "vertices": 61,
+        "materials": {
+          "plastik": 63,
+          "steclo": 13
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.7722849249839783,
+            0.7756751179695129
+          ],
+          [
+            1.0072696208953857,
+            1.456687331199646
+          ],
+          [
+            0.9816306829452515,
+            1.4481524229049683
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "plastik": 63,
+          "steclo": 13
+        }
+      },
+      "requested": 76,
+      "actual": 76,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 76
+    },
+    {
+      "before": {
+        "name": "ZBamp",
+        "category": "other",
+        "triangles": 514,
+        "vertices": 498,
+        "materials": {
+          "plastik": 334,
+          "hrom": 180
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.8704572916030884,
+            0.872542679309845
+          ],
+          [
+            1.9466155767440796,
+            2.2782156467437744
+          ],
+          [
+            0.3164761960506439,
+            0.5027761459350586
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "ZBamp",
+        "category": "other",
+        "triangles": 93,
+        "vertices": 142,
+        "materials": {
+          "plastik": 71,
+          "hrom": 22
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.8704572916030884,
+            0.872542679309845
+          ],
+          [
+            1.9452297687530518,
+            2.274270534515381
+          ],
+          [
+            0.3168310523033142,
+            0.5003166794776917
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "plastik": 71,
+          "hrom": 22
+        }
+      },
+      "requested": 93,
+      "actual": 93,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 93
+    },
+    {
+      "before": {
+        "name": "bag",
+        "category": "other",
+        "triangles": 1158,
+        "vertices": 2256,
+        "materials": {
+          "BaseColorCuzov": 540,
+          "plastik": 62,
+          "hrom": 556
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.7830572724342346,
+            0.7851426601409912
+          ],
+          [
+            1.4527156352996826,
+            2.2391016483306885
+          ],
+          [
+            0.8182764053344727,
+            0.9944763779640198
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "bag",
+        "category": "other",
+        "triangles": 210,
+        "vertices": 1393,
+        "materials": {
+          "BaseColorCuzov": 202,
+          "plastik": 7,
+          "hrom": 1
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.7840715050697327,
+            0.7862022519111633
+          ],
+          [
+            1.4486631155014038,
+            2.2391016483306885
+          ],
+          [
+            0.8177492618560791,
+            0.9976011514663696
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "BaseColorCuzov": 202,
+          "plastik": 7,
+          "hrom": 1
+        }
+      },
+      "requested": 210,
+      "actual": 210,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 210
+    },
+    {
+      "before": {
+        "name": "base",
+        "category": "other",
+        "triangles": 67484,
+        "vertices": 60207,
+        "materials": {
+          "BaseColorCuzov": 6753,
+          "rezina": 6914,
+          "steclo": 2754,
+          "indicator": 3048,
+          "plastik": 35174,
+          "povorotniki": 603,
+          "obshivka": 1034,
+          "stopari": 4480,
+          "hrom": 5747,
+          "svet": 4,
+          "g": 552,
+          "Fari": 392,
+          "f": 15,
+          "k": 14
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.9177573919296265,
+            0.9204426407814026
+          ],
+          [
+            -2.229583740234375,
+            2.2574880123138428
+          ],
+          [
+            0.15047670900821686,
+            1.538076639175415
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "base",
+        "category": "other",
+        "triangles": 12274,
+        "vertices": 19726,
+        "materials": {
+          "BaseColorCuzov": 892,
+          "rezina": 1998,
+          "steclo": 499,
+          "indicator": 573,
+          "plastik": 6919,
+          "povorotniki": 75,
+          "obshivka": 167,
+          "stopari": 28,
+          "hrom": 1047,
+          "svet": 4,
+          "g": 40,
+          "Fari": 26,
+          "f": 3,
+          "k": 3
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.9169467091560364,
+            0.919906735420227
+          ],
+          [
+            -2.2298898696899414,
+            2.257859706878662
+          ],
+          [
+            0.1556767076253891,
+            1.5323816537857056
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "BaseColorCuzov": 892,
+          "rezina": 1998,
+          "steclo": 499,
+          "indicator": 573,
+          "plastik": 6919,
+          "povorotniki": 75,
+          "obshivka": 167,
+          "stopari": 28,
+          "hrom": 1047,
+          "svet": 4,
+          "g": 40,
+          "Fari": 26,
+          "f": 3,
+          "k": 3
+        }
+      },
+      "requested": 12278,
+      "actual": 12278,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 3,
+      "exported_triangles": 12274
+    },
+    {
+      "before": {
+        "name": "kapot",
+        "category": "other",
+        "triangles": 1626,
+        "vertices": 1343,
+        "materials": {
+          "BaseColorCuzov": 1566,
+          "hrom": 60
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.807657778263092,
+            0.8107422590255737
+          ],
+          [
+            -2.239784002304077,
+            -1.2108837366104126
+          ],
+          [
+            0.7965770363807678,
+            0.997477114200592
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "kapot",
+        "category": "other",
+        "triangles": 294,
+        "vertices": 340,
+        "materials": {
+          "BaseColorCuzov": 284,
+          "hrom": 10
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.8075351119041443,
+            0.8075412511825562
+          ],
+          [
+            -2.235985040664673,
+            -1.2105664014816284
+          ],
+          [
+            0.7979479432106018,
+            1.0003114938735962
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "BaseColorCuzov": 284,
+          "hrom": 10
+        }
+      },
+      "requested": 295,
+      "actual": 294,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 294
+    },
+    {
+      "before": {
+        "name": "wheel_FL",
+        "category": "wheels",
+        "triangles": 6600,
+        "vertices": 5981,
+        "materials": {
+          "hrom": 300,
+          "rezina": 56,
+          "Wheel": 6004,
+          "plastik": 240
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            0.6622779369354248,
+            0.8903065919876099
+          ],
+          [
+            -1.9085547924041748,
+            -1.2868483066558838
+          ],
+          [
+            2.5914633283719013e-07,
+            0.6217071413993835
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "wheel_FL",
+        "category": "wheels",
+        "triangles": 1415,
+        "vertices": 2790,
+        "materials": {
+          "hrom": 14,
+          "rezina": 12,
+          "Wheel": 1306,
+          "plastik": 83
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            0.6676255464553833,
+            0.8888540863990784
+          ],
+          [
+            -1.9085546731948853,
+            -1.2868481874465942
+          ],
+          [
+            4.4876406946059433e-07,
+            0.6217073798179626
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "hrom": 14,
+          "rezina": 12,
+          "Wheel": 1306,
+          "plastik": 83
+        }
+      },
+      "requested": 1416,
+      "actual": 1415,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 1415
+    },
+    {
+      "before": {
+        "name": "wheel_FR",
+        "category": "wheels",
+        "triangles": 6600,
+        "vertices": 5981,
+        "materials": {
+          "hrom": 300,
+          "rezina": 56,
+          "Wheel": 6004,
+          "plastik": 240
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.8806933164596558,
+            -0.6526650786399841
+          ],
+          [
+            -1.9085546731948853,
+            -1.2868483066558838
+          ],
+          [
+            2.591463044154807e-07,
+            0.6217071413993835
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "wheel_FR",
+        "category": "wheels",
+        "triangles": 1416,
+        "vertices": 2785,
+        "materials": {
+          "hrom": 14,
+          "rezina": 12,
+          "Wheel": 1309,
+          "plastik": 81
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.8792412281036377,
+            -0.6581915616989136
+          ],
+          [
+            -1.9085545539855957,
+            -1.2868481874465942
+          ],
+          [
+            4.487640410388849e-07,
+            0.6217073798179626
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "hrom": 14,
+          "rezina": 12,
+          "Wheel": 1309,
+          "plastik": 81
+        }
+      },
+      "requested": 1416,
+      "actual": 1416,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 1416
+    },
+    {
+      "before": {
+        "name": "wheel_RL",
+        "category": "wheels",
+        "triangles": 6600,
+        "vertices": 5981,
+        "materials": {
+          "hrom": 300,
+          "rezina": 56,
+          "Wheel": 6004,
+          "plastik": 240
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            0.6622779369354248,
+            0.8903065919876099
+          ],
+          [
+            0.7812123894691467,
+            1.402918815612793
+          ],
+          [
+            -1.7907231608660368e-07,
+            0.6217067241668701
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "wheel_RL",
+        "category": "wheels",
+        "triangles": 1416,
+        "vertices": 2789,
+        "materials": {
+          "hrom": 14,
+          "rezina": 12,
+          "Wheel": 1307,
+          "plastik": 83
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            0.6678327322006226,
+            0.8888540863990784
+          ],
+          [
+            0.7812123894691467,
+            1.4029189348220825
+          ],
+          [
+            -3.100998071658978e-07,
+            0.6217066049575806
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "hrom": 14,
+          "rezina": 12,
+          "Wheel": 1307,
+          "plastik": 83
+        }
+      },
+      "requested": 1416,
+      "actual": 1416,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 1416
+    },
+    {
+      "before": {
+        "name": "wheel_RR",
+        "category": "wheels",
+        "triangles": 6600,
+        "vertices": 5981,
+        "materials": {
+          "hrom": 300,
+          "rezina": 56,
+          "Wheel": 6004,
+          "plastik": 240
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.8806933164596558,
+            -0.6526650786399841
+          ],
+          [
+            0.7812123894691467,
+            1.4029186964035034
+          ],
+          [
+            -1.790723445083131e-07,
+            0.6217067241668701
+          ]
+        ],
+        "parent": null
+      },
+      "after": {
+        "name": "wheel_RR",
+        "category": "wheels",
+        "triangles": 1416,
+        "vertices": 2789,
+        "materials": {
+          "hrom": 13,
+          "rezina": 12,
+          "Wheel": 1308,
+          "plastik": 83
+        },
+        "uv_layers": [
+          "UVMap"
+        ],
+        "bounds": [
+          [
+            -0.8792412281036377,
+            -0.6581526398658752
+          ],
+          [
+            0.7812123894691467,
+            1.402918815612793
+          ],
+          [
+            -3.1009983558760723e-07,
+            0.6217066049575806
+          ]
+        ],
+        "parent": null,
+        "degenerate_triangles": 0,
+        "degenerate_by_material": {},
+        "valid_triangles_by_material": {
+          "hrom": 13,
+          "rezina": 12,
+          "Wheel": 1308,
+          "plastik": 83
+        }
+      },
+      "requested": 1416,
+      "actual": 1416,
+      "attempts": 1,
+      "normals": "transferred",
+      "reason": "ok",
+      "removed_zero_area_triangles": 0,
+      "exported_triangles": 1416
+    }
+  ]
+}
