@@ -50,24 +50,3 @@ g++ -O3 -std=c++17 -fopenmp tools/vale-light.cpp -l:libwebp.so.7 -lz -o .vale-bu
 ```
 
 The compiler requires Linux, Node 20+, a C++17 compiler with OpenMP, libwebp and zlib development files. The archive contains the web game and Android project sources. It omits the original signing credentials, signing backup and old APK. Keep your original signing files privately for Android releases.
-
-## Ultra lighting for Pinevale 2.1
-
-Select **T → Pinevale → Stage lighting → Baked · Ultra** in WebGL 2.
-The existing automated benchmark still runs Dynamic, Standard and High.
-For a matched still, open [Ultra at 3480 m](http://127.0.0.1:8000/?map=vale&renderer=webgl&review=1&still=3480&lighting=ultra).
-Press **U** to reload the same camera in High or Ultra. Change still to 32, 1870 or 6080 for another location. Remove still and review to resume normal play.
-
-Ultra keeps the 4.6875 cm High sampling pitch. The offline baker uses LOD0 trees and rocks and stores 32 disk samples as fractional sun visibility per texel. The estimated separation from blockers widens the penumbra. Ambient visibility and diffuse bounce use 16 horizon directions at 256 × 512 per sector. Three 512² HDR probes are filtered at startup. The 4096² live shadow camera covers nearby vehicles when vehicle shadows are enabled.
-
-The shadow LOD transition starts at 200 m in horizontal camera distance and reaches two coarser mip levels at 240 m. Normal texture filtering remains active. This does not widen the 48 m lighting corridor, force distant tiles to load or enlarge the vehicle shadow camera. Ultra needs about 246 MiB for lightmap arrays with mipmaps, plus vehicle shadows, probes and other game assets.
-
-The binary Git patch includes both compressed lightmaps. For a fresh offline bake after editing the stage, run the following in a clean working copy. The first command rewrites the fixed stage files.
-
-```sh
-node tools/build-vale.mjs
-node tools/ultra-models.mjs
-g++ -O3 -std=c++17 -fopenmp tools/vale-light.cpp -l:libwebp.so.7 -lz -o .vale-build/light
-.vale-build/light .vale-build ultra
-node --test tests/vale-ultra.test.js
-```

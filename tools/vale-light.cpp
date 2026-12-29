@@ -61,7 +61,7 @@ int main(int argc,char**argv){
  route=(float*)grid.data();auto g=(short*)(route+4*15361);
  for(int j=0;j<114;j++)for(int i=0;i<6;i++)for(int x=0;x<=64;x++)for(int z=0;z<=64;z++)
   heights[j*64+z][i*64+x]=*g++/800.f;
- ifstream blocks(root+(argc>2&&string(argv[2])=="ultra"?"models-ultra":"models"));Part p;vector<Part> parts[11];
+ ifstream blocks(root+"models");Part p;vector<Part> parts[11];
  while(blocks>>p.type>>p.vo>>p.n>>p.io>>p.count>>p.tex)parts[p.type].push_back(p);
  alpha[1].load("pine");alpha[2].load("fir");
  auto list=(Instance*)instances.data(),end=list+instances.size()/sizeof(Instance);
@@ -75,15 +75,7 @@ int main(int argc,char**argv){
    if(t<1)objects[j][i]+=(tree?.23f:.72f)*(1-t)*(1-t)+(tree?.43f*expf(-t*28):0);
   }
  }
- const bool ultra=argc>2&&string(argv[2])=="ultra";
- const int stride=1024*2048/(ultra?1:8);
- // Fixed disk pattern. Estimate blocker depth separately so the
- // penumbra also reaches receivers on the lit side of a silhouette.
- float u[32],v[32];
- for(int k=0;k<32;k++){
-  float r=sqrtf((k+.5f)/32),angle=k*2.39996323f;
-  u[k]=r*cosf(angle);v[k]=r*sinf(angle);
- }
+ const int stride=1024*2048/8;
  vector<Byte> masks(stride*rows);
  #pragma omp parallel for schedule(dynamic) num_threads(4)
  for(int layer=0;layer<rows;layer++){
@@ -118,52 +110,35 @@ int main(int argc,char**argv){
     float x=c+(i-511.5f)*48/1024,y=height(x,z);auto p=project(x,y,z);
     int ix=roundf(p.x),iz=roundf(p.z);
     assert(ix>=0&&ix<W&&iz>=0&&iz<H);
-    if(ultra){
-     assert(ix>=10&&ix<W-10&&iz>=10&&iz<H-10);
-     auto blocker=[&](int a,int b){return depth[b*W+a]-y;};
-     float gap=0;int hits=0;
-     for(int k=0;k<32;k+=3){
-      float d=blocker(ix+int(roundf(5*u[k])),iz+int(roundf(5*v[k])));
-      if(d>.32f){gap+=d;hits++;}
-     }
-     float radius=hits?clamp(.84f+.32f*gap/hits,.84f,7.f):.84f;
-     int lit=0;
-     for(int k=0;k<32;k++){
-      float d=blocker(int(p.x+.5f+radius*u[k]),int(p.z+.5f+radius*v[k]));
-      lit+=d<.098f;
-     }
-     masks[layer*stride+j*1024+i]=(lit*255+16)/32;
-    }else if(depth[iz*W+ix]<y+.098f)masks[layer*stride+j*128+i/8]|=1<<(i%8);
+    if(depth[iz*W+ix]<y+.098f)masks[layer*stride+j*128+i/8]|=1<<(i%8);
    }
   }
  }
  // Capture diffuse visibility over eight horizons and a local, single-bounce
  // approximation from the neighbouring sunlit ground. Store at 0.375 m.
- const int w=ultra?256:128,h=w*2,dirs=ultra?16:8,ratio=1024/w;
- const float pitch=48.f/w;
+ const int w=128,h=256;
  vector<Byte> ambient(rows*w*h*2);
  #pragma omp parallel for num_threads(4)
  for(int j=0;j<rows*h;j++){
-  float z=-96+(j+.5f)*pitch;
+  float z=-96+(j+.5f)*.375f;
   for(int i=0;i<w;i++){
-   float x=center(z)+(i+.5f-w*.5f)*pitch,y=height(x,z),occ=0,bounce=0;
-   for(int d=0;d<dirs;d++){
-    float dx=cosf(d*(6.283185307f/dirs)),dz=sinf(d*(6.283185307f/dirs)),slope=0;
+   float x=center(z)+(i-63.5f)*.375f,y=height(x,z),occ=0,bounce=0;
+   for(int d=0;d<8;d++){
+    float dx=cosf(d*.7853981634f),dz=sinf(d*.7853981634f),slope=0;
     for(float r:{1.125f,2.25f,4.5f,9.f,18.f})slope=max(slope,(height(x+dx*r,z+dz*r)-y-.06f)/r);
     occ+=slope*slope/(1+slope*slope);
-    int row=clamp(int(j*ratio+ratio/2+dz*66),0,rows*2048-1),col=clamp(int(i*ratio+ratio/2+dx*66),0,1023);
-    bounce+=(ultra?masks[row*1024+col]/255.f:float((masks[row*128+col/8]>>(col%8))&1))*(.5f+min(slope,1.f));
+    int row=clamp(int(j*8+4+dz*66),0,rows*2048-1),col=clamp(int(i*8+4+dx*66),0,1023);
+    bounce+=((masks[row*128+col/8]>>(col%8))&1)*(.5f+min(slope,1.f));
    }
    float a=(x+216)/1.125f,b=(z+216)/1.125f;int k=int(a),l=int(b);a-=k;b-=l;
    auto f=[&](int r){return (1-a)*objects[r][k]+a*objects[r][k+1];};
-   float ao=expf(-((1-b)*f(l)+b*f(l+1)))*(1-.8f*occ/dirs);
+   float ao=expf(-((1-b)*f(l)+b*f(l+1)))*(1-.8f*occ/8);
    ambient[(j*w+i)*2]=roundf(255*ao);
-   ambient[(j*w+i)*2+1]=roundf(255*min(1.f,bounce/dirs));
+   ambient[(j*w+i)*2+1]=roundf(255*min(1.f,bounce/8));
   }
  }
  auto save=[](const char* path,const auto&data){
   auto file=gzopen(path,"wb6");assert(file);int n=gzwrite(file,data.data(),data.size());assert(n==int(data.size()));gzclose(file);
  };
- if(ultra){save("assets/vale/ultra-sun.bin",masks);save("assets/vale/ultra-ambient.bin",ambient);return 0;}
  save("assets/vale/sun.bin",masks);save("assets/vale/ambient.bin",ambient);
 }

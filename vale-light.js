@@ -44,15 +44,9 @@ function atlas(bytes,w,h,format){
  return t;
 }
 export async function loadValeLight(track,mode){
- const high=mode==='high',ultra=mode==='ultra';
- const prefix=ultra?'ultra-':'';
- const [bits,indirect]=await Promise.all(['sun.bin','ambient.bin'].map(name=>readVale(prefix+name)));
- // Ultra stores fractional visibility directly. A second tent filter
- // would soften the baked contact edges and erase fine branch detail.
- const {sun,ao,w,h}=ultra?{sun:new Uint8Array(bits),ao:new Uint8Array(indirect),w:1024,h:2048}:
-  resolveLight(new Uint8Array(bits),new Uint8Array(indirect),high);
- const aw=w/(ultra?4:8),ah=aw*2;
- if(sun.length!==w*h*layers||ao.length!==aw*ah*2*layers)throw Error('Incorrect Vale lightmap dimensions');
+ const high=mode==='high';
+ const [bits,indirect]=await Promise.all(['sun.bin','ambient.bin'].map(readVale));
+ const {sun,ao,w,h}=resolveLight(new Uint8Array(bits),new Uint8Array(indirect),high);
  // One RGBA fetch supplies both endpoints of a survey interval. The
  // second fetch is only needed if sun parallax crosses an interval.
  const profile=new Float32Array(4096*4);
@@ -63,13 +57,13 @@ export async function loadValeLight(track,mode){
  }
  const survey=new T.DataTexture(profile,4096,1,T.RGBAFormat,T.FloatType);
  survey.needsUpdate=true;
- const uniforms={pvSun:{value:atlas(sun,w,h,T.RedFormat)},pvAmbient:{value:atlas(ao,aw,ah,T.RGFormat)},pvRoute:{value:survey},pvDebug:{value:0}};
+ const uniforms={pvSun:{value:atlas(sun,w,h,T.RedFormat)},pvAmbient:{value:atlas(ao,w/8,h/8,T.RGFormat)},pvRoute:{value:survey},pvDebug:{value:0}};
  const touched=new WeakSet();
  function bind(m,kind){
   if(!m||touched.has(m)||!(m.isMeshStandardMaterial||m.isMeshLambertMaterial||m.isMeshPhongMaterial))return;
   touched.add(m);
   const old=m.onBeforeCompile,key=m.customProgramCacheKey.bind(m),ground=kind==='ground';
-  m.customProgramCacheKey=()=>key()+'|pinevale-5-'+mode+'-'+kind;
+  m.customProgramCacheKey=()=>key()+'|pinevale-4-'+kind;
   m.onBeforeCompile=function(s,r){
    old.call(this,s,r);Object.assign(s.uniforms,uniforms);
    // Reuse vegetation's post-wind position and terrain's world Z.
@@ -125,10 +119,7 @@ export async function loadValeLight(track,mode){
      vec2 dx=dFdx(uv),dy=dFdy(uv);
      // Compute derivatives before divergent flow at the strip edge.
      if(fade==0.||above>=13.)return vec3(1.,1.,0.);
-     // Preserve normal anisotropic footprint and mip selection through
-     // 200 m. Then blend to a two-level coarser shadow over 40 m.
-     ${ultra?`float lodScale=exp2(2.*smoothstep(200.,240.,distance(cameraPosition.xz,${ground?'fWorld':'pos'}.xz)));`:'const float lodScale=1.;'}
-     float sun=textureGrad(pvSun,coord,dx*lodScale,dy*lodScale).r;
+     float sun=textureGrad(pvSun,coord,dx,dy).r;
      vec2 indirect=textureGrad(pvAmbient,coord,dx,dy).rg;
      float canopy=1.-smoothstep(2.,13.,above);
      return mix(vec3(1.,1.,0.),vec3(.045+.955*sun,indirect),fade*canopy);
@@ -151,7 +142,7 @@ export async function loadValeLight(track,mode){
   m.needsUpdate=true;
  }
  return {mode,bind,debug(name){uniforms.pvDebug.value=name==='ao'?1:name==='shadow'?2:0;},
-  stats:{mode,sun:[w,h,layers],ambient:[aw,ah,layers],shadowLod:ultra?200:null,probeSize:ultra?512:high?256:128,probes:0}};
+  stats:{mode,sun:[w,h,layers],ambient:[w/8,h/8,layers],probeSize:high?256:128,probes:0}};
 }
 
 // Capture different sections before cars are inserted, and prefilter all

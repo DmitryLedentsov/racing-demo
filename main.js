@@ -1,6 +1,6 @@
 import {beginComparison,playComparison} from './vale-compare.js';
 import {loadVale} from './vale-stage.js';
-import {loadValeLight,valeProbes} from './vale-light.js?v=ultra1';
+import {loadValeLight,valeProbes} from './vale-light.js';
 import {addValeMarkers} from './vale-markers.js';
 import {forestQuality,SETTINGS,SHADOW_LEVELS} from './forest-quality.js';
 import {setForestHeightFog} from './forest-environment.js';
@@ -28,7 +28,7 @@ import {createInputReceiver} from './worker-transport.js?v=drive2';
 import {createTouchControls} from './touch-controls.js?v=drive2';
 import {setupGarage} from './car-catalog.js?v=cars2';
 import {createPerformanceHUD,PhysicsTimes,gpuTimer} from './performance-hud.js?v=wg1';
-import {createVehicleLighting} from './vehicle-lighting.js?v=ultra1';
+import {createVehicleLighting} from './vehicle-lighting.js?v=cars2';
 import * as T from 'three';
 import R from 'rapier';
 import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=physics-audit1';
@@ -50,7 +50,7 @@ const params=new URLSearchParams(location.search);
 let preferred='standard';
 try{preferred=localStorage.getItem('pinevale-light')||preferred;}catch{}
 const chosen=params.get('lighting')??preferred;
-const stageMode=!isVale||params.get('renderer')==='webgpu'?'dynamic':['standard','high','ultra','dynamic'].includes(chosen)?chosen:'standard';
+const stageMode=!isVale||params.get('renderer')==='webgpu'?'dynamic':['standard','high','dynamic'].includes(chosen)?chosen:'standard';
 const baked=stageMode!=='dynamic';
 if(isVale){
  el('valeControls').hidden=false;
@@ -65,7 +65,7 @@ if(isVale){
  };
  el('raceMode').options[0].text='Stage race · 5 rivals';
  el('perfStage').hidden=false;el('perfStage').textContent='PINEVALE  /  '+(baked?'BAKED '+stageMode.toUpperCase():'DYNAMIC');
- el('stageInfo').textContent='Switching restarts the stage. '+(baked?'WebGL 2 · '+(stageMode==='ultra'?'2K soft sun · 4K cars · 200 m LOD · 512² probes':stageMode==='high'?'2048 samples / 96 m · 256² probes':'1024 samples / 96 m · 128² probes'):'Live world shadows and AO follow the forest preset.');
+ el('stageInfo').textContent='Switching restarts the stage. '+(baked?'WebGL 2 · '+(stageMode==='high'?'2048 samples / 96 m · 256² probes':'1024 samples / 96 m · 128² probes'):'Live world shadows and AO follow the forest preset.');
  el('compareStart').onclick=beginComparison;
 }
 el('mapSelect').value=mapId;el('mapLabel').textContent=MAPS[mapId].label;el('brandTrack').textContent=isVale?'PINEVALE / 8.22 KM':isForest?'NORTHWOOD / 10':'BACKROADS / 09';
@@ -179,10 +179,7 @@ function applyNorthQuality(save=false){
   el('nw-debug').querySelector('[value=ao]').disabled=false;
   el('nw-debug').querySelector('[value=ao]').textContent='Baked ambient visibility';
   el('nw-debug').querySelector('[value=shadow]').textContent='Baked sun visibility';
-  if(stageMode==='ultra'){
-   el('nw-shadowLod').max='200';el('nw-shadowLod').value='200';
-   el('nw-shadowLodValue').textContent='200 m · Ultra';
-  }else el('nw-shadowLodValue').textContent='Baked offline';
+  el('nw-shadowLodValue').textContent='Baked offline';
   el('northStatus').textContent='Static sunlight, ambient occlusion and diffuse bounce · moving car shadows only · SSR off';
   el('vehicleAOStatus').textContent='Baked stage lighting and vehicle vertex AO';
  }
@@ -656,7 +653,7 @@ scanCars=setupGarage(bundled,async (files,modelId)=>{
   finally{setTransition(false);}
  }
 });
-district.updateLights(vehicle.current.p);window.nightshift={mapId,vehicle,track,world,renderer,car,district,tireFX,weatherFX,worldPrecipitation,air:track.air,audio,camera,graphics,chaseRig,race,readInput,steeringLimit,lighting,sceneHDR,renderOptions,mobileDevice,build:'pinevale-2.1-ultra',northwoodDiagnostics,get northQuality(){return {...northQuality};}};// Deterministic browser-only review harness, enabled by ?review=1.
+district.updateLights(vehicle.current.p);window.nightshift={mapId,vehicle,track,world,renderer,car,district,tireFX,weatherFX,worldPrecipitation,air:track.air,audio,camera,graphics,chaseRig,race,readInput,steeringLimit,lighting,sceneHDR,renderOptions,mobileDevice,build:'pinevale-2.1',northwoodDiagnostics,get northQuality(){return {...northQuality};}};// Deterministic browser-only review harness, enabled by ?review=1.
 if(new URLSearchParams(location.search).has('review'))window.nightshift.review={
  snapshot(){return simulation.snapshot();},
  pause(){reviewPaused=true;clearControls();},
@@ -767,17 +764,4 @@ window.nightshift.profile={
 };
 el('loading').hidden=true;
 if(isVale&&reviewMode&&params.get('compare')==='1')void playComparison(window.nightshift,stageMode);
-else if(isVale&&reviewMode&&params.has('still')){
- // Match simulation ticks and camera placement across separate lighting loads.
- const review=window.nightshift.review;
- review.pause();review.reset(T.MathUtils.clamp(Number(params.get('still'))||4,4,7650));
- review.advance(46);el('hud').hidden=true;
- for(let i=0;i<16;i++){await new Promise(requestAnimationFrame);review.render();}
- window.addEventListener('resize',()=>review.render());
- window.addEventListener('keydown',e=>{
-  if(e.code!=='KeyU'||e.repeat)return;
-  const url=new URL(location.href);
-  url.searchParams.set('lighting',stageMode==='ultra'?'high':'ultra');
-  location.replace(url.href);
- });
-}else requestAnimationFrame(loop);
+else requestAnimationFrame(loop);

@@ -183,9 +183,7 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
  scene.add(keyLight.target);
  if(webgpu)shadow.filterNode=scene.userData.forestMap?forestPCF:vehiclePCF;
  shadow.autoUpdate=false;
- const ultra=scene.userData.valeBake?.mode==='ultra';
- const carSize=ultra?4096:1024;
- shadow.mapSize.set(carSize,carSize);
+ shadow.mapSize.set(1024,1024);
  shadow.bias=-.00032;shadow.normalBias=.023;shadow.intensity=.93;
  Object.assign(cam,{left:-11,right:11,top:11,bottom:-11,near:1,far:65});
  cam.updateProjectionMatrix();
@@ -232,7 +230,7 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
  }
  function configureShadow(){
   const cfg=SHADOW_LEVELS[worldShadow],world=cfg.size>0,enabled=world||mode==='shadows';
-  const size=world?cfg.size:carSize,r=world?cfg.range:11;
+  const size=world?cfg.size:1024,r=world?cfg.range:11;
   renderer.shadowMap.enabled=keyLight.castShadow=enabled;
   if(enabled)renderer.shadowMap.needsUpdate=true;
   if(enabled){
@@ -251,7 +249,7 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
    cam.updateProjectionMatrix();// Scale normal bias with shadow texel size, instead of using a small
    // fixed bias that creates acne on sloping terrain/cutout foliage.
    shadow.normalBias=world?Math.max(.064,2*r/size*1.12):.023;
-   shadow.bias=world?-.00046:-.00032;shadow.radius=world?1.55:ultra?2.5:1;shadow.intensity=world?.96:.93;
+   shadow.bias=world?-.00046:-.00032;shadow.radius=world?1.55:1;shadow.intensity=world?.96:.93;
    shadow.needsUpdate=true;
   }else{
    if(!webgpu&&shadow.map){shadow.map.dispose();shadow.map=null;}

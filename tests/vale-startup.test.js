@@ -5,7 +5,7 @@ import {createGraphics} from '../graphics.js';
 import {forestQuality} from '../forest-quality.js';
 
 // Exercise the real resize and render paths. Only the WebGL driver is stubbed.
-for(const mode of ['standard','high','ultra','dynamic']){
+for(const mode of ['standard','high','dynamic']){
  test('Pinevale '+mode+' initializes, draws and resizes',t=>{
   for(const name of ['innerWidth','innerHeight']){
    const old=Object.getOwnPropertyDescriptor(globalThis,name);
