@@ -113,7 +113,7 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
  const rearLamps=[-1,1].map(()=>{const l=new T.PointLight(0xff1808,0,6.5,2);root.add(l);return l;});
  const rivalSpots=Array.from({length:4},()=>{const l=new T.SpotLight(0xffe6b9,0,32,.37,.77,1.7);scene.add(l,l.target);return l;});
  const visualHealth=vehicle.lampHealth.clone(),visualScars=vehicle.scars.map(s=>s.clone());
- const lampLevels={health:{value:visualHealth},head:{value:0},tail:{value:0},reverse:{value:0}};let lights=true;
+ const lampLevels={health:{value:visualHealth},head:{value:0},tail:{value:0},reverse:{value:0}};let lights=!vehicle.track?.fixed&&vehicle.track?.mapId!=='forest',rivalLights=!vehicle.track?.fixed&&vehicle.track?.mapId!=='forest';
  function update(pose,input,state=vehicle){visualHealth.copy(state.lampHealth);state.scars.forEach((s,i)=>visualScars[i].copy(s));root.position.copy(pose.p);root.quaternion.copy(pose.q);for(let i=0;i<4;i++){
    const w=state.wheels[i],steer=custom?custom.wheels[i]:wheels[i].steer;
    steer.position.copy(w.mount);steer.position.y-=pose.lengths[i];
@@ -125,6 +125,7 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
   const vel=state.velocity??vehicle.body.linvel(),forward=V(0,0,1).applyQuaternion(pose.q);const speed=vel.x*forward.x+vel.y*forward.y+vel.z*forward.z;const braking=!!(input.hand||(input.reverse&&speed>1.2)||(input.gas&&speed< -1.2));const reversing=state.gear<0;tail.emissiveIntensity=braking?3.5:1.4;reverse.emissiveIntensity=reversing?1.8:.02;brakeLight.intensity=custom?0:(braking?26:lights?7:0);for(let i=0;i<2;i++){
    rearLamps[i].intensity=custom?.lens?.tail[i]?(braking?.95:lights?.18:0)*state.lampHealth.getComponent(i+2):0;
    lamps[i].intensity=lights?145*state.lampHealth.getComponent(i):0;
+   if(vehicle.track?.fixed||vehicle.track?.mapId==='forest')lamps[i].visible=lights;
   }head.emissiveIntensity=lights?2.1:.04;lampLevels.head.value=lights?3.2:0;lampLevels.tail.value=braking?4:lights?1.1:0;lampLevels.reverse.value=reversing?1.8:0;}
  async function loadModel(files,beforeReplace,bundled=false,modelId=null){
   const {fbx,obj,tex,emit,missing,missingFiles}=await readCar(files);
@@ -253,8 +254,8 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
   for(let i=0;i<rivalSpots.length;i++){
    const light=rivalSpots[i],view=i<2?first:second;
    // Keep the number of shader lights stable throughout the race.
-   light.visible=views.length>0;
-   if(!view){light.intensity=0;continue;}
+   light.visible=rivalLights&&views.length>0;
+   if(!view||!rivalLights){light.intensity=0;continue;}
    const {position,quaternion}=view.root;
    light.intensity=41.5*view.lampPower(i%2);
    light.position.copy(position).add(lightOffset.copy(view.parts.lens.head[i%2]).addScaledVector(forwardLight,.035).applyQuaternion(quaternion));
@@ -270,13 +271,14 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
   const group=new T.Group(),body=custom.body.clone(true),wheels=custom.wheels.map(w=>w.clone(true));
   const visualHealth=rival.lampHealth.clone(),visualScars=rival.scars.map(s=>s.clone());
   const surfaceWeather=createBodyWeather(body,custom.width,custom.length);
-  const levels={health:{value:visualHealth},head:{value:3.2},tail:{value:1.45},reverse:{value:0}},materials=new Map();
+  const levels={health:{value:visualHealth},head:{value:rivalLights?3.2:0},tail:{value:rivalLights?1.45:0},reverse:{value:0}},materials=new Map();
   for(const o of [body,...wheels])o.traverse(m=>{if(!m.isMesh||m.userData.generatedGlass)return;const map=old=>{if(custom.model==='1979 Chevrolet Impala'&&o!==body&&!old.transparent&&!redBrakeMesh(m.name)&&m.name!=='Paint'){let mat=sharedWheelMaterials.get(old);if(!mat){mat=old.clone();pixelMaterial(mat);sharedWheelMaterials.set(old,mat);}m.userData.batchRivalWheel=true;return mat;}if(materials.has(old))return materials.get(old);const mat=old.clone();if(mat.isNodeMaterial){mat.colorNode=null;mat.emissiveNode=null;mat.normalNode=null;mat.roughnessNode=null;mat.metalnessNode=null;}if(/^(Paint|civilcarRemeshNew_(bonnet|trunk))$/.test(m.name)&&!mat.transparent){mat.color.multiply(new T.Color(tint));pixelMaterial(mat);if(m.name==='Paint'&&custom.model==='1979 Chevrolet Impala')impalaLampMaterial(mat,levels);}else if(!mat.transparent)pixelMaterial(mat);if(redBrakeMesh(m.name)||frontLens(m.name))importedLamp(mat,levels,frontLens(m.name));if(o===body){scratchMaterial(mat,{scars:visualScars});attachBodyWeather(m,mat,surfaceWeather);}materials.set(old,mat);return mat;};m.material=Array.isArray(m.material)?m.material.map(map):map(m.material);});
   group.add(body,...wheels);scene.add(group);
   rival.configureGeometry(vehicle.geometryConfig(custom.width,custom.length));
   const shadowBody=custom.model==='1979 Chevrolet Impala'?prepareRival(body,wheels):null;
   const updateLOD=custom.model==='1979 Chevrolet Impala'?createRivalLOD(group,body,{scars:visualScars}):null;
-  const shade=new T.Mesh(new T.PlaneGeometry(3.1*shadowWidth,5.4*shadowLength).rotateX(-Math.PI/2),shadow.material.clone());scene.add(shade);
+  const shadeGeo=new T.PlaneGeometry(3.1*shadowWidth,5.4*shadowLength,6,10).rotateX(-Math.PI/2),shadeLocal=shadeGeo.attributes.position.array.slice();
+  const shade=new T.Mesh(shadeGeo,shadow.material.clone());shade.frustumCulled=false;scene.add(shade);
   const contact=registerContact(shade,rival,3.1*shadowWidth,5.4*shadowLength);
   refreshContact(contact);
   const {geometry:beamGeo,vertices:beamVertices}=createBeamGrid();
@@ -290,11 +292,13 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
   beamGeo.boundingSphere=new T.Sphere();
   let beamClock=0;function visible(on){group.visible=shade.visible=beam.visible=on;}
   return {root:group,visible,updateLOD,shadowBody,refreshContact:()=>refreshContact(contact),parts:{body,wheels,lod:updateLOD?.group,lens:custom.lens,surfaceWeather},
-   lampPower:i=>visualHealth.getComponent(i),get headPower(){return (visualHealth.x+visualHealth.y)*.5;},
+   lampPower:i=>visualHealth.getComponent(i),get headPower(){return rivalLights?(visualHealth.x+visualHealth.y)*.5:0;},
    get lightInfo(){return {head:levels.head.value,tail:levels.tail.value,glows:glows.length,beam:beam.visible};},update(pose,input,state=rival){visualHealth.copy(state.lampHealth);state.scars.forEach((s,i)=>visualScars[i].copy(s));group.position.copy(pose.p);group.quaternion.copy(pose.q);for(let i=0;i<4;i++){const w=state.wheels[i],a=wheels[i];a.position.copy(w.mount);a.position.y-=pose.lengths[i];a.rotation.y=w.angle;a.rotation.z=Math.sign(w.mount.x)*.23*w.wear;a.children[0].rotation.x=pose.rotations[i];}
    shade.material.opacity=state.wheels.some(w=>w.contact)?1:.35;
-   shade.position.set(pose.p.x,groundHeight(pose.p.x,pose.p.z)+.09,pose.p.z);shade.rotation.y=angles.setFromQuaternion(pose.q,'YXZ').y;
-   levels.tail.value=input.reverse>.1||input.hand?3.0:1.45;levels.reverse.value=state.gear<0?1.7:0;for(const g of glows)g.opacity=(g.type==='tail'?(levels.tail.value>2?.9:.58):.76)*state.lampHealth.getComponent(g.index);
+   angles.setFromQuaternion(pose.q,'YXZ');
+   const csShade=Math.cos(angles.y),snShade=Math.sin(angles.y),sp=shadeGeo.attributes.position;
+   for(let i=0;i<sp.count;i++){const a=shadeLocal[i*3],b=shadeLocal[i*3+2],x=pose.p.x+a*csShade+b*snShade,z=pose.p.z-a*snShade+b*csShade;sp.setXYZ(i,x,groundHeight(x,z)+.085,z);}sp.needsUpdate=true;
+   levels.head.value=rivalLights?3.2:0;levels.tail.value=input.reverse>.1||input.hand?3.0:rivalLights?1.45:0;levels.reverse.value=state.gear<0?1.7:0;for(const g of glows)g.opacity=(g.type==='tail'?(levels.tail.value>2?.9:rivalLights?.58:0):rivalLights?.76:0)*state.lampHealth.getComponent(g.index);
    beam.visible=group.visible&&this.headPower>0;
    beamMat.uniforms.power.value=this.headPower;
    // Project a soft beam onto the actual road surface, not a floating plane.
@@ -315,5 +319,5 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
    }
   }};
  }
- return {root,refreshContact:()=>refreshContact(playerContact),get parts(){return custom;},update,loadModel,setContact,setPaint,createRival,updateRivalLights,updateGlows:glowBatch.update,get isOriginal(){return !!custom;},get assetInfo(){return custom?{model:custom.model,width:custom.texture?.image?.width,height:custom.texture?.image?.height,meshes:custom.body.children.length,wheels:custom.wheels.length,glass:custom.body.children.some(m=>m.userData.generatedGlass||(Array.isArray(m.material)?m.material:[m.material]).some(x=>x.transparent&&x.name==='Original FBX glass'))}:null;},get lightInfo(){return {on:lights,head:lampLevels.head.value,tail:lampLevels.tail.value,reverse:lampLevels.reverse.value,headPositions:custom?.lens?.head.map(p=>p?.toArray()||null),tailPositions:custom?.lens?.tail.map(p=>p?.toArray()||null),rearCenter:brakeLight.intensity};},toggleLights(){lights=!lights;}};
+ return {root,refreshContact:()=>refreshContact(playerContact),get parts(){return custom;},update,loadModel,setContact,setPaint,createRival,updateRivalLights,setRivalLights(on){rivalLights=!!on;},updateGlows:glowBatch.update,get isOriginal(){return !!custom;},get assetInfo(){return custom?{model:custom.model,width:custom.texture?.image?.width,height:custom.texture?.image?.height,meshes:custom.body.children.length,wheels:custom.wheels.length,glass:custom.body.children.some(m=>m.userData.generatedGlass||(Array.isArray(m.material)?m.material:[m.material]).some(x=>x.transparent&&x.name==='Original FBX glass'))}:null;},get lightInfo(){return {on:lights,head:lampLevels.head.value,tail:lampLevels.tail.value,reverse:lampLevels.reverse.value,headPositions:custom?.lens?.head.map(p=>p?.toArray()||null),tailPositions:custom?.lens?.tail.map(p=>p?.toArray()||null),rearCenter:brakeLight.intensity};},toggleLights(){lights=!lights;}};
 }

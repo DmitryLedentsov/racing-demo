@@ -42,12 +42,12 @@ export function createTerrainLOD(mesh,{distances=ranges,preserveRoad=false}={}){
  }
  mesh.visible=false;
  // A single draw per tile. Stable frames don't rebuild or upload the buffer.
- return function update(frustum,eye){
+ return function update(frustum,eye,visibility){
   let dirty=false;
   for(const p of patches){
-   const visible=frustum.intersectsBox(p.box);
+   const inView=frustum.intersectsBox(p.box),visible=inView&&!visibility?.hidden(p.box);
    if(visible!==p.visible){dirty=true;p.visible=visible;}
-   if(!visible)continue;
+   if(!inView)continue;
    const distance=p.box.distanceToPoint(eye);
    let level=p.level;
    while(level<p.maxLevel&&distance>distances[level]+4)level++;

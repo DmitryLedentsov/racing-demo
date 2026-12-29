@@ -1,8 +1,10 @@
+> **Pinevale update** — [Launch instructions, lighting benchmark and map tools](PINEVALE.md)
+
 > **Latest update:** [Кузов, графика, частицы и APK (RU)](WEATHER-AND-GRAPHICS-RU.md) · [Android release build](android/README.md).
 
 # NIGHTSHIFT — driving study 01
 
-A static Three.js / Rapier browser prototype. Enable GitHub Pages from **master / (root)**. No backend, npm install or build step. Internet access is required for the pinned CDN modules.
+A static Three.js / Rapier browser prototype. Enable GitHub Pages from **master / (root)**. No backend, npm install or build step. This package includes pinned runtime modules in vendor/.
 
 ## Quick start
 Run `python3 -m http.server 8000 --bind 127.0.0.1` from the directory containing `index.html`. Open http://127.0.0.1:8000/ in a WebGL 2 browser. Press W or click START RUN to start the elimination race. For solo driving, open Workshop (T) and select Game mode → Free drive.

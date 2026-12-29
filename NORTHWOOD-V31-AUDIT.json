@@ -1,0 +1,459 @@
+{
+  "method": "Three r188 actual renderBufferDirect dispatch, mock WebGL API, not hardware GPU or FPS. 1704x919; Clean 3D; MSAA4; High; dry; tree distance 110; LOD 80; grass 25; one placeholder car; 4 camera positions; includes all submitted triangles, incl startup sky/probe work at z=4.",
+  "v3": [
+    {
+      "z": 4,
+      "stats": {
+        "other/misc": {
+          "tri": 583,
+          "draws": 55
+        },
+        "shadow/car": {
+          "tri": 12,
+          "draws": 1
+        },
+        "shadow/treeProxy": {
+          "tri": 3454930,
+          "draws": 10
+        },
+        "shadow/scenery": {
+          "tri": 273473,
+          "draws": 13
+        },
+        "beauty/misc": {
+          "tri": 780,
+          "draws": 2
+        },
+        "beauty/tree": {
+          "tri": 1230776,
+          "draws": 35
+        },
+        "beauty/scenery": {
+          "tri": 273473,
+          "draws": 13
+        },
+        "beauty/terrain": {
+          "tri": 50728,
+          "draws": 19
+        },
+        "beauty/car": {
+          "tri": 12,
+          "draws": 1
+        }
+      },
+      "trees": {
+        "near": 179,
+        "far": 329,
+        "crowns": 508,
+        "trunks": 214,
+        "triangles": 1230776,
+        "lod0": 73,
+        "lod1": 106,
+        "lod2": 35,
+        "lod3": 294,
+        "visibleTrees": 508
+      },
+      "worldAO": "high",
+      "aa": "msaa4",
+      "shadowMap": 2048
+    },
+    {
+      "z": 80,
+      "stats": {
+        "shadow/car": {
+          "tri": 12,
+          "draws": 1
+        },
+        "shadow/treeProxy": {
+          "tri": 3448652,
+          "draws": 10
+        },
+        "shadow/scenery": {
+          "tri": 287704,
+          "draws": 13
+        },
+        "beauty/misc": {
+          "tri": 780,
+          "draws": 2
+        },
+        "beauty/tree": {
+          "tri": 987254,
+          "draws": 35
+        },
+        "beauty/scenery": {
+          "tri": 287704,
+          "draws": 13
+        },
+        "beauty/terrain": {
+          "tri": 48856,
+          "draws": 18
+        },
+        "beauty/car": {
+          "tri": 12,
+          "draws": 1
+        },
+        "other/misc": {
+          "tri": 7,
+          "draws": 7
+        }
+      },
+      "trees": {
+        "near": 145,
+        "far": 356,
+        "crowns": 501,
+        "trunks": 187,
+        "triangles": 987254,
+        "lod0": 41,
+        "lod1": 104,
+        "lod2": 42,
+        "lod3": 314,
+        "visibleTrees": 501
+      },
+      "worldAO": "high",
+      "aa": "msaa4",
+      "shadowMap": 2048
+    },
+    {
+      "z": 164,
+      "stats": {
+        "shadow/car": {
+          "tri": 12,
+          "draws": 1
+        },
+        "shadow/treeProxy": {
+          "tri": 3431154,
+          "draws": 10
+        },
+        "shadow/scenery": {
+          "tri": 252426,
+          "draws": 13
+        },
+        "beauty/misc": {
+          "tri": 780,
+          "draws": 2
+        },
+        "beauty/tree": {
+          "tri": 1148586,
+          "draws": 35
+        },
+        "beauty/scenery": {
+          "tri": 252426,
+          "draws": 13
+        },
+        "beauty/terrain": {
+          "tri": 47832,
+          "draws": 18
+        },
+        "beauty/car": {
+          "tri": 12,
+          "draws": 1
+        },
+        "other/misc": {
+          "tri": 7,
+          "draws": 7
+        }
+      },
+      "trees": {
+        "near": 176,
+        "far": 347,
+        "crowns": 523,
+        "trunks": 212,
+        "triangles": 1148586,
+        "lod0": 53,
+        "lod1": 123,
+        "lod2": 36,
+        "lod3": 311,
+        "visibleTrees": 523
+      },
+      "worldAO": "high",
+      "aa": "msaa4",
+      "shadowMap": 2048
+    },
+    {
+      "z": 220,
+      "stats": {
+        "shadow/car": {
+          "tri": 12,
+          "draws": 1
+        },
+        "shadow/treeProxy": {
+          "tri": 3513438,
+          "draws": 10
+        },
+        "shadow/scenery": {
+          "tri": 291493,
+          "draws": 13
+        },
+        "beauty/misc": {
+          "tri": 780,
+          "draws": 2
+        },
+        "beauty/tree": {
+          "tri": 1079644,
+          "draws": 35
+        },
+        "beauty/scenery": {
+          "tri": 291493,
+          "draws": 13
+        },
+        "beauty/terrain": {
+          "tri": 50032,
+          "draws": 19
+        },
+        "beauty/car": {
+          "tri": 12,
+          "draws": 1
+        },
+        "other/misc": {
+          "tri": 7,
+          "draws": 7
+        }
+      },
+      "trees": {
+        "near": 152,
+        "far": 354,
+        "crowns": 506,
+        "trunks": 208,
+        "triangles": 1079644,
+        "lod0": 54,
+        "lod1": 98,
+        "lod2": 56,
+        "lod3": 298,
+        "visibleTrees": 506
+      },
+      "worldAO": "high",
+      "aa": "msaa4",
+      "shadowMap": 2048
+    }
+  ],
+  "v3.1": [
+    {
+      "z": 4,
+      "stats": {
+        "other/misc": {
+          "tri": 583,
+          "draws": 55
+        },
+        "shadow/car": {
+          "tri": 12,
+          "draws": 1
+        },
+        "shadow/treeProxy": {
+          "tri": 56035,
+          "draws": 15
+        },
+        "shadow/rockProxy": {
+          "tri": 22670,
+          "draws": 6
+        },
+        "beauty/misc": {
+          "tri": 780,
+          "draws": 2
+        },
+        "beauty/scenery": {
+          "tri": 277793,
+          "draws": 13
+        },
+        "beauty/tree": {
+          "tri": 849291,
+          "draws": 35
+        },
+        "beauty/terrain": {
+          "tri": 37392,
+          "draws": 19
+        },
+        "beauty/car": {
+          "tri": 12,
+          "draws": 1
+        }
+      },
+      "trees": {
+        "near": 85,
+        "far": 423,
+        "crowns": 508,
+        "trunks": 203,
+        "triangles": 849291,
+        "lod0": 42,
+        "lod1": 43,
+        "lod2": 118,
+        "lod3": 305,
+        "visibleTrees": 508,
+        "budget": 850000
+      },
+      "worldAO": "high",
+      "aa": "msaa4",
+      "shadowMap": 2048
+    },
+    {
+      "z": 80,
+      "stats": {
+        "shadow/car": {
+          "tri": 12,
+          "draws": 1
+        },
+        "shadow/treeProxy": {
+          "tri": 40820,
+          "draws": 15
+        },
+        "shadow/rockProxy": {
+          "tri": 21408,
+          "draws": 6
+        },
+        "beauty/misc": {
+          "tri": 780,
+          "draws": 2
+        },
+        "beauty/scenery": {
+          "tri": 289983,
+          "draws": 13
+        },
+        "beauty/tree": {
+          "tri": 847235,
+          "draws": 35
+        },
+        "beauty/terrain": {
+          "tri": 36552,
+          "draws": 18
+        },
+        "beauty/car": {
+          "tri": 12,
+          "draws": 1
+        },
+        "other/misc": {
+          "tri": 7,
+          "draws": 7
+        }
+      },
+      "trees": {
+        "near": 90,
+        "far": 411,
+        "crowns": 501,
+        "trunks": 187,
+        "triangles": 847235,
+        "lod0": 40,
+        "lod1": 50,
+        "lod2": 97,
+        "lod3": 314,
+        "visibleTrees": 501,
+        "budget": 850000
+      },
+      "worldAO": "high",
+      "aa": "msaa4",
+      "shadowMap": 2048
+    },
+    {
+      "z": 164,
+      "stats": {
+        "shadow/car": {
+          "tri": 12,
+          "draws": 1
+        },
+        "shadow/treeProxy": {
+          "tri": 38029,
+          "draws": 15
+        },
+        "shadow/rockProxy": {
+          "tri": 18054,
+          "draws": 6
+        },
+        "beauty/misc": {
+          "tri": 780,
+          "draws": 2
+        },
+        "beauty/scenery": {
+          "tri": 254200,
+          "draws": 13
+        },
+        "beauty/tree": {
+          "tri": 848308,
+          "draws": 35
+        },
+        "beauty/terrain": {
+          "tri": 35016,
+          "draws": 18
+        },
+        "beauty/car": {
+          "tri": 12,
+          "draws": 1
+        },
+        "other/misc": {
+          "tri": 7,
+          "draws": 7
+        }
+      },
+      "trees": {
+        "near": 85,
+        "far": 438,
+        "crowns": 523,
+        "trunks": 203,
+        "triangles": 848308,
+        "lod0": 40,
+        "lod1": 45,
+        "lod2": 118,
+        "lod3": 320,
+        "visibleTrees": 523,
+        "budget": 850000
+      },
+      "worldAO": "high",
+      "aa": "msaa4",
+      "shadowMap": 2048
+    },
+    {
+      "z": 220,
+      "stats": {
+        "shadow/car": {
+          "tri": 12,
+          "draws": 1
+        },
+        "shadow/treeProxy": {
+          "tri": 42647,
+          "draws": 13
+        },
+        "shadow/rockProxy": {
+          "tri": 19316,
+          "draws": 6
+        },
+        "beauty/misc": {
+          "tri": 780,
+          "draws": 2
+        },
+        "beauty/scenery": {
+          "tri": 297216,
+          "draws": 13
+        },
+        "beauty/tree": {
+          "tri": 849289,
+          "draws": 35
+        },
+        "beauty/terrain": {
+          "tri": 37144,
+          "draws": 19
+        },
+        "beauty/car": {
+          "tri": 12,
+          "draws": 1
+        },
+        "other/misc": {
+          "tri": 7,
+          "draws": 7
+        }
+      },
+      "trees": {
+        "near": 88,
+        "far": 418,
+        "crowns": 506,
+        "trunks": 204,
+        "triangles": 849289,
+        "lod0": 38,
+        "lod1": 50,
+        "lod2": 116,
+        "lod3": 302,
+        "visibleTrees": 506,
+        "budget": 850000
+      },
+      "worldAO": "high",
+      "aa": "msaa4",
+      "shadowMap": 2048
+    }
+  ]
+}

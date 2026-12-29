@@ -1,3 +1,4 @@
+import {valeSurvey} from './vale-stage.js';
 import {normalizeMap} from './map-catalog.js';
 import {createAirflow} from './airflow.js';
 import {surfaces,weatherSurface,createSurfaceWeather,blendSurfaces} from './surface-physics.js?v=physics-audit1';
@@ -18,8 +19,9 @@ export function seeded(n){let s=n|0;return ()=>{s=s+0x6d2b79f5|0;let t=Math.imul
 function hash(n){return seeded(n*7919+9431)();}
 function noise(x){const i=Math.floor(x),f=x-i;return mix(hash(i)*2-1,hash(i+1)*2-1,f*f*(3-2*f));}
 function field(x,z){return Math.sin(x*.038+z*.017)*.44+Math.sin(z*.049-x*.021)*.33+Math.sin(x*.091+z*.065)*.23;}
-export function makeTrack(map='rural'){
- const mapId=normalizeMap(map),forest=mapId==='forest';
+export function makeTrack(map='rural',archive=null){
+ const mapId=normalizeMap(map),forest=mapId==='forest'||mapId==='vale';
+ const fixed=mapId==='vale'?valeSurvey(archive):null;
  function center(z){if(forest)return 24*Math.sin(z*.012)+12*Math.sin(z*.028+.5)+13*Math.sin(z*.004)+4*noise(z/150);return 21*Math.sin(z*.008)+11*Math.sin(z*.016+1.4)+7*noise(z/150);}
  function slope(z){return (center(z+.2)-center(z-.2))/.4;}
  // Branches are a deterministic chain of split/rejoin route pairs. Both paths
@@ -55,7 +57,7 @@ export function makeTrack(map='rural'){
   return road+g*hills;
  }
  const weather=createSurfaceWeather(),air=createAirflow();
- function surface(x,z,speed=0,r=roadInfo(x,z)){
+ function surface(x,z,speed=0,r=fixed?fixed.roadInfo(x,z):roadInfo(x,z)){
   const sample=base=>weatherSurface(base,weather,x,z,speed);
   if(weather.override!=='auto'&&surfaces[weather.override])return sample(surfaces.dirt);
   // Use the same noisy transition as the ground shader instead of switching
@@ -69,7 +71,7 @@ export function makeTrack(map='rural'){
   return verge===0?road:blendSurfaces(road,sample(surfaces.grass),verge);
  }
  function spawnAt(z,x){const useBranch=Number.isFinite(x)&&Math.abs(branchEdge(x,z))<Math.abs(edge(x,z));return {x:useBranch?branch(z):center(z),z,yaw:Math.atan2(useBranch?branchSlope(z):slope(z),1)};}
- return {mapId,center,slope,branch,branchSlope,profile,feature,roadInfo,edge,height,surface,weather,air,spawnAt,spawn:spawnAt(4),period:PERIOD};
+ return {mapId,center,slope,branch,branchSlope,profile,feature,roadInfo,edge,height,surface,weather,air,spawnAt,spawn:spawnAt(4),period:PERIOD,...fixed};
 }
 
 // One stateless candidate per global 6m cell; physics and render use the
@@ -78,7 +80,7 @@ function forestTreeAt(track,gx,gz,treeCount){
  const r=seeded(gx*73856093^gz*19349663^9287);
  const x=(gx+.5)*6+(r()-.5)*3.1,z=(gz+.5)*6+(r()-.5)*3.1;
  const d=track.roadInfo(x,z).distance,choice=r(),type=treeCount<5?Math.min(treeCount-1,Math.floor(choice*treeCount)):(choice<.57?3+Math.floor(r()*2):Math.floor(r()*3)),fir=type>=3;
- const size=fir?13+r()*8:16+r()*8,chance=.79+.17*smooth(-.5,.7,field(x,z)),yaw=r()*TAU,wide=.88+r()*.24;
+ const size=fir?13+r()*8:16+r()*8,chance=(.79+.17*smooth(-.5,.7,field(x,z)))*(1-.73*smooth(9,43,d)),yaw=r()*TAU,wide=.88+r()*.24;
  if(d<(fir?3.9:1.75)||r()>chance)return null;
  return {x,z,type,fir,size,yaw,wide};
 }
@@ -89,22 +91,23 @@ function* forestShade(track,tx,tz,treeCount){
  for(let gz=tz*12-2;gz<(tz+1)*12+2;gz++){for(let gx=tx*12-2;gx<(tx+1)*12+2;gx++){
   const t=forestTreeAt(track,gx,gz,treeCount);if(!t)continue;
   const radius=t.fir?3.7+t.size*.12:2.9+t.size*.11;
-  const x=t.x+.9,z=t.z-.55;
+  const x=t.x,z=t.z;
   const i0=Math.max(0,Math.ceil((x-radius-x0)/delta)),i1=Math.min(SEG,Math.floor((x+radius-x0)/delta)),j0=Math.max(0,Math.ceil((z-radius-z0)/delta)),j1=Math.min(SEG,Math.floor((z+radius-z0)/delta));
   for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
    const dx=x0+i*delta-x,dz=z0+j*delta-z,dist=Math.hypot(dx,dz)/radius;
    if(dist<1){const a=(1-dist*dist)**2;const core=(1-smooth(.5,2.1,Math.hypot(x0+i*delta-t.x,z0+j*delta-t.z)));
-    shade[j*n+i]*=1-.30*a-.23*core;}
+    shade[j*n+i]*=1-.39*a-.53*core;}
   }
  }
  if(gz%2===0)yield;
  }
- for(let i=0;i<shade.length;i++)shade[i]=Math.max(.38,shade[i]);return shade;
+ for(let i=0;i<shade.length;i++)shade[i]=Math.max(.18,shade[i]);return shade;
 }
 
 // Rapier uses column-major heights. Rendering uses row-major vertices.
 // Both surfaces split each cell between the lower-left and upper-right corners.
 export function* tileData(track,tx,tz,treeCount,plantCount,{physicsOnly=false}={}){
+ if(track.fixed)return track.tile(tx,tz,physicsOnly);
  const r=seeded(tx*73856093^tz*19349663^867);
  const props=[],localLights=[],signs=[];
  const grid=new Float32Array((SEG+1)**2);
@@ -127,7 +130,7 @@ export function* tileData(track,tx,tz,treeCount,plantCount,{physicsOnly=false}={
    if((j+1)%2===0)yield;
   }
   if(!physicsOnly)for(let j=0;j<n;j++){for(let i=0;i<n;i++){const k=(j+1)*stride+i+1,dx=heights[k-1]-heights[k+1],dz=heights[k-stride]-heights[k+stride],dy=2*delta,len=Math.hypot(dx,dy,dz);norm.set([dx/len,dy/len,dz/len],(j*n+i)*3);}if(j%4===0)yield;}
-  const treeLists=Array.from({length:treeCount},()=>[]),plantLists=Array.from({length:plantCount},()=>[]),rocks=[],logs=[],fences=[],posts=[],heads=[],barns=[],roofs=[],doors=[],windows=[],hay=[];
+  const treeLists=Array.from({length:treeCount},()=>[]),plantLists=Array.from({length:plantCount},()=>[]),rocks=[],pebbles=[],logs=[],fences=[],posts=[],heads=[],barns=[],roofs=[],doors=[],windows=[],hay=[];
   const solid=(x,y,z,rad,h)=>{props.push({x,y:y+h*.5,z,half:h*.5,rad});};
   if(track.mapId==='forest'){
    // Tile-local interpolation is identical to the Rapier heightfield. Every
@@ -164,16 +167,31 @@ export function* tileData(track,tx,tz,treeCount,plantCount,{physicsOnly=false}={
    // A reduced density off the shoulder saves fill rate in the forest.
    if(!physicsOnly)for(let i=0;i<490;i++){
     const x=x0+r()*TILE,z=z0+r()*TILE,d=track.roadInfo(x,z).distance,type=Math.floor(r()*plantCount),s=.68+r()*.9,a=r()*TAU;
-    if(d<.40||r()>(d<9?.85:.19))continue;
+    const patch=smooth(-.23,.42,field(x*2.7,z*2.7));
+    if(d<.40||r()>(d<9?.57+.39*patch:(.08+.36*patch)*(1-.78*smooth(11,35,d))))continue;
     if(!physicsOnly)plantLists[type].push([x,ground(x,z)-.025,z,s,s,s,a]);
     if(i%30===0)yield;
    }
-   if(!physicsOnly)for(let i=0;i<195;i++){
+   if(!physicsOnly)for(let i=0;i<460;i++){
     const z=z0+r()*TILE,pr=track.profile(z);
-    const x=pr.center+(r()<.5?-1:1)*(pr.width+.85+r()*5.0)/pr.invMain;
-    const d=track.roadInfo(x,z,pr).distance,type=Math.floor(r()*plantCount),s=.49+r()*.70,a=r()*TAU;
+    const branch=Math.abs(pr.branch-pr.center)>9&&r()<.38;
+    const x=(branch?pr.branch:pr.center)+(r()<.5?-1:1)*((branch?pr.branchWidth:pr.width)+.65+r()*5.1)/(branch?pr.invBranch:pr.invMain);
+    const d=track.roadInfo(x,z,pr).distance,pick=r(),type=plantCount>=7&&pick>.29?4+Math.min(2,Math.floor((pick-.29)/.71*3)):Math.min(plantCount-1,Math.floor(pick*(plantCount>=7?4/.29:plantCount))),s=.58+r()*.70,a=r()*TAU;
     if(x>=x0&&x<x0+TILE&&d>.45&&d<6.0)plantLists[type].push([x,ground(x,z)-.025,z,s,s,s,a]);
     if(i%30===0)yield;
+   }
+   if(!physicsOnly){
+    // Authored small rock meshes in the shoulder and outside the wheel tracks.
+    // These are visual aggregate, not new obstacles in the physics simulation.
+    const rr=seeded(tx*83492791^tz*2971215073^41973);
+    for(let i=0;i<190;i++){
+     const z=z0+rr()*TILE,pr=track.profile(z),branch=Math.abs(pr.branch-pr.center)>9&&rr()<.38;
+     const x=(branch?pr.branch:pr.center)+(rr()<.5?-1:1)*((branch?pr.branchWidth:pr.width)-.38+rr()*4.6)/(branch?pr.invBranch:pr.invMain);
+     const s=.11+rr()*.24,ri=track.roadInfo(x,z,pr);
+     if(x>=x0&&x<x0+TILE&&ri.distance>-.55&&ri.distance<4.3){
+      const y=ground(x,z)-s*.10;pebbles.push([x,y,z,s,s*(.42+.3*rr()),s,rr()*TAU]);
+     }
+    }
    }
   }else{
   // A repeated but non-uniform sequence of roadside scenes, groves and open pasture.
@@ -238,5 +256,5 @@ export function* tileData(track,tx,tz,treeCount,plantCount,{physicsOnly=false}={
  }
  const shade=track.mapId==='forest'?yield* forestShade(track,tx,tz,treeCount):null;
  return {p,uv,bl,norm,grid,props,...(shade?{shade}:{}),localLights,signs,treeLists,plantLists,
-  rocks,logs,fences,posts,heads,barns,roofs,doors,windows,hay};
+  rocks,pebbles,logs,fences,posts,heads,barns,roofs,doors,windows,hay};
 }

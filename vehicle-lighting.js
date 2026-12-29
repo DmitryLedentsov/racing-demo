@@ -1,5 +1,6 @@
+import {SHADOW_LEVELS} from './forest-quality.js';
 import {restoreBodyWeatherNodeFinish} from './body-weather.js';
-import {localLighting,vehiclePCF} from './lighting-nodes.js';
+import {localLighting,vehiclePCF,forestPCF} from './lighting-nodes.js';
 import {createGlassController} from './racing-glass.js?v=wg1';
 import * as T from 'three';
 import {MeshPhysicalNodeMaterial} from 'three/webgpu';
@@ -175,13 +176,16 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
  const shadow=keyLight.shadow,cam=shadow.camera;
  const webgpu=renderer.isWebGPURenderer===true;
  const direction=keyLight.position.clone();
- let mode='original',environment=sceneEnvironment,roots=[];
+ const basis=direction.clone().normalize(),right=new T.Vector3().crossVectors(new T.Vector3(0,1,0),basis).normalize(),up=new T.Vector3().crossVectors(basis,right),snapped=new T.Vector3();
+ let mode='original',environment=sceneEnvironment,roots=[],worldShadow='off';
  const variants=new WeakMap();
  const glass=createGlassController(webgpu,()=>environment??=duskReflections());
  scene.add(keyLight.target);
- if(webgpu)shadow.filterNode=vehiclePCF;
+ if(webgpu)shadow.filterNode=scene.userData.forestMap?forestPCF:vehiclePCF;
  shadow.autoUpdate=false;
- shadow.mapSize.set(1024,1024);
+ const ultra=scene.userData.valeBake?.mode==='ultra';
+ const carSize=ultra?4096:1024;
+ shadow.mapSize.set(carSize,carSize);
  shadow.bias=-.00032;shadow.normalBias=.023;shadow.intensity=.93;
  Object.assign(cam,{left:-11,right:11,top:11,bottom:-11,near:1,far:65});
  cam.updateProjectionMatrix();
@@ -216,6 +220,7 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
     pair.enhanced=Array.isArray(pair.original)?pair.original.map(upgrade):upgrade(pair.original);
    }
    o.material=pair.enhanced;
+   if(scene.userData.valeBake)for(const m of [o.material].flat())scene.userData.valeBake.bind(m,'vehicle');
   });
  }
  function setMode(next){
@@ -223,30 +228,52 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
   // Legacy PBR selection now enables the complete lighting package.
   mode=next==='pbr'?'shadows':next;
   apply();
-  renderer.shadowMap.enabled=keyLight.castShadow=mode==='shadows';
-  if(keyLight.castShadow){
+  configureShadow();
+ }
+ function configureShadow(){
+  const cfg=SHADOW_LEVELS[worldShadow],world=cfg.size>0,enabled=world||mode==='shadows';
+  const size=world?cfg.size:carSize,r=world?cfg.range:11;
+  renderer.shadowMap.enabled=keyLight.castShadow=enabled;
+  if(enabled)renderer.shadowMap.needsUpdate=true;
+  if(enabled){
    renderer.shadowMap.type=T.PCFShadowMap;
+   if(shadow.mapSize.x!==size){
+    if(!webgpu){shadow.map?.dispose();shadow.map=null;}shadow.mapSize.set(size,size);
+   }
    if(!webgpu&&!shadow.map){
-    // r188 PCF samples a native comparison depth texture, not packed RGBA.
-    const depthTexture=new T.DepthTexture(1024,1024,T.UnsignedIntType);
+    const depthTexture=new T.DepthTexture(size,size,T.UnsignedIntType);
     depthTexture.compareFunction=T.LessEqualCompare;
     depthTexture.minFilter=depthTexture.magFilter=T.LinearFilter;
-    shadow.map=new T.WebGLRenderTarget(1024,1024,{depthTexture,format:T.RedFormat,minFilter:T.NearestFilter,magFilter:T.NearestFilter});
+    shadow.map=new T.WebGLRenderTarget(size,size,{depthTexture,format:T.RedFormat,minFilter:T.NearestFilter,magFilter:T.NearestFilter});
    }
+   cam.layers.mask=(mode==='shadows'?2:0)|(world?17:0);
+   Object.assign(cam,{left:-r,right:r,top:r,bottom:-r,near:1,far:world?200:65});
+   cam.updateProjectionMatrix();// Scale normal bias with shadow texel size, instead of using a small
+   // fixed bias that creates acne on sloping terrain/cutout foliage.
+   shadow.normalBias=world?Math.max(.064,2*r/size*1.12):.023;
+   shadow.bias=world?-.00046:-.00032;shadow.radius=world?1.55:ultra?2.5:1;shadow.intensity=world?.96:.93;
+   shadow.needsUpdate=true;
   }else{
    if(!webgpu&&shadow.map){shadow.map.dispose();shadow.map=null;}
-   shadow.needsUpdate=false;
-   keyLight.position.copy(direction);keyLight.target.position.set(0,0,0);
+   shadow.needsUpdate=false;keyLight.position.copy(direction);keyLight.target.position.set(0,0,0);
   }
  }
+ function setWorldShadow(next){if(!SHADOW_LEVELS[next]||next===worldShadow)return;worldShadow=next;configureShadow();}
+ function setEnvironment(next){
+  if(!next||environment===next)return;environment=next;
+  for(const root of roots)root.traverse(o=>{if(!o.isMesh)return;const pair=variants.get(o);for(const mat of [o.material,pair?.enhanced].flat(2))if(mat?.envMap){mat.envMap=next;mat.needsUpdate=true;}});
+ }
+
  function update(){
-  if(mode!=='shadows'||!roots.length)return;
+  if((mode!=='shadows'&&worldShadow==='off')||!roots.length)return;
   if(renderer.renderProbe?.noShadows)return;
   // In r188 both backends use shadow.camera.layers when a non-default
   // layer is set. The first draw can update all car casters even in split AA.
   const centre=roots[0].position;
-  keyLight.target.position.copy(centre);
-  keyLight.position.copy(direction).setLength(32).add(centre);
+  snapped.copy(centre);
+  if(worldShadow!=='off'){const texel=2*SHADOW_LEVELS[worldShadow].range/SHADOW_LEVELS[worldShadow].size;for(const axis of [right,up]){const n=snapped.dot(axis);snapped.addScaledVector(axis,Math.round(n/texel)*texel-n);}}
+  keyLight.target.position.copy(snapped);
+  keyLight.position.copy(direction).setLength(worldShadow==='off'?32:100).add(snapped);
   shadow.needsUpdate=true;
  }
  function releaseModel(parts){
@@ -265,5 +292,5 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
   // The starting Impala's geometry and atlas are still used by the rivals.
   if(!parts.shared)for(const texture of textures)texture?.dispose();
  }
- return {setMode,update,releaseModel,setGlass(settings){glass.set(settings);},setVehicles(list){roots=list;apply();glass.setRoots(list);},get mode(){return mode;}};
+ return {setMode,setWorldShadow,setEnvironment,update,releaseModel,setGlass(settings){glass.set(settings);},setVehicles(list){roots=list;apply();glass.setRoots(list);},get mode(){return mode;}};
 }

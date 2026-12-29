@@ -1,0 +1,91 @@
+<!doctype html><meta charset="utf-8"><title>Nightshift VFX render test</title>
+<style>html,body,#stage{margin:0;width:100%;height:100%;overflow:hidden}#stage{position:relative}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/webgpu":"../node_modules/three/build/three.webgpu.js","three/tsl":"../node_modules/three/build/three.tsl.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+<div id="stage"></div>
+<script type="module">
+import * as T from 'three';
+import {WebGPURenderer,MeshBasicNodeMaterial} from 'three/webgpu';
+import {createGraphics} from '../graphics.js';
+import {createTireEffects} from '../tire-effects.js';
+import {createWeatherEffects} from '../weather-effects.js';
+import {createAirflow} from '../airflow.js';
+import {createWorldPrecipitation} from '../world-precipitation.js';
+import {retireRenderObject} from '../render-retirement.js';
+const mode=new URLSearchParams(location.search).get('backend'),gpu=mode==='gpu'||mode==='tsl';
+const renderer=gpu?new WebGPURenderer({antialias:false,forceWebGL:mode==='tsl'}):new T.WebGLRenderer({antialias:false,preserveDrawingBuffer:true});
+if(gpu){await renderer.init();if(mode==='gpu'&&!renderer.backend.isWebGPUBackend)throw Error('Native WebGPU unavailable');}
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,innerWidth/innerHeight,.1,80);
+camera.position.set(0,2.4,6);camera.lookAt(0,.8,0);
+scene.background=new T.Color(0x263244);
+const mat=color=>gpu?new MeshBasicNodeMaterial({color}):new T.MeshBasicMaterial({color});
+const floor=new T.Mesh(new T.PlaneGeometry(30,30),mat(0x323535));floor.rotation.x=-Math.PI/2;scene.add(floor);
+for(let i=0;i<16;i++){
+ const post=new T.Mesh(new T.BoxGeometry(.20,3,.35),mat(i%2?0xa9aea0:0x303636));
+ post.position.set((i-7.5)*.8,1.5,-1.5);scene.add(post);
+}
+stage.append(renderer.domElement);
+const graphics=createGraphics(renderer,scene,camera,()=>{});
+graphics.setStyle(0);graphics.setAA('off','off');graphics.setBloom('off');graphics.resize();
+const track={height:()=>0,surface:()=>({name:'COUNTRY ROAD',loose:true,particle:'dust'})};
+const state={speed:45,velocity:new T.Vector3(0,0,9),wheels:[]};
+const effects=createTireEffects(scene,track,state,renderer);
+const root=new T.Group();root.position.set(0,0,-8);const light={root,lightInfo:{on:true,head:3.2}};
+let lamp=true;effects.setLightSources(()=>lamp?[light]:[]);
+let lensMap,seed=1;
+function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
+const weather=createWeatherEffects(stage,{},(canvas,on)=>{
+ if(on){if(!lensMap){lensMap=new T.CanvasTexture(canvas);lensMap.colorSpace=T.NoColorSpace;lensMap.flipY=false;lensMap.minFilter=lensMap.magFilter=T.LinearFilter;lensMap.generateMipmaps=false;}lensMap.needsUpdate=true;}
+ graphics.setLensMap(lensMap,on);
+},{random});
+await new Promise((ok,fail)=>{let n=0;const check=setInterval(()=>{if(effects.atlasReady&&weather.ready){clearInterval(check);ok();}else if(++n>200){clearInterval(check);fail(Error('VFX texture load failed'));}},25);});
+const particleMesh=scene.getObjectByName('Textured tire VFX');
+function spawn(kind){
+ effects.reset();
+ state.wheels=Array.from({length:4},(_,i)=>({point:new T.Vector3((i-1.5)*.5,.1,0),mount:{x:i%2?1:-1},groundSurface:{particle:kind,loose:true,name:'COUNTRY ROAD'},contact:true,slip:.8,bump:.8,front:i<2}));
+ for(let i=0;i<10;i++)effects.update(.03,[],state);
+ return {count:effects.emittedCount,frames:[...new Set(Array.from(particleMesh.geometry.attributes.spriteIndex.array.slice(0,Math.min(effects.emittedCount,560))))]};
+}
+function render(){graphics.render(.016);}
+function showWeather(on,refract){seed=1;weather.set(on?'rain':'off',1,false,false,true,refract);weather.update(.18,30);render();}
+const wind=createAirflow({enabled:true,speed:8,direction:90,gust:2});
+const precipitation=createWorldPrecipitation(scene,wind,{random});
+function showPrecipitation(kind,density=1,moving=false){
+ weather.set('off',0,false,false,false,false);effects.reset();precipitation.reset();seed=777;
+ camera.position.set(0,2.4,8);camera.lookAt(0,.8,0);
+ precipitation.set(kind,1,density,kind!=='off');
+ for(let i=0;i<8;i++){
+  if(moving){camera.position.z-=.35;camera.lookAt(0,.8,-2);}
+  wind.prepare(i/30,[]);precipitation.update(1/30,camera);
+ }
+ render();
+ return {count:precipitation.field.count,visible:precipitation.visibleCount,draw:precipitation.mesh.geometry.drawRange.count,velocity:{...precipitation.field.cameraVelocity},meshVisible:precipitation.mesh.visible};
+}
+function hidePrecipitation(){precipitation.set('off',0,0,false);render();}
+
+function retireTest(){
+ // The r188 common renderer owns strong references to render objects, even
+ // after scene.remove + geometry.dispose. Retiring the actual Mesh releases
+ // these references without touching shared material or geometry.
+ const count=()=>renderer._objects?._renderObjects?.size??null;
+ const shared=new T.BoxGeometry(.4,.4,.4),owned=new T.BoxGeometry(.4,.4,.4),material=mat(0xdd8844);
+ const old=new T.Mesh(owned,material);old.position.set(0,1,1);scene.add(old);render();
+ const withOld=count();scene.remove(old);owned.dispose();render();const detached=count();
+ retireRenderObject(old);render();const released=count();
+ const counts=[];
+ for(let i=0;i<8;i++){
+  const geometry=i%2?shared:new T.BoxGeometry(.4,.4,.4),mesh=new T.Mesh(geometry,material);
+  mesh.position.set(0,1,1);scene.add(mesh);render();
+  retireRenderObject(mesh);if(geometry!==shared)geometry.dispose();render();counts.push(count());
+ }
+ shared.dispose();material.dispose();
+ return {withOld,detached,released,counts};
+}
+function readLens(){
+ const gl=renderer.getContext(),w=renderer.domElement.width,h=renderer.domElement.height;
+ const pixels=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+ return {w,h,pixels:Array.from(pixels)};
+}
+function split(){graphics.setAA('off','fxaa');render();}
+window.vfx={spawn,render,showWeather,showPrecipitation,hidePrecipitation,split,retireTest,readLens,reset:()=>effects.reset(),gpu,renderer,graphics,weather,mesh:particleMesh,setLight(value){lamp=value;state.wheels=[];effects.update(.001,[],state);},readColor(){const c=particleMesh.geometry.attributes.tint.array;return [...c.slice(0,30)];}};
+render();
+</script>

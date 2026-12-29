@@ -21,6 +21,26 @@ export function createRaceSimulation({world,track,player,entries,damage,impacts,
   if(e.id===0){reason=why;phase='lost';}
  }
  function checkOutcome(){
+  if(track.fixed){
+   // First timing beam crossing wins, even when the last rival has already
+   // dropped behind the wall. Resolve close finishes within the physics tick.
+   let first=null,best=Infinity;
+   for(const e of entries){
+    if(!e.active)continue;
+    const p=e.vehicle.current.p;
+    if(p.z<track.finishZ)continue;
+    const prev=e.vehicle.previous?.p??p;
+    const f=Math.max(0,Math.min(1,(track.finishZ-prev.z)/Math.max(1e-8,p.z-prev.z)));
+    const x=prev.x+f*(p.x-prev.x);
+    if(Math.abs(x-track.center(track.finishZ))>5.7){eliminate(e,'MISSED FINISH');continue;}
+    if(f<best){best=f;first=e;}
+   }
+   if(first&&phase==='running'){
+    phase=first.id===0?'won':'lost';reason=first.id===0?'FINISH':first.name+' FINISHED FIRST';
+    finishOrder.push({id:first.id,name:first.name,reason:'FINISH',time});
+   }
+   return;
+  }
   const result=decideRound(entries,time);
   if(result==='finish'){
    // At the time cap, the actual race leader wins.
@@ -43,6 +63,7 @@ export function createRaceSimulation({world,track,player,entries,damage,impacts,
   return e.input;
  }
  function beforeStep(dt,input){
+  if(track.fixed&&(phase==='won'||phase==='lost'))return ZERO;
   if(mode==='free'){entries[0].input=input;player.step(dt,input);return input;}
   if(phase==='ready'&&input.gas>.25)start();
   if(phase==='countdown'){countdown-=dt;if(countdown<=0){phase='running';time=0;}}
@@ -53,7 +74,16 @@ export function createRaceSimulation({world,track,player,entries,damage,impacts,
  }
  function afterStep(dt){
   const record=damage.mode==='off'?null:damage.record,threshold=1.6/Math.sqrt(damage.multiplier);
-  if(mode==='free'){impacts.scan([player],dt,record,threshold);damage.step(dt);player.afterStep();return;}
+  if(mode==='free'){
+   impacts.scan([player],dt,record,threshold);damage.step(dt);player.afterStep();
+   const p=player.current.p;
+   if(track.fixed&&track.outside(p.x,p.z)){
+    const spawn=track.spawnAt(Math.max(4,Math.min(track.finishZ-40,p.z)));
+    if(p.z>track.finishZ)spawn.yaw+=Math.PI;
+    player.reset(spawn);
+   }
+   return;
+  }
   if(phase==='running')impacts.scan(entries.filter(e=>e.active).map(e=>e.vehicle),dt,record,threshold);
   damage.step(dt);
   // Snapshot after collision/damage processing, before any elimination.
@@ -62,9 +92,12 @@ export function createRaceSimulation({world,track,player,entries,damage,impacts,
   for(const e of entries){if(!e.active)continue;if(phase!=='running')continue;
    const p=e.vehicle.current.p,q=e.vehicle.current.q,upright=1-2*(q.x*q.x+q.z*q.z);
    if(upright<.27||p.y<track.height(p.x,p.z)-3)e.fallen+=dt;else e.fallen=0;
-   if(clearance(zone,p)<0)eliminate(e,'OUTSIDE ZONE');else if(e.fallen>1.6)eliminate(e,'ROLLED OVER');
+   if(track.fixed&&track.outside(p.x,p.z))eliminate(e,'OFF STAGE');else if(clearance(zone,p)<0)eliminate(e,'OUTSIDE ZONE');else if(e.fallen>1.6)eliminate(e,'ROLLED OVER');
   }
   if(phase==='running'){contactClock+=dt;if(contactClock>.08){contactClock=0;const active=entries.filter(e=>e.active);for(let i=0;i<active.length;i++)for(let j=i+1;j<active.length;j++){const a=active[i].vehicle,b=active[j].vehicle,p=a.current.p,q=b.current.p;if(Math.hypot(p.x-q.x,p.z-q.z)>6)continue;world.contactPair(a.collider,b.collider,manifold=>{if(manifold.numContacts()>0)contacts++;});}}checkOutcome();}
+  if(track.fixed&&(phase==='won'||phase==='lost')){
+   for(const e of entries)if(e.active)e.vehicle.body.setEnabled(false);
+  }
  }
  return {reset,start,setMode,beforeStep,afterStep,reviewPilot(dt){return phase==='running'?ai(entries[0],dt):ZERO;},eliminatePlayer(why){eliminate(entries[0],why);},get mode(){return mode;},get phase(){return phase;},get countdown(){return countdown;},get reason(){return reason;},get finishOrder(){return finishOrder.slice();},get zone(){return zone;},get streamFocus(){const active=entries.filter(e=>e.active);if(!active.length)return player.body.translation();const p=active.map(e=>e.vehicle.body.translation());return {x:(Math.min(...p.map(v=>v.x))+Math.max(...p.map(v=>v.x)))/2,z:(Math.min(...p.map(v=>v.z))+Math.max(...p.map(v=>v.z)))/2};},get time(){return time;},get state(){return {mode,phase,time,zone:{...zone},active:entries.filter(e=>e.active).map(e=>e.id),positions:entries.map(e=>({id:e.id,active:e.active,p:e.vehicle.body.translation(),speed:e.vehicle.speed,route:e.route,targetSpeed:e.targetSpeed,lane:e.lane,tactic:e.tactic})),finishOrder:finishOrder.slice(),combat:{contacts,pressureDecisions,passDecisions,...impacts.stats}};}};
 }

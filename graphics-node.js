@@ -1,3 +1,4 @@
+import {createForestAO} from './forest-ao.js';
 import {renderSize} from './render-resolution.js';
 import {createVehicleAO} from './vehicle-ao.js?v=wg1';
 import * as T from 'three';
@@ -16,11 +17,11 @@ export function createNodeGraphics(renderer,scene,camera,setWorldStyle){
  const optical=target(T.HalfFloatType),display=target(T.UnsignedByteType);
  const optics=new RoadOptics(renderer,scene,camera,true);optics.enabled=false;
  const aa=new SceneAA(renderer,scene,camera,true,optics);
- const ao=createVehicleAO(renderer,scene,camera);
- const output=outputNodeMaterial(beauty.texture,1.13,beauty.texture,ao.texture),palette=displayNodeMaterial(display.texture,beauty.texture);
+ const ao=createVehicleAO(renderer,scene,camera),worldAO=createForestAO(renderer,camera);
+ let output=outputNodeMaterial(beauty.texture,1.13,beauty.texture,ao.texture,true),palette=displayNodeMaterial(display.texture,beauty.texture,true);
  output.uniforms.forestGrade.value=scene.userData.forestMap?1:0;
  const bloom=new RoadBloom(output,true,true),quad=new QuadMesh(output);
- let hdr=true,style=1,lookIndex=0,resolutionScale=1,bloomMode='auto',resolutionMode='legacy',renderWidth=0,renderHeight=0;
+ let hdr=true,style=0,lookIndex=0,resolutionScale=1,bloomMode='auto',resolutionMode='legacy',renderWidth=0,renderHeight=0;
  const fogDensity=scene.fog?.density||.006;
  let sharpness=0;
  function setSharpness(value){
@@ -39,14 +40,14 @@ export function createNodeGraphics(renderer,scene,camera,setWorldStyle){
   if(renderWidth!==width||renderHeight!==height)renderer.setSize(width,height,false);
   renderWidth=width;renderHeight=height;renderer.domElement.style.width=renderer.domElement.style.height='100%';
   for(const t of [beauty,optical,display])t.setSize(width,height);
-  aa.setSize(width,height);optics.setSize(width,height);bloom.setSize(width,height);ao.setSize(width,height);
+  aa.setSize(width,height);optics.setSize(width,height);bloom.setSize(width,height);ao.setSize(width,height);worldAO.setSize(width,height);
   palette.uniforms.resolution.value.set(1/width,1/height);
   camera.aspect=w/h;camera.updateProjectionMatrix();updateScaling();
  }
  function setLook(i){
-  lookIndex=Number.isInteger(i)&&i>=0&&i<LOOKS.length?i:0;
+  lookIndex=style!==0&&Number.isInteger(i)&&i>=0&&i<LOOKS.length?i:0;
   const l=LOOKS[lookIndex];optics.look=l;optics.enabled=lookIndex!==0;aa.reset();bloom.strength=l.bloom;
-  output.uniforms.toneMappingExposure.value=l.exposure;if(scene.fog)scene.fog.density=fogDensity*l.fog;
+  output.uniforms.toneMappingExposure.value=l.exposure;if(scene.fog&&!scene.userData.forestMap)scene.fog.density=fogDensity*l.fog;
  }
  function setBloom(mode){bloomMode=mode;bloom.configure(mode==='on'||(mode==='auto'&&hdr),hdr);}
  // Match the WebGL buffer API. Alpha is required for split AA and motion history.
@@ -88,7 +89,7 @@ export function createNodeGraphics(renderer,scene,camera,setWorldStyle){
   };
   const previous=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();
   try{
-   const shareDepth=ao.enabled&&!aa.jittered;
+   const shareDepth=worldAO.enabled||ao.enabled&&!aa.jittered;
    const sceneTarget=run('SceneAA / beauty',()=>aa.render(renderer,null,beauty,dt,shareDepth));
    let source=sceneTarget;
    if(debug?.stage==='beauty'){
@@ -98,7 +99,7 @@ export function createNodeGraphics(renderer,scene,camera,setWorldStyle){
    }
    if(optics.enabled){run('optics',()=>optics.render(renderer,optical));source=optical;}
    // AO measures its depth and receiver passes separately. Avoid nested timers.
-   const renderAO=()=>ao.render(shareDepth?sceneTarget.depthTexture:null);
+   const renderAO=()=>worldAO.enabled?worldAO.render(sceneTarget.depthTexture):ao.render(shareDepth?sceneTarget.depthTexture:null);
    const aoTexture=debug?debug.run('vehicle AO',renderAO):renderAO();
    output.uniforms.useAO.value=!!aoTexture;
    output.uniforms.vehicleAO.value=aoTexture??source.texture;
@@ -108,21 +109,27 @@ export function createNodeGraphics(renderer,scene,camera,setWorldStyle){
    const usePalette=debug?.stage!=='output'&&palette.uniforms.fxaaScope.value!==0;
    output.uniforms.inlinePalette.value=!usePalette&&debug?.stage!=='output'?palette.uniforms.amount.value:0;
    run('output / ACES',()=>{quad.material=output;renderer.setRenderTarget(usePalette?display:null);quad.render(renderer);});
-   if(usePalette){palette.uniforms.carMask.value=aa.coverage||beauty.texture;run('display / palette',()=>{quad.material=palette;renderer.setRenderTarget(null);quad.render(renderer);});}
+   if(usePalette){palette.uniforms.carMask.value=aa.coverage||beauty.texture;run(style===0?'FXAA':'display / palette',()=>{quad.material=palette;renderer.setRenderTarget(null);quad.render(renderer);});}
   }finally{renderer.setRenderTarget(previous,face,mip);}
  }
  function setLensMap(map,enabled){if(map)output.uniforms.lensMap.value=map;output.uniforms.lensEnabled.value=!!enabled;}
- return {resize,setSharpness,render,setLook,setHDR,setBloom,supportsHDR:true,setBuffers,setLensMap,
+ return {resize,setForestDebug(mode){output.uniforms.forestDebug.value=mode==='ao'?1:0;},setForestQuality(q){worldAO.setLevel(q.ao,q.aoAlgorithm);output.uniforms.forestGrade.value=q.grade==='on'?.35:0;aa.reset();},setSharpness,render,setLook,setHDR,setBloom,supportsHDR:true,setBuffers,setLensMap,
   get bufferInfo(){return bufferInfo();},
-  setStyle(s){style=Number(s);setWorldStyle?.(style);palette.uniforms.amount.value=style===0?0:style===2?.55:1;aa.reset();resize();},
+  setStyle(s){const next=Number(s),clean=next===0;if(clean!==(style===0)){
+   const old=output,oldPalette=palette;
+   output=outputNodeMaterial(beauty.texture,1.13,beauty.texture,ao.texture,clean,old.uniforms);
+   palette=displayNodeMaterial(display.texture,beauty.texture,clean,oldPalette.uniforms);
+   old.dispose();oldPalette.dispose();
+  }
+  style=next;if(clean)setLook(0);setWorldStyle?.(style);palette.uniforms.amount.value=style===0?0:style===2?.55:1;aa.reset();resize();},
   setAA(cars,world=cars){aa.setModes(cars,world);updateScaling();},
   setResolution(scale,mode=resolutionMode){resolutionMode=['native','balanced','fixed'].includes(mode)?mode:'legacy';resolutionScale=scale;aa.reset();resize();},
   get temporalCars(){return aa.cars.startsWith('taa');},
   supportsVehicleAO:true,setVehicleAO(algorithm,scope){ao.setMode(algorithm,scope);aa.reset();},
   setVehicles(roots){aa.classify(roots);ao.setVehicles(roots);},resetAA(){aa.reset();},
-  cycleLook(){setLook((lookIndex+1)%LOOKS.length);},setFocus(p,dt){optics.setFocus(p,dt);},
+  cycleLook(){if(style!==0)setLook((lookIndex+1)%LOOKS.length);},setFocus(p,dt){optics.setFocus(p,dt);},
   setResolutionMode(mode){resolutionMode=['native','balanced','fixed'].includes(mode)?mode:'legacy';aa.reset();resize();},
   get aaOptions(){return aa.options;},get lookIndex(){return lookIndex;},
-  get info(){return {vehicleAO:ao.enabled,inlinePalette:output.uniforms.inlinePalette.value>0,look:LOOKS[lookIndex].name,focus:optics.focus,depth:optics.enabled,fallback:false,hdr,bloom:bloom.enabled,resolutionScale,resolutionMode,renderWidth,renderHeight,sharpness:output.uniforms.sharpness.value,directMSAA:aa.directMSAA,aa:aa.cars===aa.world?aa.cars:'mixed',cars:aa.cars,world:aa.world,history:aa.frames};}
+  get info(){return {clean:style===0,worldAO:worldAO.level,worldAOAlgorithm:worldAO.algorithm,worldAODimensions:worldAO.dimensions,vehicleAO:ao.enabled&&!worldAO.enabled,inlinePalette:output.uniforms.inlinePalette.value>0,look:style===0?'Clean 3D':LOOKS[lookIndex].name,focus:optics.focus,depth:optics.enabled,fallback:false,hdr,bloom:bloom.enabled,resolutionScale,resolutionMode,renderWidth,renderHeight,sharpness:output.uniforms.sharpness.value,directMSAA:aa.directMSAA,aa:aa.cars===aa.world?aa.cars:'mixed',cars:aa.cars,world:aa.world,history:aa.frames};}
  };
 }

@@ -101,3 +101,19 @@ body:has(#perfHUD:not([hidden])) .tag{visibility:hidden}
 #panel select{min-height:36px;border-radius:5px}
 #panel details{margin-top:20px}#panel summary{cursor:pointer;color:#ef965c;padding:8px 0}
 @media(pointer:coarse),(max-width:620px){#panel{right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:min(420px,calc(100vw - 16px));max-height:calc(100dvh - 16px);padding:0 14px 14px}#panel select,#panel nav button{min-height:44px;font-size:14px}#panel label{font-size:13px}#panel input[type=checkbox]{width:20px;height:20px}#close{min-width:40px;min-height:32px}}
+
+#panel nav{grid-template-columns:repeat(4,minmax(0,1fr))}#panel nav button{padding:7px 3px;font-size:12px}#panel nav button[hidden]{display:none}#panel nav:has(#tab-northwood[hidden]){grid-template-columns:repeat(3,minmax(0,1fr))}#northPerf{width:100%;margin-top:12px}#stage canvas{image-rendering:auto}
+#valeDistance{position:absolute;bottom:60px;left:32px;font:bold 12px monospace;letter-spacing:1.6px;color:#ffca91;text-shadow:0 2px 6px black}
+#perfStage{font:bold 10px monospace;letter-spacing:1px;color:#ffbb83}
+#valeControls{border-bottom:1px solid #cb976b66;padding-bottom:12px;margin-bottom:12px}
+#valeControls select{color:#ffc18c}
+@media(max-width:700px),(max-height:550px){#valeDistance{left:auto;right:16px;bottom:150px;font-size:10px}}
+#comparePanel{position:absolute;left:50%;bottom:6vh;transform:translateX(-50%);width:min(620px,95vw);box-sizing:border-box;padding:clamp(9px,3vw,20px);color:#faecdc;background:#151315f2;border:1px solid #9a7155;border-radius:5px;box-shadow:0 12px 40px #0006}
+#comparePanel small{color:#ffa06e;letter-spacing:2px;font:bold 11px monospace}
+#comparePanel h2{font-size:16px;margin:9px 0}
+#compareResults{font-size:clamp(10px,2.4vw,14px);width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#compareResults :is(th,td){text-align:right;padding:8px 3px;border-bottom:1px solid #ffc28b40}
+#compareResults :is(th,td):first-child{text-align:left}
+#comparePanel p{color:#decab9;font-size:12px}
+#comparePanel button,#compareStart{font-weight:bold;background:#eb935d;color:#181313;border:0;border-radius:3px}
+#compareStart{margin:10px 0;width:100%}

@@ -1,0 +1,4 @@
+node_modules/
+nightshift-smoke.png
+.vale-build/
+nightshift-release-signing*

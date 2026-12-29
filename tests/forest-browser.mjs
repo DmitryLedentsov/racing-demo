@@ -59,7 +59,37 @@ try{
  const a=await report();console.log('START',JSON.stringify(a));assert.equal(a.mobile,mobile);
  assert.ok(a.car.every(Number.isFinite));assert.ok(a.tree.lod0>0&&a.tree.lod3>0);
  assert.equal(a.tree.visibleTrees,a.tree.lod0+a.tree.lod1+a.tree.lod2+a.tree.lod3);
- assert.equal(a.settings.lod,mobile?30:45);await screenshot('start');
+ assert.equal(a.settings.lod,mobile?25:35);await screenshot('start');
+ // Test the independent Northwood tab and verify that the Clean 3D
+ // preset never reactivates retro optics.
+ await page.locator('#settings').click();await page.locator('#tab-northwood').click();
+ await page.locator('#northPreset').selectOption('high');
+ await page.evaluate(()=>nightshift.review.render());
+ assert.equal(await page.evaluate(()=>nightshift.graphics.info.worldAO),'high');
+ assert.equal(await page.locator('#nw-aoAlgorithm').inputValue(),'gtao');
+ await page.locator('#nw-aoAlgorithm').selectOption('ssao');
+ await page.evaluate(()=>nightshift.review.render());
+ assert.equal(await page.evaluate(()=>nightshift.graphics.info.worldAOAlgorithm),'ssao');
+ assert.equal(await page.evaluate(()=>nightshift.graphics.info.worldAO),'high');
+ assert.equal(await page.locator('#nw-relief').inputValue(),'high');
+ await page.locator('#nw-shadowLod').evaluate(el=>{el.value='70';el.dispatchEvent(new Event('input',{bubbles:true}));});
+ await page.evaluate(()=>nightshift.review.render());
+ assert.equal(await page.evaluate(()=>nightshift.district.shadowStats.lodDistance),70);
+ await page.locator('#nw-shadowLodReset').click();
+ await page.locator('#nw-roadFocus').selectOption('off');
+ assert.equal(await page.evaluate(()=>nightshift.northQuality.roadFocus),'off');
+ await page.locator('#nw-roadFocus').selectOption('on');
+ await page.locator('#nw-ao').selectOption('off');
+ assert.equal(await page.locator('#northPreset').inputValue(),'custom');
+ await page.evaluate(()=>nightshift.review.render());
+ assert.equal(await page.evaluate(()=>nightshift.graphics.info.worldAO),'off');
+ await page.locator('#northPreset').selectOption('off');
+ assert.ok(await page.evaluate(()=>Object.values(nightshift.northQuality).every(v=>v==='off')));
+ await page.locator('#northPreset').selectOption('auto');
+ await page.locator('#tab-graphics').click();await page.locator('#style').selectOption('0');
+ assert.equal(await page.locator('#look').isDisabled(),true);
+ assert.equal(await page.evaluate(()=>nightshift.graphics.info.depth),false);
+ await page.locator('#settings').click();
  await page.evaluate(()=>{nightshift.review.reset(220);nightshift.review.advance(10);nightshift.review.render()});
  const b=await report();console.log('STREAMED',JSON.stringify(b));assert.ok(b.car.every(Number.isFinite)&&b.car[2]>210);
  assert.equal(b.tree.visibleTrees,b.tree.lod0+b.tree.lod1+b.tree.lod2+b.tree.lod3);assert.ok(b.tree.visibleTrees>0);await screenshot('streamed');

@@ -31,7 +31,11 @@ function drawMap(canvas,zone,entries,track){
  c.clearRect(0,0,W,H);c.fillStyle='#171418dc';c.fillRect(0,0,W,H);
  const rearY=py(zone.rear);c.fillStyle='#e65d3b35';c.fillRect(0,rearY,W,H-rearY);
  c.strokeStyle='#cbaa7b70';c.lineWidth=2.8;
- for(const fn of [track.center,track.branch]){c.beginPath();for(let i=0;i<=64;i++){const z=zone.rear-15+i*(zone.length+55)/64,x=px(fn(z)),y=py(z);if(i)c.lineTo(x,y);else c.moveTo(x,y);}c.stroke();}
+ for(const fn of (track.fixed?[track.center]:[track.center,track.branch])){c.beginPath();for(let i=0;i<=64;i++){const z=zone.rear-15+i*(zone.length+55)/64,x=px(fn(z)),y=py(z);if(i)c.lineTo(x,y);else c.moveTo(x,y);}c.stroke();}
+ if(track.fixed){
+  const y=py(track.finishZ),x=px(track.center(track.finishZ));
+  c.fillStyle='#ffce94';c.fillRect(x-9,y-2,18,4);
+ }
  c.strokeStyle='#ef965c';c.lineWidth=2;c.beginPath();c.moveTo(0,rearY);c.lineTo(W,rearY);c.stroke();
  c.setLineDash([3,5]);c.strokeStyle='#e6d3ad60';c.beginPath();c.moveTo(0,py(zone.z));c.lineTo(W,py(zone.z));c.stroke();c.setLineDash([]);
  for(const e of entries){if(!e.active&&e.id!==0)continue;const p=(e.vehicle.position??e.vehicle.body.translation()),x=clamp(px(p.x),5,W-5),y=clamp(py(p.z),5,H-5);c.fillStyle=e.id===0?'#fff1c8':'#'+COLORS[e.id].toString(16).padStart(6,'0');c.beginPath();c.arc(x,y,e.id===0?4:3,0,Math.PI*2);c.fill();if(e.id===0||e.id===zone.leaderId){c.strokeStyle=e.id===0?'#252025':'#ef965c';c.lineWidth=1.5;c.stroke();}}
@@ -59,13 +63,13 @@ export function createRace({world,track,scene,player,car,district,ui,initialFree
   onFree:()=>{boundary.group.visible=false;car.updateRivalLights([],player.current.p);},onStart:updateUI});
  function setMode(next){sim.setMode(next);ui.root.hidden=sim.mode==='free';}
  function updateUI(frame){
-  const {mode,phase,zone,countdown,reason,finishOrder}=frame?.race??sim;
+  const {mode,phase,zone,countdown,reason,finishOrder,time:simTime}=frame?.race??sim;
   const display=frame?.entries??entries;
   if(mode==='free')return;
   const playerPosition=frame?.player.position??player.body.translation(),alive=display.filter(e=>e.active).length,m=clearance(zone,playerPosition);
   ui.count.textContent=alive+' / '+entries.length;const rank=1+display.filter(e=>e.active&&e.id!==0&&(e.vehicle.position??e.vehicle.body.translation()).z>playerPosition.z).length;ui.speed.textContent=rank+' / '+alive;ui.margin.textContent=Math.max(0,Math.round(m))+' M';ui.margin.style.color=m<15?'#ff8b67':'';
-  ui.phase.textContent=phase==='ready'?'CHASE THE LEADER':phase==='countdown'?String(Math.max(1,Math.ceil(countdown))):phase==='running'?m<15?'FLOOR IT!':'RACE FOR THE LEAD':phase==='won'?'YOU WIN':'ELIMINATED';
-  ui.message.hidden=phase==='running';ui.message.textContent=phase==='ready'?'W / START RUN':phase==='countdown'?'GET READY':phase==='won'?'LAST CAR STANDING · R TO RESTART':phase==='lost'?reason+' · R TO RESTART':'';
+  ui.phase.textContent=phase==='ready'?(track.fixed?'PINEVALE · 8.22 KM':'CHASE THE LEADER'):phase==='countdown'?String(Math.max(1,Math.ceil(countdown))):phase==='running'?m<15?'FLOOR IT!':'RACE FOR THE LEAD':phase==='won'?'YOU WIN':'ELIMINATED';
+  ui.message.hidden=phase==='running';ui.message.textContent=phase==='ready'?'W / START RUN':phase==='countdown'?'GET READY':phase==='won'?(track.fixed?'FINISH · '+Math.floor(simTime/60)+':'+(simTime%60).toFixed(2).padStart(5,'0')+' · R TO RESTART':'LAST CAR STANDING · R TO RESTART'):phase==='lost'?reason+' · R TO RESTART':'';
   ui.start.hidden=phase!=='ready'&&phase!=='won'&&phase!=='lost';ui.start.textContent=phase==='ready'?'START RUN':'RESTART';
   ui.root.dataset.phase=phase;
   ui.feed.textContent=finishOrder.slice(-2).map(e=>e.name+' · '+e.reason).join('   /   ');

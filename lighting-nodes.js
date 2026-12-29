@@ -88,3 +88,13 @@ export const vehiclePCF=Fn(({depthTexture,shadowCoord,shadow})=>{
  }
  return total.mul(.2);
 });
+
+// Northwood uses the same fixed symmetric filter in WebGL and WebGPU.
+export const forestPCF=Fn(({depthTexture,shadowCoord,shadow})=>{
+ const radius=reference('radius','float',shadow).setGroup(renderGroup);
+ const size=reference('mapSize','vec2',shadow).setGroup(renderGroup);
+ const o=vec2(radius).div(size).mul(.72);
+ let total=texture(depthTexture,shadowCoord.xy).compare(shadowCoord.z).mul(.36);
+ for(const [x,y] of [[1,1],[-1,1],[1,-1],[-1,-1]])total=total.add(texture(depthTexture,shadowCoord.xy.add(o.mul(vec2(x,y)))).compare(shadowCoord.z).mul(.16));
+ return total;
+});

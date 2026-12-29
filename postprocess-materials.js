@@ -81,12 +81,12 @@ function sceneColor(source,vehicleAO,useAO){
  If(useAO,()=>{color.rgb.mulAssign(vehicleAO.sample(uv()).r);});
  return color;
 }
-export function outputNodeMaterial(source,exposure=1.13,glow=source,ao=source){
- const tDiffuse=texture(source),toneMappingExposure=uniform(exposure);
- const roadGlow=uniformTexture(glow),glowAmount=uniform(0),inlinePalette=uniform(0),sharpness=uniform(0),forestGrade=uniform(0);
- const vehicleAO=uniformTexture(ao),useAO=uniform(false);
+export function outputNodeMaterial(source,exposure=1.13,glow=source,ao=source,clean=false,shared=null){
+ const tDiffuse=shared?.tDiffuse??texture(source),toneMappingExposure=shared?.toneMappingExposure??uniform(exposure);
+ const roadGlow=shared?.roadGlow??uniformTexture(glow),glowAmount=shared?.glowAmount??uniform(0),inlinePalette=shared?.inlinePalette??uniform(0),sharpness=shared?.sharpness??uniform(0),forestGrade=shared?.forestGrade??uniform(0);
+ const vehicleAO=shared?.vehicleAO??uniformTexture(ao),useAO=shared?.useAO??uniform(false),forestDebug=shared?.forestDebug??uniform(0);
  const flatLens=new DataTexture(new Uint8Array([128,128,0,0]),1,1);flatLens.needsUpdate=true;
- const lensMap=uniformTexture(flatLens),lensEnabled=uniform(false);
+ const lensMap=shared?.lensMap??uniformTexture(flatLens),lensEnabled=shared?.lensEnabled??uniform(false);
  const fragment=Fn(()=>{
   const c=tDiffuse.sample(uv()).toVar();
   If(sharpness.greaterThan(0),()=>{
@@ -124,23 +124,24 @@ export function outputNodeMaterial(source,exposure=1.13,glow=source,ao=source){
   If(glowAmount.greaterThan(0),()=>{c.rgb.addAssign(roadGlow.sample(uv()).rgb.mul(glowAmount));});
   const result=vec4(sRGBTransferOETF(acesFilmicToneMapping(c.rgb,toneMappingExposure)),c.a).toVar();
   If(forestGrade.greaterThan(0),()=>{
-   const l=luminance(result.rgb),contrast=l.sub(.5).mul(1.13).add(.5).clamp(0,1);
+   const l=luminance(result.rgb),contrast=l.sub(.5).mul(1.05).add(.5).clamp(0,1);
    const graded=result.rgb.mul(contrast.div(max(.035,l)));
    const cool=mix(graded,graded.mul(vec3(.92,1.025,1.045)),smoothstep(.20,.75,l).oneMinus().mul(.65));
-   const vignette=smoothstep(.35,.76,uv().sub(.5).mul(vec2(1,.85)).length()).mul(.065).oneMinus();
+   const vignette=smoothstep(.35,.76,uv().sub(.5).mul(vec2(1,.85)).length()).mul(.025).oneMinus();
    result.rgb.assign(mix(result.rgb,cool.mul(vignette).clamp(0,1),forestGrade));
   });
-  If(inlinePalette.greaterThan(0),()=>{result.assign(applyPalette(result.rgb.toVar(),inlinePalette,uv()));});
+  If(forestDebug.greaterThan(.5),()=>{result.rgb.assign(vec3(useAO.select(vehicleAO.sample(uv()).r,1)));});
+  if(!clean)If(inlinePalette.greaterThan(0),()=>{result.assign(applyPalette(result.rgb.toVar(),inlinePalette,uv()));});
   return result;
  })();
- return material(fragment,{tDiffuse,toneMappingExposure,roadGlow,glowAmount,vehicleAO,useAO,inlinePalette,sharpness,forestGrade,lensMap,lensEnabled});
+ return material(fragment,{tDiffuse,toneMappingExposure,roadGlow,glowAmount,vehicleAO,useAO,inlinePalette,sharpness,forestGrade,forestDebug,lensMap,lensEnabled});
 }
 
 // Display-space FXAA and palette, matching NightshiftDisplay. The final
 // target must not apply another sRGB transfer to these encoded values.
-export function displayNodeMaterial(source,coverage){
- const tDiffuse=texture(source),carMask=texture(coverage),resolution=uniform(new Vector2(1,1));
- const amount=uniform(1),fxaaScope=uniform(1,'int'),v=uv();
+export function displayNodeMaterial(source,coverage,clean=false,shared=null){
+ const tDiffuse=shared?.tDiffuse??texture(source),carMask=shared?.carMask??texture(coverage),resolution=shared?.resolution??uniform(new Vector2(1,1));
+ const amount=shared?.amount??uniform(1),fxaaScope=shared?.fxaaScope??uniform(1,'int'),v=uv();
  const filtered=fxaa(tDiffuse);
  const fragment=Fn(()=>{
   const filterPixel=fxaaScope.equal(1).toVar();
@@ -152,7 +153,7 @@ export function displayNodeMaterial(source,coverage){
   });
   const result=tDiffuse.sample(v).toVar();
   If(filterPixel,()=>{result.assign(filtered);});
-  If(amount.notEqual(0),()=>{
+  if(!clean)If(amount.notEqual(0),()=>{
    result.assign(applyPalette(result.rgb.toVar(),amount,v));
   });
   return result;
