@@ -2,45 +2,12 @@ import * as T from 'three';
 import {PMREMGenerator as NodePMREMGenerator} from 'three/webgpu';
 import {attribute,texture,vec2,vec3,vec4,ivec2,int,float,uniform,uniformArray,Fn,If,positionWorld,cameraPosition,mix,smoothstep,diffuseColor,output} from 'three/tsl';
 import {localLighting} from './lighting-nodes.js';
-import {readVale} from './vale-stage.js?v=vale2';
+import {prepareValeAsset} from './vale-assets.js';
 import {captureSceneHDR} from './scene-hdr.js';
 import {loadUltraLight,ULTRA_LIGHT,ULTRA_BANDS,ULTRA_AMBIENT_PAGE_HEIGHT} from './vale-ultra-light.js?v=filtered2';
 
+export {resolveLight} from './vale-light-data.js';
 const layers=82;
-// One bit per 4.6875 cm visibility sample on disk. Resolve the clear sky
-// coverage once. The lower tier integrates every 2x2 group before filtering.
-export function resolveLight(bits,indirect,high){
- const scale=high?1:2,w=1024/scale,h=w*2,N=w*h*layers;
- if(bits.length!==1024*2048*layers/8||indirect.length!==128*256*layers*2)throw Error('Incorrect Vale light archive');
- const sun=new Uint8Array(N),ao=new Uint8Array(N/32);
- if(high){
-  for(let i=0,k=0;i<bits.length;i++){
-   const v=bits[i];for(let b=0;b<8;b++)sun[k++]=((v>>b)&1)*255;
-  }
-  ao.set(indirect);
- }else{
-  const sum=[0,1,1,2];
-  for(let j=0,k=0;j<h*layers;j++)for(let i=0;i<128;i++){
-   const a=j*256+i;
-   for(let b=0;b<8;b+=2)sun[k++]=Math.round(63.75*(sum[(bits[a]>>b)&3]+sum[(bits[a+128]>>b)&3]));
-  }
-  for(let j=0,k=0;j<layers*128;j++)for(let i=0;i<64;i++)for(let c=0;c<2;c++){
-   const a=j*512+4*i+c;
-   ao[k++]=(indirect[a]+indirect[a+2]+indirect[a+256]+indirect[a+258]+2)>>2;
-  }
- }
- // Fixed world-space tent kernel. Adjacent rows include the next sector.
- const row=new Uint8Array(w);
- for(let y=0;y<N;y+=w){
-  for(let x=1;x<w-1;x++){const i=y+x;row[x]=(sun[i-1]+sun[i]*2+sun[i+1]+2)>>2;}
-  sun.set(row,y);
- }
- const prev=sun.slice(0,w);
- for(let y=0;y<N-w;y+=w)for(let x=0;x<w;x++){
-  const i=y+x,v=sun[i];sun[i]=(prev[x]+v*2+sun[i+w]+2)>>2;prev[x]=v;
- }
- return {sun,ao,w,h};
-}
 function atlas(bytes,w,h,format){
  const t=new T.DataArrayTexture(bytes,w,h,layers);
  t.format=format;t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;
@@ -128,7 +95,7 @@ export async function loadValeLight(track,mode,treeStyle='original',renderer=nul
  const prefix=treeStyle==='ponderosa'?'pines/':'';
  let sun,ao,w,h;
  if(ultra){w=ultra.config.width;h=ultra.config.height;}
- else{const [bits,indirect]=await Promise.all(['sun.bin','ambient.bin'].map(name=>readVale(prefix+name)));({sun,ao,w,h}=resolveLight(new Uint8Array(bits),new Uint8Array(indirect),high));}
+ else ({sun,ao,w,h}=await prepareValeAsset({kind:'light',prefix,high}));
  const span=ultra?ultra.config.span:48;
  // One RGBA fetch supplies both endpoints of a survey interval. The
  // second fetch is only needed if sun parallax crosses an interval.
@@ -295,7 +262,7 @@ export async function loadValeLight(track,mode,treeStyle='original',renderer=nul
  }
  const stats={mode,treeStyle,sun:[w,h,layers],ambient:[w/8,h/8,layers],probeSize:ultra||high?256:128,probes:0,...(ultra?{span,range:ultra.config.range,softness:ultra.config.softness,resident:ultra.config.resident}:{})};
  if(ultra){Object.defineProperty(stats,'residentReady',{enumerable:true,get:()=>ultra.residency.ready});stats.streaming=ultra.residency.stats;}
- return {mode,bind,sampleCover,sampleVolume,update(z,dt){return ultra?.residency.update(z,dt);},debug(name){uniforms.nodeDebug.value=uniforms.pvDebug.value=name==='ao'?1:name==='shadow'?2:0;},stats};
+ return {textures:{sun:uniforms.pvSun.value,ambient:uniforms.pvAmbient.value,route:survey},mode,bind,sampleCover,sampleVolume,update(z,dt){return ultra?.residency.update(z,dt);},debug(name){uniforms.nodeDebug.value=uniforms.pvDebug.value=name==='ao'?1:name==='shadow'?2:0;},stats};
 }
 
 // Three r188 stores PMREM as six faces with a custom GGX mip chain. Preserve
@@ -325,14 +292,17 @@ function probeSelector(maps,bake){
 }
 export async function loadValeProbes(renderer,bake){
  const prefix=bake.stats.treeStyle==='ponderosa'?'pines/':'';
- const bytes=await readVale(prefix+'probes-'+(bake.mode==='ultra'?'high':bake.mode)+'.bin');
+ const bytes=await prepareValeAsset({kind:'probes',prefix,high:bake.mode!=='standard'});
  const [size,levels,count]=new Uint32Array(bytes,0,3);
  if(count!==3||size!==bake.stats.probeSize||levels!==Math.log2(size)-2)throw Error('Incorrect Vale reflection archive');
  const length=probeLength(size,levels);
  if(bytes.byteLength!==12+count*length*2)throw Error('Incorrect Vale reflection archive length');
  const maps=Array.from({length:count},(_,i)=>probeTexture(size,levels,new Uint16Array(bytes,12+i*length*2,length)));
  // Upload all three now instead of stalling on a sector transition.
- for(const map of maps)renderer.initTexture(map.texture);
+ for(const map of maps){
+  renderer.initTexture(map.texture);
+  if(typeof requestAnimationFrame==='function')await new Promise(requestAnimationFrame);
+ }
  bake.stats.reflections='offline';return probeSelector(maps,bake);
 }
 function readProbe(renderer,map,size){
@@ -399,7 +369,10 @@ export async function valeProbes(renderer,scene,district,track,bake){
     try{maps.push(webgpu?await readNodeProbe(renderer,map,bake.stats.probeSize):readProbe(renderer,map,bake.stats.probeSize));}finally{map.dispose();}
    }finally{target.dispose();}
   }
-  for(const map of maps)renderer.initTexture(map.texture);
+  for(const map of maps){
+  renderer.initTexture(map.texture);
+  if(typeof requestAnimationFrame==='function')await new Promise(requestAnimationFrame);
+ }
   bake.stats.reflections='startup';return probeSelector(maps,bake);
  }catch(error){
   for(const map of maps)map.texture.dispose();

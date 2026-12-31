@@ -1,7 +1,7 @@
 import * as T from 'three';
-import {SEG} from './rural-data.js';
+import {SEG,PATCH} from './rural-data.js';
 
-export const PATCH=16;
+export {PATCH};
 const ROW=SEG+1,steps=[1,2,4,8],ranges=[68,132,215];
 
 // Keep every boundary vertex, even where an outer edge meets another tile.

@@ -45,13 +45,12 @@ export function indexedCopy(source){
 }
 
 export function createRenderOptions(renderer,scene){
- const flags={indexed:false,frontFirst:false,noSpots:false};
- const stock=new WeakMap(),original=new WeakMap(),spots=[],swaps=[],hidden=[];
+ const flags={indexed:false,frontFirst:false};
+ const stock=new WeakMap(),original=new WeakMap(),swaps=[];
 
  function bind(player,rivals){
   const previous=new Set(swaps.map(s=>s.entry));
-  spots.length=swaps.length=0;
-  scene.traverse(o=>{if(o.isSpotLight)spots.push(o);});
+  swaps.length=0;
   // Track each mesh's immutable rest geometry; never index a mutable dent.
   for(const parts of [player,...rivals]){
    for(const root of [parts.body,...parts.wheels,parts.lod].filter(Boolean))root.traverse(mesh=>{
@@ -96,15 +95,9 @@ export function createRenderOptions(renderer,scene){
     scene.updateMatrixWorld();
     scene.matrixWorldAutoUpdate=false;
    }
-   if(flags.noSpots)for(const light of spots)if(light.visible){
-    hidden.push(light);
-    light.visible=false;
-   }
    return draw();
   }finally{
    scene.matrixWorldAutoUpdate=auto;
-   for(const light of hidden)light.visible=true;
-   hidden.length=0;
   }
  }
  // Shared stock buffers only, independent of car count and render passes.

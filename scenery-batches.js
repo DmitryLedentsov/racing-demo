@@ -1,3 +1,4 @@
+import {markDirty,uploadRanges} from './upload-ranges.js';
 import * as T from 'three';
 import {StorageInstancedBufferAttribute} from 'three/webgpu';
 import {instanceBounds} from './vale-visibility.js';
@@ -18,29 +19,41 @@ function* partition(source,cells,part,track){
   localSphere.radius+=Math.hypot(bend,bend*.6)+.04;
  }
  const data=source.instanceMatrix.array;
+ const roadDistances=track&&part.forestPlant?new Float32Array(source.count):null;
+ const hashes=part.thinDistance?new Float64Array(source.count):null;
  for(let i=0;i<source.count;i++){
   source.getMatrixAt(i,matrix);
   const x=Math.floor(data[i*16+12]/size),z=Math.floor(data[i*16+14]/size),key=size+':'+x+','+z;
   let cell=cells.get(key);
   if(!cell){cell={box:new T.Box3(),frame:-1,roadDistance:Infinity};cells.set(key,cell);}
-  if(track&&(part.forestPlant||part.forestPebble))cell.roadDistance=Math.min(cell.roadDistance,track.roadInfo(data[i*16+12],data[i*16+14]).distance);
+  if(track&&(part.forestPlant||part.forestPebble)){
+   const distance=track.roadInfo(data[i*16+12],data[i*16+14]).distance;
+   if(roadDistances)roadDistances[i]=distance;
+   cell.roadDistance=Math.min(cell.roadDistance,distance);
+  }
+  if(hashes)hashes[i]=Math.sin(data[i*16+12]*19.17+data[i*16+14]*9.13);
   sphere.copy(localSphere).applyMatrix4(matrix);
   sphere.getBoundingBox(bounds);cell.box.union(bounds);fullBounds.union(bounds);
   if(!groups.has(cell))groups.set(cell,[]);
   groups.get(cell).push(i);
   if((i&255)===255)yield;
  }
+ // All species sharing a cell map expand the same tile bounds. Using the
+ // individual species' sphere for a distance rejection would be too tight
+ // since a neighbouring species can extend its cell toward the camera.
+ const tile=cells.tileBounds??={box:new T.Box3(),frame:-1,distance:0};
+ tile.box.union(fullBounds);
  const ranges=[],sorted=new Float32Array(data.length);
  let offset=0;
  for(const [cell,ids] of groups){
   const start=offset;
-  if(part.thinDistance)ids.sort((a,b)=>{const hash=i=>Math.sin(data[i*16+12]*19.17+data[i*16+14]*9.13);return hash(a)-hash(b);});
+  if(hashes)ids.sort((a,b)=>hashes[a]-hashes[b]);
   for(const id of ids){
    sorted.set(data.subarray(id*16,id*16+16),offset);
    offset+=16;
   }
   const rank=part.forestPlant?Float32Array.from(ids,(_,i)=>part.thinDistance?(i+.5)/ids.length:-1):null;
-  const road=part.forestPlant&&track?Float32Array.from(ids,id=>track.roadInfo(data[id*16+12],data[id*16+14]).distance):null;
+  const road=roadDistances?Float32Array.from(ids,id=>roadDistances[id]):null;
   const light=part.bakedCover?new Float32Array(ids.length*3):null;
   if(light)ids.forEach((id,j)=>track.bake.sampleCover(data[id*16+12],data[id*16+14],light,j*3));
   const boxes=track?.fixed&&!part.forestPlant?ids.map(id=>{
@@ -52,6 +65,7 @@ function* partition(source,cells,part,track){
   ranges.push({cell,data:sorted.subarray(start,offset),road,rank,light,visible:false,boxes,mask:boxes&&new Uint8Array(ids.length),selected:ids.length,band:0});
   yield;
  }
+ ranges.tile=tile;
  source.boundingSphere=fullBounds.getBoundingSphere(new T.Sphere());
  source.instanceMatrix.array=sorted;
  return ranges;
@@ -61,7 +75,7 @@ function* partition(source,cells,part,track){
 export function createSceneryBatches(scene,track=null,nodeMaterials=false){
  let roadFocus=true;
  const batches=new Map(),frustum=new T.Frustum(),viewProjection=new T.Matrix4();
- let frame=0,sortX=Infinity,sortZ=Infinity;const paddedProjection=new T.Matrix4(),sourceSphere=new T.Sphere();
+ let frame=0,sortX=Infinity,sortZ=Infinity;const paddedProjection=new T.Matrix4();
  const eye=new T.Vector3(), treeSettings={mode:'adaptive',distance:250,lod:65};
  const stats={near:0,far:0,crowns:0,trunks:0,triangles:0,rockShadowTriangles:0,grassInstances:0,grassCandidates:0,grassTriangles:0,terrainCulledCandidates:0,grassUploadBytes:0,rockNearInstances:0,rockFarInstances:0,grassNearInstances:0,grassFarInstances:0};
  function setTrees(options={}){
@@ -102,7 +116,9 @@ export function createSceneryBatches(scene,track=null,nodeMaterials=false){
    for(const range of ranges)range.lod={far:false,frame:-1};
    // Both LODs reference the same matrices, ranks and baked light samples.
    // Only visibility, masks and instance buffers belong to the render batch.
-   register(part.farPart,source,ranges.map(r=>({...r,mask:r.mask&&new Uint8Array(r.mask.length)})));
+   const far=ranges.map(r=>({...r,mask:r.mask&&new Uint8Array(r.mask.length)}));
+   far.tile=ranges.tile;
+   register(part.farPart,source,far);
   }
  }
  function add(part,source,cells){for(const _ of addIncremental(part,source,cells)){} }
@@ -153,13 +169,13 @@ export function createSceneryBatches(scene,track=null,nodeMaterials=false){
   const ranges=batch.grassRanges??=new Set(),owners=batch.grassOwners??=[],ranks=batch.grassRanks??=[];
   const matrix=mesh.instanceMatrix,geo=mesh.geometry.attributes;
   const buffers=[matrix,geo.forestRoadDistance,geo.forestGrassRank,geo.valeCoverLight].filter(Boolean);
-  const dirty=new Set();
+  const dirty=new Map();
   function write(range,index,slot){
    matrix.array.set(range.data.subarray(index*16,index*16+16),slot*16);
    if(range.road)geo.forestRoadDistance.array[slot]=range.road[index];
    if(range.rank)geo.forestGrassRank.array[slot]=range.rank[index];
    if(range.light)geo.valeCoverLight.array.set(range.light.subarray(index*3,index*3+3),slot*3);
-   owners[slot]=range;ranks[slot]=index;range.slots[index]=slot;dirty.add(Math.floor(slot/16));
+   owners[slot]=range;ranks[slot]=index;range.slots[index]=slot;markDirty(dirty,slot);
   }
   if(rebuild){
    for(const range of ranges)range.slots=[];
@@ -178,23 +194,7 @@ export function createSceneryBatches(scene,track=null,nodeMaterials=false){
    range.slots??=[];ranges.add(range);
    for(let i=range.slots.length;i<range.selected;i++)write(range,i,owners.length);
   }
-  const pages=[...dirty].sort((a,b)=>a-b);
-  if(pages.length){
-   let first=pages[0],last=first;
-   function upload(){
-    const start=first*16,end=Math.min(matrix.count,(last+1)*16);
-    for(const attr of buffers){const count=(end-start)*attr.itemSize;attr.addUpdateRange(start*attr.itemSize,count);stats.grassUploadBytes+=count*attr.array.BYTES_PER_ELEMENT;}
-   }
-   // Limit small buffer writes. Retain the eleven largest gaps and upload
-   // through the others; this preserves sparse updates without driver stalls.
-   const gaps=[];for(let i=1;i<pages.length;i++)if(pages[i]-pages[i-1]>1)gaps.push({i,size:pages[i]-pages[i-1]});
-   gaps.sort((a,b)=>b.size-a.size);const splits=new Set(gaps.slice(0,11).map(g=>g.i));
-   for(let i=1;i<pages.length;i++){
-    if(splits.has(i)){upload();first=pages[i];}
-    last=pages[i];
-   }
-   upload();for(const attr of buffers)attr.needsUpdate=true;
-  }
+  stats.grassUploadBytes+=uploadRanges(dirty,buffers,12);
   mesh.count=owners.length;
  }
  function update(camera,collisionAnchors=[],visibility){
@@ -212,9 +212,17 @@ export function createSceneryBatches(scene,track=null,nodeMaterials=false){
    let count=0;
    if(track?.fixed&&!part.forestPlant&&sortChanged)batch.dirty=true;
    const tree=part.tree,rangeLimit=typeof part.maxDistance==='function'?part.maxDistance():part.maxDistance;
+   // Do one normal removal pass when disabled, then skip the empty batch.
+   if(part.forestPlant&&rangeLimit===0&&!batch.mesh?.count)continue;
+   const maxRange=rangeLimit*(part.forestPlant?1.06:1);
    for(const [source,ranges] of batch.sources){
-    sourceSphere.copy(source.boundingSphere);
-    const inView=source.visible&&source.userData.committed!==false&&frustum.intersectsSphere(sourceSphere);
+    let inView=source.visible&&source.userData.committed!==false;
+    const tile=ranges.tile;
+    if(inView&&tile&&rangeLimit!==undefined){
+     if(tile.frame!==frame){tile.frame=frame;tile.distance=tile.box.distanceToPoint(eye);}
+     if(tile.distance>=maxRange)inView=false;
+    }
+    if(inView)inView=frustum.intersectsSphere(source.boundingSphere);
     if(!inView&&!ranges.inBatch)continue;
     ranges.inBatch=inView;
     for(const range of ranges){
@@ -222,17 +230,25 @@ export function createSceneryBatches(scene,track=null,nodeMaterials=false){
      if(inView&&cell&&cell.frame!==frame){
       cell.frame=frame;
       const inFrustum=frustum.intersectsBox(cell.box);
-      cell.terrainHidden=inFrustum&&!!visibility?.hidden(cell.box);
-      cell.visible=inFrustum&&!cell.terrainHidden;
-      if(cell.visible)cell.distance=cell.box.distanceToPoint(eye);
+      cell.visible=inFrustum;
+      cell.terrainHidden=undefined;
+      if(inFrustum)cell.distance=cell.box.distanceToPoint(eye);
      }
      let visible=inView&&(!cell||cell.visible);
-     if(inView&&cell?.terrainHidden&&!part.lowDetail)stats.terrainCulledCandidates+=range.data.length/16;
      if(visible&&cell&&part.maxDistance!==undefined){
       let limit=rangeLimit;
       if(part.forestPlant)limit*=1-.65*T.MathUtils.smoothstep(cell.roadDistance,8,32)*focus;
       // A hysteresis band avoids repeated cell repacking on the threshold.
       visible=cell.distance<limit*(part.forestPlant&&range.visible?1.06:1);
+     }
+     // Run terrain seam tests only for in-range cells. A shared cell may
+     // pass a later species' limit even when the first species was too far.
+     if(visible&&cell&&visibility){
+      cell.terrainHidden??=visibility.hidden(cell.box);
+      if(cell.terrainHidden){
+       if(!part.lowDetail)stats.terrainCulledCandidates+=range.data.length/16;
+       visible=false;
+      }
      }
      if(visible&&range.lod){
       const lod=range.lod;
@@ -241,7 +257,7 @@ export function createSceneryBatches(scene,track=null,nodeMaterials=false){
      }
      if(visible&&tree){
       const mode=treeSettings.mode;
-      const d=cell.box.distanceToPoint(eye);
+      const d=cell.distance;
       const hidden=mode==='noTrees'||treeSettings.distance===0||d>=treeSettings.distance||(mode==='noCrowns'&&tree.crown)||(mode==='noTrunks'&&!tree.crown);
       // Only the explicit collision-trunk mode overrides the draw distance.
       const safetyTrunk=mode==='noTrees'&&!tree.crown&&collisionAnchors.some(p=>cell.box.distanceToPoint(p)<80);
@@ -312,7 +328,7 @@ export function createSceneryBatches(scene,track=null,nodeMaterials=false){
    let offset=0;
    const visibleRanges=[];
    for(const ranges of batch.sources.values())for(const range of ranges)if(range.visible)visibleRanges.push(range);
-   if(track?.fixed&&(!part.forestPlant||recreated))visibleRanges.sort((a,b)=>(a.cell?.box.distanceToPoint(eye)??0)-(b.cell?.box.distanceToPoint(eye)??0));
+   if(track?.fixed&&(!part.forestPlant||recreated))visibleRanges.sort((a,b)=>(a.cell?.distance??0)-(b.cell?.distance??0));
    if(track?.fixed&&part.forestPlant){updateGrass(batch,mesh,visibleRanges,recreated);continue;}
    for(const range of visibleRanges){
     if(range.mask){

@@ -1,7 +1,7 @@
 import {createInputSender} from './worker-transport.js?v=drive2';
 // Main-thread transport and watchdog for the default worker backend.
 export function createPhysicsWorker(config,{onSnapshot=()=>{},onEvent=()=>{},onError=()=>{},onCamera=()=>{},onTrace=()=>{},onBlocked=()=>{}}={}){
- const worker=new Worker(new URL('./physics-worker.js?v=join1',import.meta.url),{type:'module'});
+ const worker=new Worker(new URL('./physics-worker.js?v=profiler1',import.meta.url),{type:'module'});
  let closed=false,resolve,reject,previous=null;const planners=[],aiPorts=[];
  const autonomous=config.clockMode==='autonomous';
  let frameSequence=0,pendingFrame=null,elapsed=0,events=0,running=false,blocked=false,overflow=0;

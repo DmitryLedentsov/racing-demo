@@ -16,6 +16,7 @@ function gpuDiagnostics(renderer){
   message=String(message).slice(0,2000);
   if(state.lastError?.type===type&&state.lastError.message===message)return;
   state.lastError={type,message,time:new Date().toISOString()};
+  console.error('[WebGPU]',type,message);
   try{sessionStorage.setItem(gpuErrorKey,JSON.stringify(state.lastError));}catch{}
  }
  device.addEventListener('uncapturederror',event=>record(event.error?.constructor?.name??'GPUError',event.error?.message));

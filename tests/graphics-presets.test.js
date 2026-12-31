@@ -10,7 +10,8 @@ test('exact requested defaults on phone and PC, with support fallbacks',()=>{
  const mobile=graphicsPreset('auto',true),pc=graphicsPreset('auto',false);
  assert.deepEqual([mobile.aaCars,mobile.aaWorld],['fxaa','fxaa']);
  assert.deepEqual([pc.aaCars,pc.aaWorld,pc.anisotropy],['msaa4','msaa4','16']);
- assert.deepEqual(renderSize(800,1200,0,+mobile.resolutionScale,mobile.resolutionMode),[1200,1800]);
+ assert.deepEqual(renderSize(800,1200,0,+mobile.resolutionScale,mobile.resolutionMode),[680,1020]);
+ assert.deepEqual([mobile.hdrMode,mobile.bloomMode,mobile.vehicleAOScope],['off','off','off']);
  assert.deepEqual(renderSize(1920,1080,0,+pc.resolutionScale,pc.resolutionMode),[1920,1080]);
  assert.equal(supportedAA('msaa4',[{id:'msaa4',disabled:true},{id:'fxaa'}]),'fxaa');
 });

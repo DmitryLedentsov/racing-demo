@@ -5,8 +5,8 @@ import {WATER_IOR,WATER_F0,LENS_BEND,LENS_REFLECT,LENS_ENV_MIX,LENS_BLUR} from '
 import {renderSize} from './render-resolution.js';
 import {createVehicleAO} from './vehicle-ao.js?v=wg1';
 import * as T from 'three';
-import {createNodeGraphics} from './graphics-node.js?v=volume-half1';
-import {SceneAA,aaOptions} from './scene-aa.js?v=vfx1';
+import {createNodeGraphics} from './graphics-node.js?v=arc1';
+import {SceneAA,aaOptions} from './scene-aa.js?v=taa-reuse1';
 import {RoadBloom} from './bloom.js?v=wg1';
 import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
@@ -24,24 +24,8 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
  const type=hdr?T.HalfFloatType:T.UnsignedByteType;
  const color=new T.WebGLRenderTarget(1,1,{type,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)});
  color.depthTexture.minFilter=color.depthTexture.magFilter=T.NearestFilter;
- const display=new T.WebGLRenderTarget(1,1,{type,depthBuffer:false});
- // Explicit sized internal format: Three allocates render targets with texStorage2D.
- // Probe through Three itself, not just the extension string.
- let packedRequested=false,packedSupported=null,packedActive=false;
- const packedFormat=T.RGBFormat??T.RGBAFormat;
- function targetFormat(target,packed,type){
-  const t=target.texture,format=packed?packedFormat:T.RGBAFormat,internal=packed?'R11F_G11F_B10F':null;
-  if(t.type===type&&t.format===format&&t.internalFormat===internal)return;
-  target.dispose();t.type=type;t.format=format;t.internalFormat=internal;
- }
- function probePacked(){
-  if(!supportsHDR)return false;
-  const old=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();
-  const test=new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType,format:packedFormat,internalFormat:'R11F_G11F_B10F',depthTexture:new T.DepthTexture(4,4,T.UnsignedIntType)});
-  try{renderer.setRenderTarget(test);const gl=renderer.getContext();return gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;}
-  catch(e){console.warn('Packed HDR unavailable',e);return false;}
-  finally{renderer.setRenderTarget(old,face,mip);test.dispose();}
- }
+ // FXAA consumes tone-mapped sRGB. Match WebGPU's 8-bit display buffer.
+ const display=new T.WebGLRenderTarget(1,1,{type:T.UnsignedByteType,depthBuffer:false});
  const optics=new RoadOptics(renderer,scene,camera);optics.enabled=false;
  const aa=new SceneAA(renderer,scene,camera,hdr,optics);
  let ssrRequested=false,ssrActive=false,worldAOActive=false;
@@ -141,8 +125,8 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
  #endif
  `;
  const volume=scene.userData.volumePreview,volumePass=volume?createVolumeRenderer(renderer,volume,supportsHDR):null,motion=createSpeedMotion();
- Object.assign(output.uniforms,{speedBlur:{value:0},blurShutter:{value:1},blurPrevious:{value:new T.Matrix4()},blurInverse:{value:new T.Matrix4()},blurNearFar:{value:new T.Vector2()},blurDepth:{value:color.depthTexture}});
- output.material.fragmentShader=output.material.fragmentShader.replace(/void\s+main\s*\(/,speedMotionGLSL+'\nvoid main(').replace('gl_FragColor = texture2D( tDiffuse, vUv );','gl_FragColor = texture2D( tDiffuse, vUv ); gl_FragColor.rgb=applySpeedMotion(gl_FragColor.rgb,vUv);');
+ Object.assign(output.uniforms,{speedBlur:{value:0},blurShutter:{value:1},blurReprojection:{value:new T.Matrix4()},blurNearFar:{value:new T.Vector2()},blurDepth:{value:color.depthTexture}});
+ output.material.fragmentShader=output.material.fragmentShader.replace(/void\s+main\s*\(/,speedMotionGLSL(scene.userData.mobileDevice?2:4)+'\nvoid main(').replace('gl_FragColor = texture2D( tDiffuse, vUv );','gl_FragColor = texture2D( tDiffuse, vUv ); gl_FragColor.rgb=applySpeedMotion(gl_FragColor.rgb,vUv);');
  if(volume){
   Object.assign(output.uniforms,{volResult:{value:volume.result},volDepth:{value:color.depthTexture},volExposure:{value:1},volNearFar:{value:new T.Vector2()},volStrength:{value:0}});
   output.material.fragmentShader=output.material.fragmentShader.replace(/void\s+main\s*\(/,volumeCompositeGLSL+'\nvoid main(').replace('gl_FragColor.rgb=applySpeedMotion(gl_FragColor.rgb,vUv);','gl_FragColor.rgb=pvVolume(applySpeedMotion(gl_FragColor.rgb,vUv),vUv);');
@@ -232,7 +216,7 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
  function resize(){
   const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);
   const [width,height]=renderSize(w,h,style,resolutionScale,resolutionMode);
-  if(renderWidth!==width||renderHeight!==height)renderer.setSize(width,height,false);
+  if(renderer.domElement.width!==width||renderer.domElement.height!==height)renderer.setSize(width,height,false);
   renderWidth=width;renderHeight=height;
   renderer.domElement.style.width=renderer.domElement.style.height='100%';
   for(const pass of resizePasses)pass.setSize(width,height);volumePass?.setSize(width,height);
@@ -262,12 +246,9 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
   const formats=aaOptions(renderer.getContext(),next);
   if([aa.cars,aa.world].some(id=>!formats.some(o=>o.id===id&&!o.disabled)))return false;
   hdr=next;
-  packedActive=false;bloom.setPacked(false);
   const type=hdr?T.HalfFloatType:T.UnsignedByteType;
   aa.release();aa.type=type;aa.options=formats;
-  for(const target of [color,display]){
-   targetFormat(target,false,type);
-  }
+  color.dispose();color.texture.type=type;
   optics.beauty.dispose();optics.beauty.texture.type=type;optics.invalidate();
   setBloom(bloomMode);
   return true;
@@ -277,26 +258,10 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
   resolutionScale=scale;
   aa.reset();resize();
  }
- function syncBuffers(){
-  // Keep alpha-bearing split/TAA/MSAA targets and optics on their original formats.
-  const active=packedRequested&&hdr&&aa.fast&&!optics.enabled&&packedSupported===true;
-  if(active===packedActive)return;
-  packedActive=active;
-  targetFormat(color,active,hdr?T.HalfFloatType:T.UnsignedByteType);
-  bloom.setPacked(active);
-  aa.reset();
- }
- function setBuffers({packed=packedRequested}={}){
-  packedRequested=!!packed;
-  if(packedRequested&&packedSupported===null)packedSupported=probePacked();
-  syncBuffers();return bufferInfo();
- }
- function bufferInfo(){return {packedRequested,packedSupported,packedActive,inlineActive:palette.enabled&&palette.uniforms.fxaaScope.value===0,beautyFormat:color.texture.internalFormat??(hdr?'RGBA16F':'RGBA8')};}
- renderer.domElement.addEventListener('webglcontextrestored',()=>{packedSupported=null;packedActive=false;targetFormat(color,false,hdr?T.HalfFloatType:T.UnsignedByteType);bloom.setPacked(false);if(packedRequested)packedSupported=probePacked();});
+ function bufferInfo(){return {inlineActive:palette.enabled&&palette.uniforms.fxaaScope.value===0,beautyFormat:hdr?'RGBA16F':'RGBA8'};}
  function renderFrame(dt){
-  ssrActive=ssrRequested&&(aa.fast||aa.directMSAA)&&!optics.enabled&&!packedRequested&&!!scene.userData.forestSurface?.wet&&style===0;
+  ssrActive=ssrRequested&&(aa.fast||aa.directMSAA)&&!optics.enabled&&!!scene.userData.forestSurface?.wet&&style===0;
   scene.userData.forestSurface?.mask(ssrActive);
-  syncBuffers();
   const previous=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();
   try{
    // In the depth-aware path AA writes to optics.beauty or to color.
@@ -316,9 +281,10 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
    if(bloom.enabled)pass('bloom',()=>bloom.render(renderer,null,source,aoTexture));
    const inline=palette.enabled&&palette.uniforms.fxaaScope.value===0;
    output.uniforms.inlinePalette.value=inline?palette.uniforms.amount.value:0;
-   output.renderToScreen=!palette.enabled||inline;
+   const usePalette=palette.enabled&&!inline;
+   output.renderToScreen=!usePalette;
    pass('output',()=>output.render(renderer,display,source));
-   if(palette.enabled&&!inline)pass(style===0?'FXAA':'palette',()=>palette.render(renderer,null,display));
+   if(usePalette){palette.renderToScreen=true;pass(style===0?'FXAA':'palette',()=>palette.render(renderer,null,display));}
   }finally{renderer.setRenderTarget(previous,face,mip);}
  }
  function render(dt){
@@ -335,7 +301,7 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
  }
  function setLensMap(map,enabled){if(map)output.uniforms.lensMap.value=map;output.uniforms.lensEnabled.value=!!enabled;}
  const api={
-  resize,setForestDebug(mode){output.uniforms.forestDebug.value=mode==='ao'?1:0;},setForestQuality(q){worldAO?.setLevel(q.ao,q.aoAlgorithm);ssrRequested=!baked&&q.ssr==='on'&&q.reflections==='high';output.uniforms.forestGrade.value=q.grade==='on'?.35:0;aa.reset();},setStyle,setSharpness,setAA,setLook,render,setResolution,setHDR,setBloom,supportsHDR,setBuffers,setLensMap,
+  resize,setForestDebug(mode){output.uniforms.forestDebug.value=mode==='ao'?1:0;},setForestQuality(q){worldAO?.setLevel(q.ao,q.aoAlgorithm);ssrRequested=!baked&&q.ssr==='on'&&q.reflections==='high';output.uniforms.forestGrade.value=q.grade==='on'?.35:0;aa.reset();},setStyle,setSharpness,setAA,setLook,render,setResolution,setHDR,setBloom,supportsHDR,setLensMap,
   get bufferInfo(){return bufferInfo();},
   setResolutionMode(mode){setResolution(resolutionScale,mode);},
   get temporalCars(){return aa.cars.startsWith('taa');},

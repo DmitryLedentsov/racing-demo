@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {valeTracksGLSL,valeTrackNodes} from './vale-tracks.js?v=repair4';
+import {valeTracksGLSL,valeTrackNodes} from './vale-tracks.js?v=arc1';
 import {groundLayerGLSL,nodeGroundLayers,dummyGroundLayers} from './forest-ground-layers.js';
 import {MeshStandardNodeMaterial} from 'three/webgpu';
 import {localLighting} from './lighting-nodes.js';
@@ -57,13 +57,16 @@ export function createForestTerrain(tex,weather,nodeMaterials,mobile=false,quali
    fMud=max(fMud*.27,max(worn*.78,rut*.92));
    // Relief mapping is confined to the near viewing cone. Off costs zero
    // height raymarch samples. UVs, not the collision mesh, are displaced.
-   vec3 reliefCross=cross(dFdx(fWorld),dFdy(fWorld));vec3 reliefNormal=dot(reliefCross,reliefCross)>1.e-16?normalize(reliefCross):vec3(0.,1.,0.);if(reliefNormal.y<0.)reliefNormal=-reliefNormal;
-   float reliefFade=(1.-smoothstep(20.,46.,distance(cameraPosition,fWorld)))*nw_relief*(1.-nw_detail*(1.-fRoad));
+   vec3 dxW=dFdx(fWorld),dyW=dFdy(fWorld);
+   float eyeDistance=distance(cameraPosition,fWorld);
+   float reliefFade=(1.-smoothstep(20.,46.,eyeDistance))*nw_relief*(1.-nw_detail*(1.-fRoad));
    float microHeight=.5;
    if(reliefFade>.005){
     int layer=fRoad>.52?(fMud>.63?1:0):(fBank>.54?3:2);
     vec3 V=normalize(cameraPosition-fWorld);
-    vec3 N=reliefNormal;
+    vec3 reliefCross=cross(dxW,dyW);
+    vec3 N=dot(reliefCross,reliefCross)>1.e-16?normalize(reliefCross):vec3(0.,1.,0.);
+    if(N.y<0.)N=-N;
     vec2 shift=clamp(V.xz/max(.33,dot(N,V))*.025*reliefFade,vec2(-.055),vec2(.055));
     microHeight=nwHeight(fUV,fDx,fDy,layer);
     if(nw_relief<.7||nw_detail>.5){fUV+=shift*(microHeight-.5);}
@@ -112,8 +115,7 @@ export function createForestTerrain(tex,weather,nodeMaterials,mobile=false,quali
    // palette uses texture arrays and streams the same fixed sampler count.
    float wetGround=max(forestCover,0.);
    float roadReplace=clamp(nw_detail*(.78-.40*wetGround)-worn*.35,0.,.78);
-   float forestReplace=1.;
-   float oldRoad=fRoad*(1.-roadReplace),oldForest=(1.-fRoad)*(1.-forestReplace);
+   float oldRoad=fRoad*(1.-roadReplace);
    if(oldRoad>.001){
     vec4 a=textureGrad(forest_gravel,fUV*.72,fDx*.72,fDy*.72);
     vec3 an=textureGrad(forest_gravel_nr,fUV*.72,fDx*.72,fDy*.72).rgb;
@@ -124,23 +126,10 @@ export function createForestTerrain(tex,weather,nodeMaterials,mobile=false,quali
     }
     fColor+=a*oldRoad;fData+=an*oldRoad;
    }
-   if(oldForest>.001){
-    vec4 a=textureGrad(forest_ground,fUV*.88,fDx*.88,fDy*.88);
-    vec3 an=textureGrad(forest_ground_nr,fUV*.88,fDx*.88,fDy*.88).rgb;
-    float bankMix=fBank*.65;
-    if(bankMix>.002){
-     a=mix(a,textureGrad(forest_verge,fUV*1.08,fDx*1.08,fDy*1.08),bankMix);
-     an=mix(an,textureGrad(forest_verge_nr,fUV*1.08,fDx*1.08,fDy*1.08).rgb,bankMix);
-    }
-    fColor+=a*oldForest;fData+=an*oldForest;
-   }
-
-   float newRelief=(1.-smoothstep(14.,32.,distance(cameraPosition,fWorld)))*nw_relief;
+   float newRelief=(1.-smoothstep(14.,32.,eyeDistance))*nw_relief;
    if(nw_detail>.001){
-    vec3 N=normalize(transpose(mat3(viewMatrix))*normalize(vNormal)),V=normalize(cameraPosition-fWorld),dxW=dFdx(fWorld),dyW=dFdy(fWorld);
+    vec3 N=normalize(transpose(mat3(viewMatrix))*normalize(vNormal)),V=normalize(cameraPosition-fWorld);
     if(N.y<0.)N=-N;
-    float patchMask=.5+.5*sin(fWorld.x*.49+fWorld.z*.29)*sin(fWorld.z*.61-fWorld.x*.43);
-    float nearLayer=1.-smoothstep(35.,90.,distance(cameraPosition,fWorld));
     float rw=fRoad*roadReplace;
     if(rw>.001){
      NWLayer a=nwLayer(0,3.0,fWorld,N,V,dxW,dyW,newRelief);
@@ -150,8 +139,10 @@ export function createForestTerrain(tex,weather,nodeMaterials,mobile=false,quali
      if(dirt>.002)a=nwMix(a,nwLayer(1,2.1,fWorld,N,V,dxW,dyW,newRelief),dirt);
      fColor+=vec4(a.color,1.)*rw;fData+=vec3(.5,.5,a.rough)*rw;newGradient+=a.gradient*rw;
     }
-    float fw=(1.-fRoad)*forestReplace;
+    float fw=1.-fRoad;
     if(fw>.001){
+     float patchMask=.5+.5*sin(fWorld.x*.49+fWorld.z*.29)*sin(fWorld.z*.61-fWorld.x*.43);
+     float nearLayer=1.-smoothstep(35.,90.,eyeDistance);
      float rock=smoothstep(.13,.48,1.-N.y)*.95;
      float shoulder=smoothstep(.57,.84,fBank)*nearLayer*(1.-rock)*.85;
      float roots=step(.5,nw_detail)*smoothstep(.38,.72,1.-fShade)*smoothstep(.55,.88,patchMask)*nearLayer*.55*(1.-rock)*(1.-shoulder);
@@ -173,7 +164,7 @@ export function createForestTerrain(tex,weather,nodeMaterials,mobile=false,quali
    // orange cast and give the gravel/forest a cool, rain-soaked palette.
    // Actual photo texture, reused at a finer scale for small aggregate.
    // Fade with distance to avoid sparkle and unnecessary far sampling.
-   float fNear=(1.-smoothstep(16.,46.,length(cameraPosition-fWorld)))*nw_detail*fRoad;
+   float fNear=(1.-smoothstep(16.,46.,eyeDistance))*nw_detail*fRoad;
    if(fNear>.001){
     vec3 chips=textureGrad(forest_verge,fUV*3.1,fDx*3.1,fDy*3.1).rgb;
     float detail=dot(chips,vec3(.2126,.7152,.0722));
@@ -260,12 +251,22 @@ function nodeTerrain(tex,weather,mobile,quality){
  const detail=reference('detail','float',quality),wetRefl=reference('wetReflections','float',quality),shadowStrength=reference('shadowStrength','float',quality);
  const nwPatch=sin(x.mul(.67).add(sin(z.mul(.41)).mul(1.5))).mul(sin(z.mul(.76).add(x.mul(.31))));
  const edge=texture(tex.verge,p.mul(1.08)).g.sub(.48).mul(.55).mul(sourceBlend.r.mul(Math.PI).sin()).mul(detail);
- const offset=attribute('valeTrackOffset','float'),traffic=valeTrackNodes(offset,z);
- const worn=traffic.wear.mul(sourceBlend.r),tread=traffic.lug.mul(sourceBlend.r),lip=traffic.lip.mul(sourceBlend.r);
+ const offset=attribute('valeTrackOffset','float');
+ // Keep derivatives outside divergent branches. The forest floor needs no
+ // tire pattern, and the grooves disappear below the pixel footprint.
+ const footprint=vec2(offset.dFdx(),z.dFdx()).length().max(vec2(offset.dFdy(),z.dFdy()).length());
+ const fineTread=smoothstep(.035,.13,footprint).oneMinus().toVar();
+ const traffic=Fn(()=>{
+  const result=vec3(0).toVar();
+  If(sourceBlend.r.greaterThan(.001),()=>{
+   const {wear,lug,lip}=valeTrackNodes(offset,z,fineTread);
+   result.assign(vec3(wear,lug,lip).mul(sourceBlend.r));
+  });
+  return result;
+ })().toVar();
+ const worn=traffic.x,tread=traffic.y,lip=traffic.z;
  const rut=smoothstep(.001,.028,attribute('valeDeformation','float')).mul(sourceBlend.r);
  const info=attribute('valeRutInfo','vec4'),direction=info.xy.div(info.xy.length().max(.001));
- const footprint=vec2(offset.dFdx(),z.dFdx()).length().max(vec2(offset.dFdy(),z.dFdy()).length());
- const fineTread=smoothstep(.035,.13,footprint).oneMinus();
  const phase=positionWorld.xz.dot(direction).mul(52.3598776).add(rut.oneMinus().mul(.95));
  const wave=sin(phase).mul(info.z).add(phase.cos().mul(info.w));
  const liveTread=rut.mul(smoothstep(-.32,.32,wave).sub(.47)).mul(fineTread);
@@ -288,7 +289,13 @@ function nodeTerrain(tex,weather,mobile,quality){
  const macro=sin(x.mul(.17).add(z.mul(.12))).mul(sin(z.mul(.15).sub(x.mul(.11)))).mul(.13).add(.87);
  const basin=sin(x.mul(.91).add(z.mul(.38))).add(sin(z.mul(.61).sub(x.mul(.47)))).add(sin(x.mul(2.07).sub(z.mul(.82))).mul(.38));
  const shore=sin(x.mul(9.1).add(z.mul(2.7))).mul(sin(z.mul(7.9).sub(x.mul(3.1)))).mul(.10).add(sin(x.mul(17).add(z.mul(13))).mul(.055));
- const pool=smoothstep(-.02,.52,basin.sub(1.86).add(wet.mul(.93)).add(shore).add(rut.mul(.62)).add(worn.mul(.16))).mul(blend.r).mul(wet.greaterThan(.01).select(1,0));
+ const pool=Fn(()=>{
+  const value=float(0).toVar();
+  If(wet.greaterThan(.01).and(blend.r.greaterThan(0)),()=>{
+   value.assign(smoothstep(-.02,.52,basin.sub(1.86).add(wet.mul(.93)).add(shore).add(rut.mul(.62)).add(worn.mul(.16))).mul(blend.r));
+  });
+  return value;
+ })().toVar();
  const grazing=cameraPosition.sub(positionWorld).normalize().y.abs().oneMinus();
  const reflection=vec3(.084,.115,.124).mul(grazing.pow(3).mul(.70).add(.30)).mul(mix(.65,1,shade));
  const base=mix(vec3(lum),color,.96).mul(tint).mul(macro).mul(mix(1,smoothstep(.06,.98,shade),shadowStrength.lessThan(0).select(.24,mix(.68,.57,shadowStrength)))).mul(wet.mul(-.30).add(1)).mul(worn.mul(wet.mul(.09).add(.10)).negate().add(1).sub(tread.sub(worn.mul(fineTread).mul(.30)).mul(.34)).sub(rut.mul(wet.mul(.12).add(.14))).sub(liveTread.mul(.32)).add(lip.mul(.035))).mul(mix(vec3(.94,.97,.99),vec3(.86,.90,.93),blend.r)).mul(mix(1,reliefUV.z.mul(.40).add(.75),reliefFade));

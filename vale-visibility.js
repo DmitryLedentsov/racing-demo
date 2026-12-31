@@ -5,7 +5,9 @@ import * as T from 'three';
 const step=1.125, width=65, span=18;
 export function createValeVisibility(){
  const tiles=new Array(684),eye=new T.Vector3(),position=new T.Vector3();
- let active=false,loaded=0,cache=new WeakMap();
+ // Positive / negative generation numbers encode hidden / visible.
+ const cache=new WeakMap();
+ let active=false,loaded=0,generation=0;
  function tile(x,z){
   return x>=-3&&x<3&&z>=-3&&z<111?tiles[(z+3)*6+x+3]:null;
  }
@@ -18,7 +20,7 @@ export function createValeVisibility(){
   let changed=loaded!==chunks.size;
   if(!changed)for(const c of chunks.values())if(tile(c.tx,c.tz)!==c.grid){changed=true;break;}
   if(!changed&&eye.equals(position)&&active)return;
-  active=false;eye.copy(position);cache=new WeakMap();
+  active=false;eye.copy(position);generation++;
   if(changed){tiles.fill(null);for(const c of chunks.values())tiles[(c.tz+3)*6+c.tx+3]=c.grid;loaded=chunks.size;}
   // Refuse to cull from underground or with a clipped foreground. The
   // patch at the eye is always full detail (<42 m). Find a
@@ -66,11 +68,12 @@ export function createValeVisibility(){
  }
  function hidden(box){
   if(!active)return false;
-  if(cache.has(box))return cache.get(box);
+  const previous=cache.get(box);
+  if(previous===generation||previous===-generation)return previous>0;
   const {min:a,max:b}=box;
   if(a.x<=xmin||b.x>=xmax||a.z<=zmin||b.z>=zmax)return false;
   const result=blocked(true,eye.z,eye.x,a.z,b.z,a.x,b.x,b.y)||blocked(false,eye.x,eye.z,a.x,b.x,a.z,b.z,b.y);
-  cache.set(box,result);return result;
+  cache.set(box,result?generation:-generation);return result;
  }
  return {begin,hidden};
 }

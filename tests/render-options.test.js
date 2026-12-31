@@ -58,15 +58,13 @@ test('temporary state is restored after multiple passes and exceptions',()=>{
  let calls=0;
  const update=scene.updateMatrixWorld.bind(scene);
  scene.updateMatrixWorld=()=>{calls++;update();};
- opts.set('noSpots',true);
  assert.throws(()=>opts.passes(()=>{
   for(let i=0;i<3;i++)if(scene.matrixWorldAutoUpdate)scene.updateMatrixWorld();
-  assert.equal(on.visible,false);
+  assert.equal(on.visible,true);
   throw Error('failed pass');
  }),/failed pass/);
  assert.equal(calls,1);
  assert.ok(scene.matrixWorldAutoUpdate&&on.visible&&!off.visible);
- opts.set('noSpots',false);
  opts.passes(()=>assert.ok(on.visible));
 });
 

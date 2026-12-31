@@ -83,7 +83,7 @@ function sceneColor(source,vehicleAO,useAO){
  If(useAO,()=>{color.rgb.mulAssign(vehicleAO.sample(uv()).r);});
  return color;
 }
-export function outputNodeMaterial(source,exposure=1.13,glow=source,ao=source,clean=false,shared=null,depthMap=null,volume=null){
+export function outputNodeMaterial(source,exposure=1.13,glow=source,ao=source,clean=false,shared=null,depthMap=null,volume=null,motionTaps=4){
  const tDiffuse=shared?.tDiffuse??uniformTexture(source),toneMappingExposure=shared?.toneMappingExposure??uniform(exposure);
  const roadGlow=shared?.roadGlow??uniformTexture(glow),glowAmount=shared?.glowAmount??uniform(0),inlinePalette=shared?.inlinePalette??uniform(0),sharpness=shared?.sharpness??uniform(0),forestGrade=shared?.forestGrade??uniform(0);
  const vehicleAO=shared?.vehicleAO??uniformTexture(ao),useAO=shared?.useAO??uniform(false),forestDebug=shared?.forestDebug??uniform(0);
@@ -93,10 +93,10 @@ export function outputNodeMaterial(source,exposure=1.13,glow=source,ao=source,cl
  const ssrDepth=depthMap?texture(depthMap):null;
  const volResult=volume?(shared?.volResult??uniformTexture(volume.result)):null;
  const volExposure=shared?.volExposure??uniform(1),volNearFar=shared?.volNearFar??uniform(new Vector2()),volStrength=shared?.volStrength??uniform(0);
- const speedBlur=shared?.speedBlur??uniform(0),blurShutter=shared?.blurShutter??uniform(1),blurPrevious=shared?.blurPrevious??uniform(new Matrix4()),blurInverse=shared?.blurInverse??uniform(new Matrix4()),blurNearFar=shared?.blurNearFar??uniform(new Vector2());
+ const speedBlur=shared?.speedBlur??uniform(0),blurShutter=shared?.blurShutter??uniform(1),blurReprojection=shared?.blurReprojection??uniform(new Matrix4()),blurNearFar=shared?.blurNearFar??uniform(new Vector2());
  const fragment=Fn(()=>{
   const c=tDiffuse.sample(uv()).toVar();
-  if(ssrDepth)c.rgb.assign(speedMotionNode(c.rgb,tDiffuse,ssrDepth,speedBlur,blurShutter,blurPrevious,blurInverse,blurNearFar));
+  if(ssrDepth)c.rgb.assign(speedMotionNode(c.rgb,tDiffuse,ssrDepth,speedBlur,blurShutter,blurReprojection,blurNearFar,motionTaps));
   If(sharpness.greaterThan(0),()=>{
    const v=uv(),d=vec2(1).div(vec2(textureSize(tDiffuse,0)));
    const dx=vec2(d.x,0),dy=vec2(0,d.y);
@@ -167,7 +167,7 @@ export function outputNodeMaterial(source,exposure=1.13,glow=source,ao=source,cl
   if(!clean)If(inlinePalette.greaterThan(0),()=>{result.assign(applyPalette(result.rgb.toVar(),inlinePalette,uv()));});
   return result;
  })();
- return material(fragment,{tDiffuse,toneMappingExposure,roadGlow,glowAmount,vehicleAO,useAO,inlinePalette,sharpness,forestGrade,forestDebug,lensMap,lensEnabled,ssrEnabled,ssrProjection,ssrInvProjection,ssrNormal,speedBlur,blurShutter,blurPrevious,blurInverse,blurNearFar,...(volume?{volResult,volExposure,volNearFar,volStrength}:{})});
+ return material(fragment,{tDiffuse,toneMappingExposure,roadGlow,glowAmount,vehicleAO,useAO,inlinePalette,sharpness,forestGrade,forestDebug,lensMap,lensEnabled,ssrEnabled,ssrProjection,ssrInvProjection,ssrNormal,speedBlur,blurShutter,blurReprojection,blurNearFar,...(volume?{volResult,volExposure,volNearFar,volStrength}:{})});
 }
 
 // Display-space FXAA and palette, matching NightshiftDisplay. The final

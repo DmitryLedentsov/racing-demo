@@ -28,6 +28,12 @@ export class Vehicle{
   // ray must never push a car away from a rival, detached wheel or fence top.
   // Chassis collisions with these objects remain handled by Rapier.
   this.suspensionFilter=collider=>!this.track.isTerrain||this.track.isTerrain(collider);
+  this.ccdExtent=V();
+  this.checkObstacle=other=>{
+   if(other===this.collider||this.track.isTerrain(other))return true;
+   this.obstacleNear=true;
+   return false;
+  };
   this.lampHealth=new T.Vector4(1,1,1,1);
   this.scars=Array.from({length:4},()=>new T.Vector4(0,0,0,0));
   this.previous={p:V(),q:new T.Quaternion(),lengths:[],rotations:[]};this.current={p:V(),q:new T.Quaternion(),lengths:[],rotations:[]};this.reset();
@@ -117,6 +123,25 @@ export class Vehicle{
   for(const w of this.wheels){w.wear=0;w.detached=false;}
  }
  reset(s=this.track.spawn){this.clearDamage();this.body.setTranslation({x:s.x,y:this.track.height(s.x,s.z)+this.radius-this.nominalWheelY,z:s.z},true);const q=new T.Quaternion().setFromAxisAngle(V(0,1,0),s.yaw);this.body.setRotation(q,true);this.body.setLinvel(V(),true);this.body.setAngvel(V(),true);this.speed=0;this.steer=this.throttle=0;this.steerCommand=0;this.longitudinalAccel=0;this.impact=0;this.rearShock=0;this.hitRecovery=0;this.preYaw=0;(this.preVelocity??=V()).set(0,0,0);this.gear=1;this.rpm=900;this.transmission=createTransmission();for(const w of this.wheels){Object.assign(w,{length:this.rest-this.mass*9.81/(4*this.springRate),prevLength:this.rest-this.mass*9.81/(4*this.springRate),omega:0,rotation:0,slip:0,slipFiltered:0,launchSmoke:0,bump:0,contact:false,load:0,angle:0,compression:0,groundSurface:null,rutDepth:0});}this.read(this.previous);this.read(this.current);}
+ // A swept convex hull against the heightfield is expensive even on a clear
+ // road. Keep full CCD near other colliders and for large or unstable steps.
+ updateCCD(dt,grounded,up,angular){
+  if(!this.track.isTerrain||!this.world.collidersWithAabbIntersectingAabb)return;
+  const velocity=this.preSolveVelocity;
+  const travel=velocity.length()*dt;
+  const half=this.crushBounds.half;
+  const radius=Math.hypot(...half)+(this.hullInfo?Math.hypot(...this.hullInfo.center):.15);
+  const rotation=angular.length()*dt*radius;
+  let swept=grounded<3||up.y<.94||travel+rotation>.42||Math.abs(velocity.y)*dt+rotation>.09;
+  if(!swept){
+   // Include the entire body, its next position, and an approaching vehicle.
+   this.obstacleNear=false;
+   this.ccdExtent.setScalar(radius+travel+dt*80);
+   this.world.collidersWithAabbIntersectingAabb(this.previous.p,this.ccdExtent,this.checkObstacle);
+   swept=this.obstacleNear;
+  }
+  if(swept!==this.body.isCcdEnabled())this.body.enableCcd(swept);
+ }
  step(dt,input){
   this.read(this.previous);
   const t=this.tmp,b=this.body,p=this.previous.p,q=this.previous.q,vel=b.linvel(),ang=b.angvel(),linear=t.linear.set(vel.x,vel.y,vel.z),angular=t.angular.set(ang.x,ang.y,ang.z),up=t.up.set(0,1,0).applyQuaternion(q),forward=t.forward.set(0,0,1).applyQuaternion(q),right=t.right.set(1,0,0).applyQuaternion(q),speed=linear.dot(forward),km=Math.abs(speed)*3.6;
@@ -277,6 +302,7 @@ export class Vehicle{
   // Momentum immediately before Rapier solves contacts, after our tire/aero
   // impulses. Damage fallback must not attribute those forces to a collision.
   const preSolve=b.linvel();(this.preSolveVelocity??=V()).set(preSolve.x,preSolve.y,preSolve.z);
+  this.updateCCD(dt,grounded,up,angular);
  }
  afterStep(){this.read(this.current);const vel=this.body.linvel(),before=this.preVelocity;if(before){const shock=Math.hypot(vel.x-before.x,vel.z-before.z),vertical=Math.abs(vel.y-before.y);this.impact=Math.max(this.impact||0,clamp((shock-.65)*.4,0,1),clamp((vertical-.60)*.28,0,.8));}}
  pose(alpha){return {p:this.previous.p.clone().lerp(this.current.p,alpha),q:this.previous.q.clone().slerp(this.current.q,alpha),lengths:this.wheels.map((w,i)=>T.MathUtils.lerp(this.previous.lengths[i]??w.length,this.current.lengths[i]??w.length,alpha)),rotations:this.wheels.map((w,i)=>T.MathUtils.lerp(this.previous.rotations[i]??w.rotation,this.current.rotations[i]??w.rotation,alpha))};}

@@ -55,6 +55,7 @@ const resolveShader=`
  uniform mat4 reprojection;
  #ifdef CARS
   uniform sampler2D velocity;
+  uniform vec4 carBounds;
  #endif
  float distanceAt(float d){
   return nearPlane*farPlane/(farPlane-d*(farPlane-nearPlane));
@@ -65,6 +66,12 @@ const resolveShader=`
   gl_FragDepth=d;
   gl_FragColor=c;
   if(weight<=0.)return;
+  #ifdef CARS
+   // The current colour and depth above are also the exact result for
+   // empty neighbourhoods. Keep writing both so history never goes stale.
+   if(gl_FragCoord.x<carBounds.x||gl_FragCoord.y<carBounds.y||
+      gl_FragCoord.x>carBounds.z||gl_FragCoord.y>carBounds.w)return;
+  #endif
 
   // Clamp history to current local colours. A nearby covered point supplies
   // motion for subpixel silhouettes, even if this jitter missed the vehicle.
@@ -118,6 +125,37 @@ export function colorDepthTarget(width,height,type,samples=0){
  });
 }
 
+// Bound the 3x3 car filter while the existing velocity pass visits its
+// draw list. Project the eight corners with the current jitter. For geometry
+// crossing the eye plane or lacking rigid bounds use the full screen.
+class CarCoverage{
+ constructor(width,height){
+  this.w=width;this.h=height;
+  this.rect=new T.Vector4();this.clip=new T.Matrix4();
+ }
+ reset(){this.full=false;this.rect.set(this.w,this.h,0,0);}
+ include(camera,geometry,object){
+  if(this.full)return;
+  if(!object.isMesh||object.isInstancedMesh||object.isSkinnedMesh||object.isBatchedMesh||
+     geometry.morphAttributes.position||object.material?.displacementMap){
+   this.full=true;return;
+  }
+  if(!geometry.boundingBox)geometry.computeBoundingBox();
+  const {min,max}=geometry.boundingBox,rect=this.rect;
+  const m=this.clip.multiplyMatrices(camera.projectionMatrix,object.modelViewMatrix).elements;
+  for(let i=0;i<8;i++){
+   const x=i&1?max.x:min.x,y=i&2?max.y:min.y,z=i&4?max.z:min.z;
+   const w=m[3]*x+m[7]*y+m[11]*z+m[15];
+   if(!(w>0)){this.full=true;return;}
+   const u=((m[0]*x+m[4]*y+m[8]*z+m[12])/w+1)*this.w*.5;
+   const v=((m[1]*x+m[5]*y+m[9]*z+m[13])/w+1)*this.h*.5;
+   rect.x=Math.min(rect.x,u-2);rect.y=Math.min(rect.y,v-2);
+   rect.z=Math.max(rect.z,u+2);rect.w=Math.max(rect.w,v+2);
+  }
+ }
+ finish(){if(this.full)this.rect.set(0,0,this.w,this.h);}
+}
+
 export class TemporalAA{
  constructor(width,height,type,count,cars){
   this.pattern=jitterPattern(count);
@@ -128,10 +166,12 @@ export class TemporalAA{
   this.back=colorDepthTarget(width,height,type);
   if(cars){
    this.velocity=new T.WebGLRenderTarget(width,height,{type,minFilter:T.NearestFilter,magFilter:T.NearestFilter});
+   this.coverage=new CarCoverage(width,height);
    this.motion=motionMaterial();
    this.motion.uniforms.pixel.value=this.pixel;
    this.motion.uniforms.jitter.value=this.jitter;
-   this.motion.onBeforeRender=(_renderer,_scene,_camera,_geometry,object)=>{
+   this.motion.onBeforeRender=(_renderer,_scene,camera,geometry,object)=>{
+    this.coverage.include(camera,geometry,object);
     const u=this.motion.uniforms,prev=this.previous.get(object);
     u.valid.value=!!prev;
     if(prev)u.oldMVP.value.multiplyMatrices(this.prevVP,prev);
@@ -145,7 +185,7 @@ export class TemporalAA{
    defines:cars?{CARS:1}:{},
    uniforms:{
     currentColor:{value:null},currentDepth:{value:null},historyColor:{value:null},historyDepth:{value:null},
-    velocity:{value:this.velocity?.texture||null},reprojection:{value:new T.Matrix4()},
+    carBounds:{value:this.coverage?.rect},velocity:{value:this.velocity?.texture||null},reprojection:{value:new T.Matrix4()},
     jitter:{value:this.jitter},pixel:{value:this.pixel},weight:{value:0},nearPlane:{value:0},farPlane:{value:0}
    },
    vertexShader,fragmentShader:resolveShader,depthFunc:T.AlwaysDepth,blending:T.NoBlending
@@ -166,12 +206,14 @@ export class TemporalAA{
  }
  accumulate(renderer,scene,camera,stableVP,input){
   if(this.motion){
+   this.coverage.reset();
    const saved=scene.overrideMaterial;
    try{
     scene.overrideMaterial=this.motion;
     renderer.setRenderTarget(this.velocity);
     renderer.render(scene,camera);
    }finally{scene.overrideMaterial=saved;}
+   this.coverage.finish();
    [this.previous,this.next]=[this.next,this.previous];
   }
   const u=this.resolve.uniforms;

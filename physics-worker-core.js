@@ -1,6 +1,6 @@
 import {rutsFor} from './soft-ground.js';
 import {T,R} from './physics-dependencies.js';
-import {Vehicle,steeringLimit} from './vehicle.js?v=cars2';
+import {Vehicle,steeringLimit} from './vehicle.js?v=profiler1';
 import {makeTrack} from './rural-data.js?v=northwood32';
 import {createPhysicsStream} from './physics-stream.js?v=join1';
 import {createRoadPhysics} from './road-physics.js?v=rain2';

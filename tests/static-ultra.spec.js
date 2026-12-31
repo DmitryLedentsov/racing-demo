@@ -56,11 +56,24 @@ test('Static Ultra race: filtered lighting, half-resolution fog, PBR, speed and 
  await page.waitForFunction(()=>nightshift.profile.status().terrainBlocked===false);
  await page.keyboard.press('r');
  await page.waitForFunction(()=>!nightshift.profile.status().terrainBlocked,null,{timeout:20000});
+ // Sample inside the page on the same frame as the speed check. On a
+ // software renderer the worker can advance well beyond the bend before
+ // the next Playwright command reaches the page.
+ await page.evaluate(()=>{
+  window.driveSamples=[];
+  function sample(){
+   const n=nightshift,blur=n.graphics.info.speedBlur,speed=Number(document.getElementById('speed').textContent);
+   driveSamples.push([speed,blur,n.car.root.position.z]);
+   if(speed>32&&blur>.018){
+    window.movingFrame={speed,blur,fov:n.camera.fov,distance:n.camera.position.distanceTo(n.car.root.position),physics:n.resources().workerPhysics,volumeVersion:n.car.root.parent.userData.volumePreview.map.version,grass:n.district.sceneryStats.grassInstances};
+   }else requestAnimationFrame(sample);
+  }
+  requestAnimationFrame(sample);
+ });
  await page.keyboard.down('w');
- try{await page.waitForFunction(()=>Number(document.getElementById('speed').textContent)>32&&nightshift.graphics.info.speedBlur>.018,null,{timeout:45000});}
- catch(error){console.log('Drive status',await page.evaluate(()=>({speed:document.getElementById('speed').textContent,blur:nightshift.graphics.info.speedBlur,position:nightshift.car.root.position.toArray(),input:nightshift.readInput(),phase:document.getElementById('raceHUD').dataset.phase,physics:nightshift.profile.status()})));throw error;}
- await page.evaluate(()=>{document.activeElement?.blur();});
- const moving=await page.evaluate(()=>{const n=nightshift,v=n.car.root.parent.userData.volumePreview;return {speed:Number(document.getElementById('speed').textContent),fov:n.camera.fov,distance:n.camera.position.distanceTo(n.car.root.position),blur:n.graphics.info.speedBlur,physics:n.resources().workerPhysics,volumeVersion:v.map.version,grass:n.district.sceneryStats.grassInstances};});
+ try{await page.waitForFunction(()=>!!window.movingFrame,null,{timeout:45000});}
+ catch(error){console.log('Drive status',await page.evaluate(()=>({samples:driveSamples.slice(0,30),input:nightshift.readInput(),physics:nightshift.profile.status()})));throw error;}
+ const moving=await page.evaluate(()=>window.movingFrame);
  await page.screenshot({path:'/tmp/nightshift-static-ultra.png'});
  await page.keyboard.up('w');
  console.log('Static Ultra driving',JSON.stringify(moving));

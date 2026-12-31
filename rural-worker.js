@@ -1,3 +1,4 @@
+import {buildValeRoad} from './vale-road-mesh.js';
 import {makeTrack,tileData} from './rural-data.js?v=northwood32';
 
 import {loadVale} from './vale-stage.js?v=vale2';
@@ -33,6 +34,14 @@ export function createTileProducer(mapId='rural',archive=null){
   visual.delete(key);
   if(!collision.has(key))remember({key,grid:tile.grid.slice(),props:tile.props});
   if(track.fixed){
+   if(request.baked!==undefined){
+    const job=buildValeRoad(tile,track,request.baked);
+    let result;
+    do{result=job.next();}while(!result.done);
+    tile.road=result.value;
+    // These channels are now packed in road.fixed and road.live.
+    delete tile.uv;delete tile.bl;delete tile.norm;delete tile.shade;
+   }
    // Archive-backed views must never be detached or sent as a huge shared buffer.
    tile.treeLists=tile.treeLists.map(a=>a.slice());tile.plantLists=tile.plantLists.map(a=>a.slice());
    tile.rocks=tile.rocks.map(a=>Array.from(a));tile.pebbles=tile.pebbles.map(a=>Array.from(a));
@@ -72,7 +81,8 @@ if(typeof self!=='undefined'&&typeof document==='undefined'){
   }
   if(physicsOnly)throw Error('Display work sent to collision-only worker');
   const tile=producer.forDisplay(data);
-  const {p,uv,bl,norm,grid}=tile;
-  self.postMessage({key:data.key,tile},[p,uv,bl,norm,grid,...(tile.shade?[tile.shade]:[]),...tile.treeLists,...tile.plantLists,...(tile.photoMatrices??[])].map(a=>a.buffer));
+  const {p,uv,bl,norm,grid,road}=tile;
+  const geometry=road?[road.live,road.fixed,...road.patches.values(),...(road.vertices?[road.vertices]:[])]:[uv,bl,norm];
+  self.postMessage({key:data.key,tile},[p,...geometry,grid,...(tile.shade?[tile.shade]:[]),...tile.treeLists,...tile.plantLists,...(tile.photoMatrices??[])].map(a=>a.buffer));
  };
 }

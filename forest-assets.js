@@ -14,13 +14,14 @@ export async function loadForestAssets(mobile=false,renderer=null,compression='a
  const pines=treeStyle==='ponderosa'?await Promise.all(['models.json','models.bin'].map(async(name)=>{const r=await fetch(pineURL(name));if(!r.ok)throw Error('Missing pine asset '+name);return name.endsWith('.json')?r.json():r.arrayBuffer();})):null;
  const treeManifest=pines?pines[0]:manifest,treeBytes=pines?pines[1]:bytes;
  const billboards=treeManifest.trees.map(t=>t.name+'_billboard');
- const textures={};
+ const textures={},textureLoads=[];
  const etcNames=new Set(['gravel','mud','ground','verge','rocks','pine_bark','fir_bark']);
  const canETC=compression!=='off'&&mobile&&renderer&&(renderer.isWebGPURenderer?renderer.hasFeature('texture-compression-etc2'):renderer.extensions.has('WEBGL_compressed_texture_etc'));
  const loader=new T.TextureLoader();
  const names=[...colorMaps,...dataMaps].filter(name=>!pines||!name.startsWith('pine_')&&!name.startsWith('fir_'));
  if(pines)names.push('ponderosa_bark','ponderosa_bark_normal','ponderosa_foliage');
  await Promise.all([...names,...billboards].map(async name=>{
+  const start=performance.now();
   const pine=pines&&(name.startsWith('ponderosa_')||billboards.includes(name));
   const filename=!pine&&mobile&&(['gravel','mud'].includes(name)||dataMaps.includes(name))?name+'_mobile':name;
   let tex=null;
@@ -30,9 +31,13 @@ export async function loadForestAssets(mobile=false,renderer=null,compression='a
   tex.wrapS=tex.wrapT=['gravel','mud','ground','verge','terrain_height','gravel_nr','mud_nr','ground_nr','verge_nr'].includes(name)||name.includes('_bark')?T.RepeatWrapping:T.ClampToEdgeWrapping;
   tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;tex.anisotropy=mobile?4:8;
   textures[name]=tex;
+  textureLoads.push({name,ms:performance.now()-start});
  }));
- Object.assign(textures,await loadGroundLayers(root,mobile||materialResolution==='1k'));
- return {manifest,bytes,treeManifest,treeBytes,textures,mobile,compression:{mode:canETC?'ETC2 / WebP':'WebP',count:Object.values(textures).filter(t=>t.isCompressedTexture).length,estimatedBytes:Object.values(textures).reduce((n,t)=>n+textureMemoryEstimate(t),0)}};
+ const groundStart=performance.now();
+ Object.assign(textures,await loadGroundLayers(root,mobile||materialResolution==='1k',mobile&&materialResolution==='auto'));
+ textureLoads.push({name:'ground layers',ms:performance.now()-groundStart});
+ textureLoads.sort((a,b)=>b.ms-a.ms);
+ return {manifest,bytes,treeManifest,treeBytes,textures,mobile,textureLoads,compression:{mode:canETC?'ETC2 / WebP':'WebP',count:Object.values(textures).filter(t=>t.isCompressedTexture).length,estimatedBytes:Object.values(textures).reduce((n,t)=>n+textureMemoryEstimate(t),0)}};
 }
 export function buildForestModels(asset,nodeMaterials){
  const {manifest,bytes,treeManifest=manifest,treeBytes=bytes,textures:tex}=asset,materials=new Map(),unlitMaterials=new Map(),state=vegetationState();

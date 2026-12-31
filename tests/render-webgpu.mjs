@@ -27,18 +27,15 @@ try{
  for(const config of [
   ['off','player'],['off','all'],['off','all','ssao'],['off','off'],
   ['msaa4','player'],['msaa4','all','gtao',1],['fxaa','player','gtao',0,'msaa4'],
-  ['taa4','all'],['history','all'],['fxaa','off'],['off','player'],['packed','player'],['ldr','player'],['restored','player']
+  ['taa4','all'],['history','all'],['fxaa','off'],['off','player'],['ldr','player'],['restored','player']
  ]){
   const frame=await page.evaluate(async ([mode,scope,algorithm='gtao',look=0,world=mode])=>{
    const {graphics:g,renderer:r,review}=window.nightshift;
-   if(mode==='packed'){
-    const state=g.setBuffers({packed:true});
-    if(state.packedActive!==state.packedSupported)throw Error('Packed HDR routing failed');
-   }else if(mode==='ldr'){
+   if(mode==='ldr'){
     g.setHDR('off');
-    if(g.bufferInfo.packedActive)throw Error('LDR uses packed HDR');
+    if(g.bufferInfo.beautyFormat!=='RGBA8')throw Error('Unexpected LDR format');
    }else if(mode==='restored'){
-    g.setBuffers({packed:false});g.setHDR('auto');
+    g.setHDR('auto');
    }else if(mode!=='history'){
     g.setAA(mode,world);g.setLook(look);g.setVehicleAO(algorithm,scope);
     g.setStyle(mode==='fxaa'?1:0);

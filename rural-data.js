@@ -13,7 +13,7 @@ function smooth(a,b,x){
  const t=(x-a)/(b-a);
  return t*t*(3-2*t);
 }
-export const TILE=72, SEG=64;
+export const TILE=72, SEG=64, PATCH=16;
 const PERIOD=205, ROAD=3.45;
 export function seeded(n){let s=n|0;return ()=>{s=s+0x6d2b79f5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
 function hash(n){return seeded(n*7919+9431)();}

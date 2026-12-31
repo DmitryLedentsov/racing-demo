@@ -1,8 +1,8 @@
 import {createForestEnvironment,setForestHeightFog} from './forest-environment.js';
 import {decorateVegetation} from './forest-vegetation.js?v=api2';
-import {buildForestModels} from './forest-assets.js?v=api2';
-import {createForestTreeBatches} from './forest-lod.js?v=shadow-guard1';
-import {createForestTerrain,createForestSky,terrainQualityState} from './forest-material.js?v=api2';
+import {buildForestModels} from './forest-assets.js?v=profiler1';
+import {createForestTreeBatches} from './forest-lod.js?v=arc1';
+import {createForestTerrain,createForestSky,terrainQualityState} from './forest-material.js?v=arc1';
 import {retireRenderObject} from './render-retirement.js';
 import {terrainNodeMaterial} from './terrain-node-material.js?v=drive3';
 import {RetroLambertNodeMaterial,retroStandardNodeMaterial} from './retro-node-materials.js?v=wg1';
@@ -17,10 +17,11 @@ import {createRoadPhysics} from './road-physics.js?v=rain2';
 import {pixelMaterial,setClean} from './world-shaders.js?v=native1';
 import {grassCardSize,grassCards,grassBlades,grassPlacementRows} from './vale-grass.js?v=grass2';
 import {valeDebrisLists} from './vale-debris.js?v=geometry1';
-import {refineValeRoad,valeRoadRelief,createValeRutField,applyValeRut,flushValeRuts,VALE_RUT_TILE} from './vale-road-relief.js?v=wgperf1';
+import {buildValeRoad} from './vale-road-mesh.js';
+import {installValeRoad,valeRoadRelief,createValeRutField,applyValeRut,restoreValeRuts,flushValeRuts,VALE_RUT_TILE} from './vale-road-relief.js?v=arc1';
 import {prepareValeGeometry} from './vale-geometry.js?v=api2';
-import {createValeVisibility} from './vale-visibility.js?v=api3';
-import {createSceneryBatches} from './scenery-batches.js?v=stream1';
+import {createValeVisibility} from './vale-visibility.js?v=arc1';
+import {createSceneryBatches} from './scenery-batches.js?v=arc1';
 import {meshData,images} from './assets/rural-environment-v1.js';
 
 const TAU=Math.PI*2;
@@ -130,7 +131,7 @@ function sky(scene,nodeMaterials=false){
  mesh.renderOrder=100;scene.add(mesh);return {mesh,prepareSky,probeSky:mat.uniforms.probeSky};
 }
 
-export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAsset=null){
+export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAsset=null,{asyncStartup=false}={}){
  const forest=track.fixed||track.mapId==='forest';
  const debris=forestAsset?.debris??[];
  scene.userData.forestMap=forest;
@@ -165,7 +166,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
  let markers=[];
  // Three updates camera matrices before this hook, including in review mode.
  const eye=new T.Vector3(),lastView=new T.Matrix4(),lastProjection=new T.Matrix4();let cullFrame=-1,renderSerial=0;
- function beginRenderFrame(){renderSerial++;stats.cullMs=stats.terrainUploadBytes=stats.rutUploadBytes=0;}
+ function beginRenderFrame(){renderSerial++;stats.sceneryMs=stats.treesMs=stats.terrainMs=stats.cullMs=stats.terrainUploadBytes=stats.rutUploadBytes=0;}
  scene.onBeforeRender=(_renderer,_scene,camera)=>{
   if(!camera.layers.isEnabled(0)||camera.layers.isEnabled(4)||camera===sun.shadow.camera)return;
   // Reuse culling across passes of one game frame only when camera and both
@@ -173,14 +174,25 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
   const frame=renderSerial||_renderer.info.render.frame;
   if(cullFrame===frame&&lastView.equals(camera.matrixWorld)&&lastProjection.elements.every((v,i)=>i===8||i===9||Math.abs(v-camera.projectionMatrix.elements[i])<1e-6))return;
   const cullStart=performance.now();cullFrame=frame;lastView.copy(camera.matrixWorld);lastProjection.copy(camera.projectionMatrix);
+  const profile=_renderer.renderProbe?.enabled;
   const anchors=Array.from(activePositions());
   visibility?.begin(camera,chunks);
   const frustum=scenery.update(camera,anchors,visibility);
+  const sceneryEnd=profile?performance.now():0;
   forestTrees?.update(camera,frustum,anchors,visibility);
   for(const {group,box} of markers)group.visible=frustum.intersectsBox(box)&&!visibility?.hidden(box);
   eye.setFromMatrixPosition(camera.matrixWorld);
+  const treesEnd=profile?performance.now():0;
   let terrainBytes=0,rutBytes=0;
-  for(const chunk of chunks.values()){terrainBytes+=chunk.updateTerrain(frustum,eye,visibility)||0;rutBytes+=flushValeRuts(chunk.terrain);}
+  for(const chunk of chunks.values()){
+   terrainBytes+=chunk.updateTerrain(frustum,eye,visibility)||0;
+   if(chunk.ground.visible)rutBytes+=flushValeRuts(chunk.terrain);
+  }
+  if(profile){
+   stats.sceneryMs+=sceneryEnd-cullStart;
+   stats.treesMs+=treesEnd-sceneryEnd;
+   stats.terrainMs+=performance.now()-treesEnd;
+  }
   stats.terrainUploadBytes=(stats.terrainUploadBytes??0)+terrainBytes;stats.rutUploadBytes=(stats.rutUploadBytes??0)+rutBytes;stats.cullMs=(stats.cullMs??0)+performance.now()-cullStart;
  };
  const trees=forest?models.trees:['PSX_Tree1','PSX_Tree2','PSX_Tree3','PSX_Tree4'].map(k=>makeMeshParts(meshData[k],tex,sceneryMaterial));
@@ -224,7 +236,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
   if(forest){
    prepareGrassGeometry(g);decorateVegetation(m,models.state,nodeMaterials,{leaf:true,grass:true});
    const far=plantGeometry(width*1.12,h,2);prepareGrassGeometry(far);
-   part.lodRange=[26,34];part.farPart={...part,g:far,lowDetail:true};
+   part.lodRange=forestAsset.mobile?[16,22]:[26,34];part.farPart={...part,g:far,lowDetail:true};
   }
   photoPlants.set(i,part);
  }
@@ -232,7 +244,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
  if(forest&&grassStyle==='original')for(const p of allPlants.slice(models.ferns.length)){
   const far=p.g.clone(),index=[];
   for(let base=0;base<far.attributes.position.count;base+=5)index.push(base,base+1,base+2,base+1,base+4,base+2);
-  far.setIndex(index);p.lodRange=[26,34];p.farPart={...p,g:far,lowDetail:true};
+  far.setIndex(index);p.lodRange=forestAsset.mobile?[16,22]:[26,34];p.farPart={...p,g:far,lowDetail:true};
  }
  const plantLODs=[...allPlants,...allPlants.flatMap(p=>p.farPart?[p.farPart]:[])];
  const bake=track.bake;scene.userData.valeBake=bake;
@@ -346,11 +358,16 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
  }
  function* activePositions(){for(const entry of racers)if(entry.active)yield entry.vehicle.current.p;}
  const chunks=new Map();
+ function updateRut(i,j,x,z){
+  const chunk=chunks.get(i+','+j);
+  if(chunk)applyValeRut(chunk.terrain,i,j,rutField,x,z);
+ }
  const rutField=track.fixed?createValeRutField((x,z)=>{
   const tx=Math.floor(x/VALE_RUT_TILE),tz=Math.floor(z/VALE_RUT_TILE);
-  for(const i of x%VALE_RUT_TILE===0?[tx-1,tx]:[tx])for(const j of z%VALE_RUT_TILE===0?[tz-1,tz]:[tz]){
-   const chunk=chunks.get(i+','+j);if(chunk?.terrain)applyValeRut(chunk.terrain,i,j,rutField,x,z);
-  }
+  for(let i=tx-(x%VALE_RUT_TILE===0);i<=tx;i++)
+   for(let j=tz-(z%VALE_RUT_TILE===0);j<=tz;j++)updateRut(i,j,x,z);
+ },60000,()=>{
+  for(const chunk of chunks.values())restoreValeRuts(chunk.terrain);
  }):null;
  if(rutField){track.stampVisualRut=(ax,az,bx,bz,depth,phase=0)=>{if(track.roadInfo(bx,bz).distance<.5)rutField.stamp(ax,az,bx,bz,depth,phase);};track.clearVisualRuts=()=>rutField.clear();track.batchVisualRuts=draw=>rutField.batch(draw);}
  const dummy=new T.Object3D(),lights=track.fixed?[]:Array.from({length:3},()=>{const l=new T.PointLight(0xffbb79,0,25,1.8);scene.add(l);return l;});
@@ -361,7 +378,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
   if(!list.length||!part.g.attributes.position.count)return;
   const packed=list instanceof Float32Array;
   const mesh=new T.InstancedMesh(part.g,part.m,packed?list.length/16:list.length);
-  if(packed)mesh.instanceMatrix.array.set(list);
+  if(packed)mesh.instanceMatrix.array=list;
   else list.forEach(([x,y,z,sx,sy,sz,a],i)=>{
    dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);
    dummy.rotation.set(0,a||0,0);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
@@ -395,41 +412,19 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
   const {p,uv,bl,norm,grid,props,localLights,signs,treeLists,plantLists,
    rocks,logs,fences,posts,heads,barns,roofs,doors,windows,hay}=data;
   const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.BufferAttribute(p,3));
-  g.setAttribute('uv',new T.BufferAttribute(uv,2));
-  g.setAttribute('surfaceBlend',new T.BufferAttribute(bl,3));
-  g.setAttribute('normal',new T.BufferAttribute(norm,3));
-  if(forest)g.setAttribute('forestShade',new T.BufferAttribute(data.shade,1));
-  g.computeBoundingSphere();
-  if(forest){
-   // Both the geometric rut and the material track use a road-relative
-   // coordinate. The bake separately uses unscaled world X for its atlas.
-   const cross=new Float32Array(p.length/3),offset=new Float32Array(p.length/3);
-   for(let j=0;j<=SEG;j++){
-    const start=j*(SEG+1),profile=track.profile(p[3*start+2]);
-    for(let i=start;i<=start+SEG;i++){cross[i]=p[3*i]-profile.center;offset[i]=cross[i]*profile.invMain;}
-   }
-   g.setAttribute('valeTrackOffset',new T.BufferAttribute(offset,1));
-   g.setAttribute('valeDeformation',new T.BufferAttribute(new Float32Array(offset.length),1));
-   g.setAttribute('valeRutInfo',new T.BufferAttribute(new Float32Array(offset.length*4),4));
-   if(bake)g.setAttribute('valeCross',new T.BufferAttribute(cross,1));
-  }
-  const roadDetail=track.fixed?yield* refineValeRoad(g,track,nodeMaterials):null;
-  if(roadDetail?.size&&rutField?.size)rutField.visit(tx,tz,(i,j)=>{for(const [x,z] of [[i,j],[i-1,j],[i+1,j],[i,j-1],[i,j+1]])applyValeRut(g,tx,tz,rutField,x,z);});
-  // Keep the immutable terrain channels in a single GPU vertex buffer.
-  // The four rut channels that change during driving retain their own storage.
-  if(nodeMaterials&&forest){
-   const names=['surfaceBlend','forestShade','valeTrackOffset',...(bake?['valeCross']:[])];
-   const attributes=names.map(name=>g.attributes[name]),stride=attributes.reduce((n,a)=>n+a.itemSize,0),count=g.attributes.position.count;
-   const data=new T.InterleavedBuffer(new Float32Array(count*stride),stride);
-   let offset=0;
-   for(const [i,a] of attributes.entries()){
-    for(let j=0;j<count;j++)data.array.set(a.array.subarray(j*a.itemSize,(j+1)*a.itemSize),j*stride+offset);
-    g.setAttribute(names[i],new T.InterleavedBufferAttribute(data,a.itemSize,offset));offset+=a.itemSize;
-   }
+  let roadDetail=null;
+  if(track.fixed){
+   const mesh=data.road??(yield* buildValeRoad(data,track,!!bake));
+   roadDetail=installValeRoad(g,mesh,nodeMaterials);
+  }else{
+   g.setAttribute('position',new T.BufferAttribute(p,3));
+   g.setAttribute('uv',new T.BufferAttribute(uv,2));
+   g.setAttribute('surfaceBlend',new T.BufferAttribute(bl,3));
+   g.setAttribute('normal',new T.BufferAttribute(norm,3));
+   g.computeBoundingSphere();
   }
   const ground=new T.Mesh(g,groundMat);ground.receiveShadow=true;if(track.fixed)ground.renderOrder=2;group.add(ground);
-  const updateTerrain=createTerrainLOD(ground,forest?{distances:[42,105],preserveRoad:true,detail:roadDetail,nodeMaterials}:{nodeMaterials});
+  const updateTerrain=createTerrainLOD(ground,forest?{distances:forestAsset.mobile?[24,80]:[42,105],preserveRoad:true,detail:roadDetail,nodeMaterials}:{nodeMaterials});
   yield;
   for(const [x,y,z,length,angle] of roofs){
    const m=new T.Mesh(box,roof);m.scale.set(3.05,.17,length);
@@ -475,8 +470,14 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
   group.traverse(o=>{o.matrixAutoUpdate=o.matrixWorldAutoUpdate=false;});
   for(const source of sources)source.userData.committed=true;
   for(const handle of forestSources)handle.activate();
+  // Contacts may change or be reset while the generator is suspended.
+  if(roadDetail?.size&&rutField?.size)rutField.visit(tx,tz,(i,j)=>{
+   applyValeRut(g,tx,tz,rutField,i,j);
+   applyValeRut(g,tx,tz,rutField,i-1,j);applyValeRut(g,tx,tz,rutField,i+1,j);
+   applyValeRut(g,tx,tz,rutField,i,j-1);applyValeRut(g,tx,tz,rutField,i,j+1);
+  });
   scene.add(group);
-  const chunk={group,terrain:g,updateTerrain,lights:localLights,tx,tz,detail,sources,forestSources,positions:p,grid,props};
+  const chunk={group,ground,terrain:g,updateTerrain,lights:localLights,tx,tz,detail,sources,forestSources,positions:p,grid,props};
   chunks.set(key,chunk);
   if(!remote)install(key,chunk);
  }
@@ -503,7 +504,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
  }
  if(typeof Worker!=='undefined'){
   try{
-   worker=new Worker(new URL('./rural-worker.js?v=vale-stream1&map='+track.mapId,import.meta.url),{type:'module'});
+   worker=new Worker(new URL('./rural-worker.js?v=vale-stream2&map='+track.mapId,import.meta.url),{type:'module'});
    worker.onerror=worker.onmessageerror=stopWorker;
    worker.onmessage=({data})=>{
     if(data.error){console.warn("Display tile worker:",data.error);stopWorker();return;}
@@ -560,9 +561,25 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
   for(const a of physics.anchors)d=Math.min(d,(x-a.x)**2+(z-a.z)**2);
   return d;
  }
+ // Keep one tile in preparation while installing the previous result.
+ // The queue is small and only the closest tile is needed.
+ function nearest(){
+  let index=0,best=Infinity;
+  for(let i=0;i<pending.length;i++){
+   const d=distance(pending[i]);
+   if(d<best){index=i;best=d;}
+  }
+  return index;
+ }
+ function requestTile(){
+  if(!pending.length||!worker||inFlight||ready)return;
+  inFlight={started:performance.now()};
+  try{worker.postMessage({...pending[nearest()],baked:!!bake,treeCount:trees.length,plantCount:plants.length,grassStyle,photoCount:photoPlants.size,mobile:forestAsset?.mobile});}
+  catch{stopWorker();}
+ }
  function stepJob(sync){
   if(cleanup){if(cleanup.next().done)cleanup=null;return true;}
-  if(!remote&&!sync&&physics.pumpProps())return true;
+  if(!remote&&!sync&&!warming&&physics.pumpProps())return true;
   if(job){
    if(job.it.next().done){
     if(!wanted.has(job.key))retire.push(job.key);
@@ -576,24 +593,20 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
    return true;
   }
   if(!pending.length){ready=null;return false;}
-  pending.sort((a,b)=>distance(a)-distance(b));
-  let data;
-  if(ready&&(!sync||ready.key===pending[0].key)){
-   const i=pending.findIndex(p=>p.key===ready.key);
-   if(i>=0){pending.unshift(...pending.splice(i,1));data=ready.tile;stats.workerTiles++;}
+  let index=sync?nearest():-1,data;
+  if(ready&&(!sync||ready.key===pending[index].key)){
+   index=pending.findIndex(p=>p.key===ready.key);
+   if(index>=0){data=ready.tile;stats.workerTiles++;}
    ready=null;
   }
   if(!sync&&!data&&worker){
-   if(!inFlight){
-    inFlight={wait:0,started:performance.now()};
-    try{worker.postMessage({...pending[0],treeCount:trees.length,plantCount:plants.length,grassStyle,photoCount:photoPlants.size,mobile:forestAsset?.mobile});}
-    catch{stopWorker();}
-   }
+   requestTile();
    // A stalled worker or a synchronous replay must never starve terrain.
-   if(inFlight&&(track.fixed?performance.now()-inFlight.started<1500:++inFlight.wait<=12))return false;
+   if(inFlight&&performance.now()-inFlight.started<(warming?5000:1500))return false;
   }
-  const p=pending.shift();
+  const [p]=pending.splice(index<0?nearest():index,1);
   job={key:p.key,it:createChunk(p.tx,p.tz,data)};
+  if(!sync)requestTile();
   return true;
  }
  function pump(budget=1.5){
@@ -605,7 +618,22 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
   }
   stats.maxPumpMs=Math.max(stats.maxPumpMs,performance.now()-begin);return work;
  }
- // Only startup, teleport and explicit resets drain the queue synchronously.
+ // Production loads the first ring through the same worker as later tiles.
+ // The simulation cannot start until all initial colliders have been installed.
+ let warming=false;
+ async function warmup(){
+  const {x,z}=track.spawn;
+  warming=true;
+  physics.resetAnchors(x,z);plan(z,x);
+  while(job||pending.length){
+   pump(5);
+   if(job||pending.length)await new Promise(resolve=>setTimeout(resolve,0));
+  }
+  warming=false;
+  physics.flushProps();refreshDetail(x,z);
+  stats.maxSliceMs=stats.maxPumpMs=0;
+ }
+ // Explicit resets and deterministic review can still drain synchronously.
  function stream(z,x=track.center(z),restart=false){
   if(remote){plan(z,x);return;}
   physics.resetAnchors(x,z);
@@ -636,7 +664,8 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
   pump();
  }
  function updateLights(p,replan=true){if(replan)plan(p.z,p.x,true);refreshDetail(p.x,p.z);dome.position.copy(p);distant.position.set(p.x,forest?p.y:0,p.z);if(!lights.length)return;const a=[...chunks.values()].flatMap(c=>c.lights).sort((a,b)=>(a.x-p.x)**2+(a.z-p.z)**2-((b.x-p.x)**2+(b.z-p.z)**2));lights.forEach((l,i)=>{if(!a[i]){l.intensity=0;return;}l.position.set(a[i].x,a[i].y,a[i].z);l.intensity=83;});}
- stream(track.spawn.z,track.spawn.x);return {mapId:track.mapId,reflectionTrees:models?.trees,beginRenderFrame,setMarkers(value){markers=value;},keyLight:sun,setForestQuality,setForestDebug(mode){if(forest)terrainQuality.debug=mode==='shadow'?2:0;},
+ const readyAtSpawn=asyncStartup?warmup():stream(track.spawn.z,track.spawn.x);
+ return {readyAtSpawn,mapId:track.mapId,reflectionTrees:models?.trees,beginRenderFrame,setMarkers(value){markers=value;},keyLight:sun,setForestQuality,setForestDebug(mode){if(forest)terrainQuality.debug=mode==='shadow'?2:0;},
   setValeProbe(texture,reflections=true){
    if(!bake)return;
    // Use the prefiltered sector environment for all static PBR materials,

@@ -69,27 +69,16 @@ export class RoadBloom extends Pass{
    .replace('gl_FragColor = texture2D( tDiffuse, vUv );','$&\nif(glowAmount>0.) gl_FragColor.rgb+=glowAmount*texture2D(roadGlow,vUv).rgb;');
   }
   this.nodeMaterials=nodeMaterials;
-  this.packed=false;
   this.configure(hdr,hdr);
  }
  configure(enabled,hdr){
   this.enabled=enabled;
   this.amount.value=0;
   this.glow.value=enabled||this.nodeMaterials?this.targets[4].texture:null;
-  this.hdr=hdr;
-  const type=this.nodeMaterials&&this.packed?T.UnsignedInt101111Type:hdr?T.HalfFloatType:T.UnsignedByteType;
+  const type=hdr?T.HalfFloatType:T.UnsignedByteType;
   for(const target of this.targets){
    if(!enabled||target.texture.type!==type)target.dispose();
    target.texture.type=type;
-  }
- }
- setPacked(enabled){
-  if(this.packed===enabled)return;
-  this.packed=enabled;
-  for(const target of this.targets){
-   target.dispose();target.texture.format=enabled?(T.RGBFormat??T.RGBAFormat):T.RGBAFormat;
-   if(this.nodeMaterials)target.texture.type=enabled?T.UnsignedInt101111Type:this.hdr?T.HalfFloatType:T.UnsignedByteType;
-   else target.texture.internalFormat=enabled?'R11F_G11F_B10F':null;
   }
  }
  setSize(w,h){

@@ -1,3 +1,4 @@
+import {prepareValeAsset} from './vale-assets.js';
 import * as T from 'three';
 import {Fn,If,texture,vec2,vec3,vec4,mat3,float,int,positionWorld,cameraPosition,normalWorldGeometry,mix,smoothstep,cameraViewMatrix} from 'three/tsl';
 
@@ -17,27 +18,13 @@ export function dummyGroundLayers(){
  for(let i=0;i<GROUND_LAYERS.length;i++){c.set([110,100,80,255],i*4);d.set([128,128,220,192],i*4);}
  return {nwColorLayers:groundLayerTexture(c,1,GROUND_LAYERS.length,true),nwDataLayers:groundLayerTexture(d,1,GROUND_LAYERS.length)};
 }
-export async function loadGroundLayers(root,small){
- const loader=new T.TextureLoader(),suffix=small?'_mobile':'',result={};
- // One decode at a time: avoid retaining 14 full-size RGBA bitmaps.
- for(const [kind,size] of [['color',small?1024:2048],['data',small?512:1024]]){
-  const count=GROUND_LAYERS.length,layerBytes=size*size*4,rows=size*4,bytes=new Uint8Array(layerBytes*count);
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
-  const ctx=canvas.getContext('2d',{willReadFrequently:true});
-  for(let i=0;i<count;i++){
-   const url=new URL('nw_layer_'+i+'_'+kind+suffix+'.webp',root).href;
-   const source=await loader.loadAsync(url);
-   if(source.image.width!==size||source.image.height!==size)throw Error('Incorrect Northwood layer dimensions: '+url);
-   ctx.clearRect(0,0,size,size);ctx.drawImage(source.image,0,0);
-   const p=ctx.getImageData(0,0,size,size).data;
-   // Match ordinary GL Image textures: source image top row is v=1.
-   for(let y=0;y<size;y++)bytes.set(p.subarray(y*rows,(y+1)*rows),i*layerBytes+(size-1-y)*rows);
-   source.dispose();
-  }
-  canvas.width=canvas.height=1;
-  result[kind==='color'?'nwColorLayers':'nwDataLayers']=groundLayerTexture(bytes,size,count,kind==='color');
- }
- return result;
+export async function loadGroundLayers(root,small,compact=false){
+ const depth=GROUND_LAYERS.length;
+ const {color,data}=await prepareValeAsset({kind:'ground',root:root.href,depth,small,compact});
+ return {
+  nwColorLayers:groundLayerTexture(color,compact?512:small?1024:2048,depth,true),
+  nwDataLayers:groundLayerTexture(data,small?512:1024,depth)
+ };
 }
 
 // Slope-aware triplanar sample: flat surfaces cost a single projection;
@@ -86,16 +73,20 @@ export function nodeGroundLayers(tex,detail,relief,blend,shade,wet){
   const roadW=blend.r.mul(detail).mul(wet.mul(-.40).add(.78)),forestW=blend.r.oneMinus().mul(detail.greaterThan(.001).select(1,0));
   // Node material uses a stable two-layer road blend plus a forest base and
   // conditional accents. Interpolate source heights, not procedural colors.
+  const weights=N.abs().sub(.25).max(0).pow(2).toVar();
+  weights.divAssign(weights.dot(vec3(1)).max(.001));
+  const V=cameraPosition.sub(positionWorld).normalize();
+  const parallax=V.div(N.dot(V).max(.38)).mul(.032).mul(smoothstep(14,32,cameraPosition.sub(positionWorld).length()).oneMinus()).mul(relief).toVar();
   const accum=(i,amount)=>{
    If(amount.greaterThan(.002),()=>{
-    const p=positionWorld.div(periods[i]),dx=dxWorld.div(periods[i]),dy=dyWorld.div(periods[i]),weights=N.abs().sub(.25).max(0).pow(2).toVar();weights.divAssign(weights.dot(vec3(1)).max(.001));
+    const p=positionWorld.div(periods[i]),dx=dxWorld.div(periods[i]),dy=dyWorld.div(periods[i]);
     for(const [axis,w] of [['xz',weights.y],['zy',weights.x],['xy',weights.z]]){
      const u=p[axis],a=dx[axis],b=dy[axis];
      // Level sampling in branches avoids nonuniform derivative use; the
      // mip is computed from camera distance, just like node POM.
      If(w.greaterThan(.002),()=>{
       const mip=a.length().max(b.length()).mul(tex.nwDataLayers.image.width).max(1).log2().clamp(0,10),d=texture(tex.nwDataLayers,u).depth(int(i)).level(mip).toVar(),h=d.a.mul(255).sub(128).div(127).clamp();
-      const f=smoothstep(14,32,cameraPosition.sub(positionWorld).length()).oneMinus().mul(relief),V=cameraPosition.sub(positionWorld).normalize(),q=u.add(V[axis].div(N.dot(V).max(.38)).mul(h.sub(.5)).mul(.032).mul(f).clamp(-.045,.045));
+      const q=u.add(parallax[axis].mul(h.sub(.5)).clamp(-.045,.045));
       const c=texture(tex.nwColorLayers,q).depth(int(i)).level(mip.add(Math.log2(tex.nwColorLayers.image.width/tex.nwDataLayers.image.width))),n=d.rg.mul(2).sub(1),g=axis==='xz'?vec3(n.x,0,n.y):axis==='zy'?vec3(0,n.y,n.x):vec3(n.x,n.y,0);
       const contribution=amount.mul(w);color.addAssign(c.rgb.mul(contribution));gradient.addAssign(g.mul(contribution));rough.addAssign(d.b.mul(contribution));weight.addAssign(contribution);
      });

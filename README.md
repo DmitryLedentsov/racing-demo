@@ -28,18 +28,33 @@ Matching Off, FXAA or MSAA settings share one scene draw. Mixed modes and TAA us
 
 ## Performance and vehicle lighting
 
-The Workshop defaults to unlimited fixed 1.0× on PC and fixed 1.5× on mobile. Render scale remains 100%. The HUD stays at browser resolution. Original anisotropy preserves each texture’s setting. Clean 3D uses linear magnification so rural textures qualify for anisotropic filtering. The two retro styles retain nearest magnification. Grass distance defaults to 175 m and can be set to zero. HDR defaults to Auto when the device supports floating-point colour buffers. Bloom follows HDR in Auto mode and can also be forced on or off. If the requested HDR format conflicts with your selected AA modes, the previous format stays active.
+Auto renders at 1.0× on desktop and 0.85× on mobile. Mobile Auto uses FXAA, 2× anisotropy, RGBA8 scene colour, medium particles and a 75 m grass range. HDR, bloom, lens refraction and screen-space vehicle AO start off on this preset. Phones also default to a 512² dynamic shadow map, zero sharpening and no volumetric pass. The independent shadow, sharpening and volume controls honour saved settings.
 
-For a high-density phone start with **Clean 3D**, **Original limits**, **100%** and **Sharpness** at 0.5. The slider adjusts local contrast before tone mapping with four extra texture reads in the existing output pass. Zero disables the filter. MSAA smooths polygon edges. The amount of texture detail still depends on the frame size shown in the Workshop.
+The browser draws HUD text and controls at display resolution. The race map and frame graph use small Canvas 2D surfaces capped at 2× device scale. Both update independently of the 3D scene.
+
+Pinevale uses ETC2 with precomputed mipmaps on supported mobile GPUs and WebP elsewhere. Terrain arrays use 512² layers on mobile Auto. Choose **1K** and reload to increase colour detail. The displayed texture estimate covers the forest asset set, excluding render targets, cars, lighting and geometry.
+
+Stage workers unpack the survey, scenery and reflection archives, prepare terrain layers and filter Standard/High lightmaps. Ultra streams light sectors in bands. The display worker prepares the next tile while the renderer installs the previous one. Initial loading waits for the nearby colliders and preuploads three baked reflection probes. High reflections retain local captures and GPU filtering.
+
+Run `npx playwright test tests/mobile-motion.spec.js --workers=1` to compare both routes. It measures 32 animation frames after accelerating beyond 28 km/h and logs frame intervals, CPU stages and distance. A second Pinevale segment sets the driving velocity along the centreline to cross at least two 72 m tile boundaries. It logs completed tiles and the longest main-thread streaming update. SwiftShader is useful for regression testing. Check sustained performance and thermal behaviour on device with F3.
 
 **Balanced** caps the ratio at 1.25, so a phone with DPR 2 renders 56% more pixels than at 1×. Try 85% of Balanced for about 1.06×. **Fixed 1.5×** retains the old Native setting. Leave the renderer pixel ratio at one because the game sizes the canvas and render targets together.
 
-Press F3 or use **Workshop → Performance panel** to show the frame graph. FPS and mean frame time use actual animation intervals over about half a second. P99 is the 99th percentile of the last 240 frame times. The graph shows the most recent 120 intervals, capped visually at 50 ms, with guides at 60 and 30 FPS. Larger displays also show draw calls and triangles for the latest sampled frame, including post-processing and shadow passes. The panel starts hidden. Toggle it off and on to start a fresh measurement after shaders have warmed up.
+Press F3 or use **Workshop → Graphics → CPU / GPU profiler** to show the frame graph. FPS and mean frame time use actual animation intervals over about half a second. P99 is the 99th percentile of the last 240 frame times. The graph shows the most recent 120 intervals, capped visually at 50 ms, with guides at 60 and 30 FPS. Larger displays also show draw calls and triangles for the latest sampled frame, including post-processing and shadow passes. The panel starts hidden. Toggle it off and on to start a fresh measurement after shaders have warmed up.
+
+Use **Start recording**, drive, then choose **Stop recording** and **Save JSON**. F3 can stay hidden. The last recording remains available until the next run or page reload. Expand **Timings & video memory** for the slowest stages, startup asset loads and largest textures.
+
+- `summary.stagesMs` ranks main-thread stages. `summary.physicsStepMs` breaks down preparation, Rapier world simulation and post-step work. In worker mode the main thread dispatches controls and the worker reports its own times in `workerTrace`.
+- `passes` reports CPU submission and asynchronous GPU times with sample counts. Timers alternate between whole frames and separate passes on different frames. Missing GPU samples appear as `null`. Texture submissions and culling overlap the render stages. Avoid adding nested timings together.
+- `memory.renderer` contains Three.js counters, including tracked allocation sizes on WebGPU. `memory.estimatedBytes` describes scene assets and observed render targets, including mipmaps, shared buffers and MSAA. These numbers overlap. Neither measures physical VRAM residency. `startup` lists overlapping load times, while `resources` and `textureUploads` cover the recording.
+- `frames[].queue` shows outstanding WebGPU frames, skipped animation callbacks and recent queue completion latency. The game limits the queue to two frames to keep slow GPUs from accumulating stale work. Use `profile.fps` to compare actual game frames. Check `profile.invalid` and `overflow` before comparing recordings.
+
+Run `npx playwright test tests/driving-profiler.spec.js --workers=1` for the stationary and moving Pinevale Standard comparison with tree and grass distances at zero, collision checks and a worker recording download.
 
 Press T and choose **Vehicle lighting**. Changes apply immediately and reset temporal history.
 
 - **Original** keeps the default materials and soft underbody shadow.
-- **PBR + Lighting + Reflections + Shadows** enables enhanced materials, a static HDR capture of the starting scenery with a dusk fallback, tire contact shadows and the shared 1024 × 1024 dynamic vehicle shadow map together. Both AA layers use the same map.
+- **PBR + Lighting + Reflections + Shadows** enables enhanced materials, a static HDR capture of the starting scenery with a dusk fallback, tire contact shadows and a shared dynamic vehicle shadow map. Both AA layers use the same map.
 
 ## Player car
 
@@ -168,10 +183,7 @@ dither and highlight. Pixel cinema and Fine grain keep them.
 
 Local lights skip inactive contributions. Five PCF shadow taps share one
 rotation. Terrain keeps explicit gradients and skips zero-weight layers.
-The optional `nightshift.graphics.setBuffers({packed:true})` API uses
-compact HDR storage on compatible devices for matching Off or FXAA modes
-without optics. WebGPU requires `rg11b10ufloat-renderable`. Check
-`nightshift.graphics.bufferInfo` for the active format.
+
 
 With the server running, use `node tests/render-pipeline.mjs` for WebGL 2
 and `node tests/render-webgpu.mjs` for WebGPU. The WebGPU test requires

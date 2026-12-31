@@ -12,18 +12,22 @@ export function createSpeedMotion(){
   get needsDepth(){return active||amount>.005;},
   update(camera,dt,u,depth){
    camera.updateMatrixWorld();current.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-   inverse.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse);
    amount=T.MathUtils.lerp(amount,requested,1-Math.exp(-Math.min(.1,dt)*7));
    u.speedBlur.value=ready&&depth?amount:0;
    u.blurShutter.value=Math.min(1,.012/Math.max(.001,dt));
-   u.blurPrevious.value.copy(ready?previous:current);u.blurInverse.value.copy(inverse);
+   // Homogeneous reprojection is linear until the final perspective divide.
+   // Combine both matrices in double precision once, including far downstage.
+   if(u.speedBlur.value>=.005){
+    inverse.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse);
+    u.blurReprojection.value.multiplyMatrices(previous,inverse);
+   }
    u.blurNearFar.value.set(camera.near,camera.far);
    previous.copy(current);ready=true;
   }
  };
 }
-export const speedMotionGLSL=`
- uniform float speedBlur,blurShutter;uniform mat4 blurPrevious,blurInverse;uniform vec2 blurNearFar;
+export const speedMotionGLSL=(taps=4)=>`
+ uniform float speedBlur,blurShutter;uniform mat4 blurReprojection;uniform vec2 blurNearFar;
  uniform sampler2D blurDepth;
  float motionLinear(float z){return blurNearFar.x*blurNearFar.y/(blurNearFar.y-z*(blurNearFar.y-blurNearFar.x));}
  vec3 applySpeedMotion(vec3 color,vec2 uv){
@@ -34,21 +38,21 @@ export const speedMotionGLSL=`
   float foreground=smoothstep(5.,11.,depth);
   float weight=speedBlur*edge*foreground;
   if(weight<.006)return color;
-  vec4 world=blurInverse*vec4(uv*2.-1.,raw*2.-1.,1.);world/=world.w;
-  vec4 before=blurPrevious*world;
+  vec4 before=blurReprojection*vec4(uv*2.-1.,raw*2.-1.,1.);
   vec2 motion=uv-(before.xy/max(.001,before.w)*.5+.5);
   motion=clamp(motion*blurShutter,vec2(-.036),vec2(.036))*weight+radial*(.013*weight);
   vec3 result=color;float total=1.;
-  for(int i=1;i<=4;i++){
-   vec2 at=clamp(uv-motion*(float(i)*.22),vec2(0.),vec2(1.));
+  float tolerance=max(.40,depth*.085);
+  for(int i=1;i<=${taps};i++){
+   vec2 at=clamp(uv-motion*(float(i)*${.88/taps}),vec2(0.),vec2(1.));
    float sampleDepth=motionLinear(texture2D(blurDepth,at).r);
-   float w=.80/(1.+abs(sampleDepth-depth)/max(.40,depth*.085));
+   float w=.80/(1.+abs(sampleDepth-depth)/tolerance);
    result+=texture2D(tDiffuse,at).rgb*w;total+=w;
   }
   return result/total;
  }
 `;
-export function speedMotionNode(color,source,depth,amount,shutter,previous,inverse,nearFar){
+export function speedMotionNode(color,source,depth,amount,shutter,reprojection,nearFar,taps=4){
  const value=color.toVar();
  If(amount.greaterThan(.005),()=>{
   const size=vec2(textureSize(depth,0)),rawAt=at=>depth.load(ivec2(at.mul(size).floor().clamp(vec2(0),size.sub(1)))).r;
@@ -56,12 +60,12 @@ export function speedMotionNode(color,source,depth,amount,shutter,previous,inver
   const raw=rawAt(uv()).toVar(),distance=linear(raw).toVar(),radial=uv().sub(vec2(.5,.43));
   const edge=smoothstep(.13,.62,radial.mul(vec2(1,.82)).length()),weight=amount.mul(edge).mul(smoothstep(5,11,distance)).toVar();
   If(weight.greaterThan(.006),()=>{
-   const world=inverse.mul(vec4(uv().flipY().mul(2).sub(1),raw,1)).toVar(),before=previous.mul(world.div(world.w)).toVar();
+   const before=reprojection.mul(vec4(uv().flipY().mul(2).sub(1),raw,1)).toVar();
    const oldUV=before.xy.div(before.w.max(.001)).mul(.5).add(.5).flipY();
    const motion=uv().sub(oldUV).mul(shutter).clamp(-.036,.036).mul(weight).add(radial.mul(weight).mul(.013)).toVar();
    const sum=value.toVar(),total=float(1).toVar();
-   for(let i=1;i<=4;i++){
-    const at=uv().sub(motion.mul(i*.22)).clamp(0,1).toVar(),w=float(.80).div(linear(rawAt(at)).sub(distance).abs().div(distance.mul(.085).max(.40)).add(1));
+   for(let i=1;i<=taps;i++){
+    const at=uv().sub(motion.mul(i*.88/taps)).clamp(0,1).toVar(),w=float(.80).div(linear(rawAt(at)).sub(distance).abs().div(distance.mul(.085).max(.40)).add(1));
     sum.addAssign(source.sample(at).level(0).rgb.mul(w));total.addAssign(w);
    }
    value.assign(sum.div(total));

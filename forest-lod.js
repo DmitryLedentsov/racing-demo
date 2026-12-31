@@ -30,7 +30,7 @@ export function createForestTreeBatches(scene,trees,mobile=false,track=null,node
  const partCosts=trees.map(levels=>levels.map(parts=>parts.reduce((sum,p)=>{const count=p.sourceTriangles??(p.g.index?.count??p.g.attributes.position.count)/3;sum.all+=count;sum[p.crown?'crown':'bark']+=count;return sum;},{all:0,bark:0,crown:0})));
  const actualCosts=trees.map(levels=>levels.map(parts=>parts.reduce((sum,p)=>sum+(p.g.index?.count??p.g.attributes.position.count)/3,0)));
  const costs=partCosts.map(levels=>levels.map(p=>p.all));
- const beautyBudget=mobile?550000:850000;let shadowStats={triangles:0,trees:0,near:0,budget:0};
+ const beautyBudget=mobile?240000:850000;let shadowStats={triangles:0,trees:0,near:0,budget:0};
  // The local bounds are shared by every instance and include wind
  // extrema. Construct per-instance boxes once, as each tile enters.
  const boxes=track?.fixed?trees.map(levels=>levels.map(parts=>{
@@ -49,9 +49,9 @@ export function createForestTreeBatches(scene,trees,mobile=false,track=null,node
  const rankEye=new T.Vector3(),rankDirection=new T.Vector3(),currentDirection=new T.Vector3();let rankReady=false;
  const temp=new T.Matrix4(),sphere=new T.Sphere(),eye=new T.Vector3(),lastEye=new T.Vector3();let hasEye=false;
  function add(type,matrices,active=true){
-  const entries=[],bounds=new T.Box3();
+  const entries=[],bounds=new T.Box3(),origins=new T.Box3();
   for(let i=0;i<matrices.length;i+=16){
-   temp.fromArray(matrices,i);sphere.copy(shapes[type].sphere).applyMatrix4(temp);
+   temp.fromArray(matrices,i);origins.expandByPoint(sphere.center.setFromMatrixPosition(temp));sphere.copy(shapes[type].sphere).applyMatrix4(temp);
    const item={id:++seq,type,matrix:matrices.subarray(i,i+16),sphere:sphere.clone(),crown:shapes[type].crownCenter.clone().applyMatrix4(temp),crownWidth:shapes[type].crownWidth*Math.max(Math.hypot(matrices[i],matrices[i+2]),Math.hypot(matrices[i+8],matrices[i+10])),crownHeight:shapes[type].crownHeight*matrices[i+5],level:-1,roadDistance:track?track.roadInfo(matrices[i+12],matrices[i+14]).distance:0,shadowRoad:track?Math.min(track.roadInfo(matrices[i+12]-matrices[i+5]*.50,matrices[i+14]+matrices[i+5]*.26).distance,track.roadInfo(matrices[i+12]-matrices[i+5]*.96,matrices[i+14]+matrices[i+5]*.50).distance):0};
    item.jitter=.90+.20*(.5+.5*Math.sin(matrices[i+12]*19.17+matrices[i+14]*9.13));
    item.roadWeight=roadPriority(item.roadDistance);
@@ -59,7 +59,7 @@ export function createForestTreeBatches(scene,trees,mobile=false,track=null,node
    item.candidate={e:item,level:0,filter:'all',unlit:false,d:0,coverage:0,priority:0,actual:0};
    bounds.union(sphere.getBoundingBox(new T.Box3()));entries.push(item);
   }
-  const source={entries,bounds,active};sources.add(source);shadowDirty=true;rankReady=false;
+  const source={entries,bounds,origins,active};sources.add(source);shadowDirty=true;rankReady=false;
   const remove=()=>{sources.delete(source);shadowDirty=true;rankReady=false;};
   remove.activate=()=>{source.active=true;shadowDirty=true;rankReady=false;};return remove;
  }
@@ -210,12 +210,19 @@ export function createForestTreeBatches(scene,trees,mobile=false,track=null,node
   visible.length=0;
   for(const group of groups.values())group.list.length=0;
   stats={near:0,far:0,crowns:0,trunks:0,triangles:0,lod0:0,lod1:0,lod2:0,lod3:0,visibleTrees:0};
-  for(const source of sources){
+  const trunks=settings.mode==='noTrees';
+  const limit=trunks?80:(settings.distance+(softLOD?40:0))*(softLOD?1.05:1);
+  // The explicit noTrees mode still draws collision trunks near racers.
+  if(settings.distance>0||trunks)for(const source of sources){
    if(!source.active||!frustum.intersectsBox(source.bounds))continue;
+   if(!trunks){
+    const {min,max}=source.origins;
+    if(min.x>eye.x+limit||min.z>eye.z+limit||max.x<eye.x-limit||max.z<eye.z-limit)continue;
+   }
    for(const e of source.entries){
     if(!frustum.intersectsSphere(e.sphere))continue;
     const x=e.matrix[12],z=e.matrix[14],dx=x-eye.x,dz=z-eye.z,d=Math.sqrt(dx*dx+dz*dz);
-    const hidden=settings.mode==='noTrees'||settings.distance===0||d>(settings.distance+(softLOD?40:0))*(softLOD?1.05:1);
+    const hidden=trunks||d>limit;
     const safety=settings.mode==='noTrees'&&anchors.some(a=>Math.hypot(x-a.x,z-a.z)<80);
     if(hidden&&!safety)continue;
     const mode=settings.mode;
@@ -249,7 +256,7 @@ export function createForestTreeBatches(scene,trees,mobile=false,track=null,node
   }else{rankReady=false;for(const v of visible){v.priority=v.d;v.coverage=0;}}
   for(const v of visible){
    const e=v.e;
-   if(v.d<20&&e.roadDistance<10){v.level=0;v.priority=v.d*.45;}
+   if(v.d<(mobile?10:20)&&e.roadDistance<10){v.level=0;v.priority=v.d*.45;}
    if(e.priorityTick!==viewTick){e.priorityTick=viewTick;e.stablePriority=e.stablePriority===undefined||jump||e.lastSeen<viewTick-2?v.priority:T.MathUtils.lerp(e.stablePriority,v.priority,.16);}
    v.priority=e.stablePriority;
   }
@@ -273,11 +280,17 @@ export function createForestTreeBatches(scene,trees,mobile=false,track=null,node
   for(const tier of [2,1,0]){
    const limit=beautyBudget*(tier===2?.48:tier===1?.74:1);
    candidates.length=0;
-   for(const v of visible)if(v.level<=tier&&v.actual===tier+1)candidates.push(v);
-   candidates.sort((a,b)=>a.priority*(a.e.actualLevel<=tier?.76:1)-b.priority*(b.e.actualLevel<=tier?.76:1)||a.e.id-b.e.id);
+   // Skip sorting if every requested upgrade fits even before any
+   // negative cost differences. Selection order cannot affect that tier.
+   let upper=total;
+   for(const v of visible)if(v.level<=tier&&v.actual===tier+1){
+    v.delta=partCost(v.e,tier,v.filter)-partCost(v.e,v.actual,v.filter);
+    upper+=Math.max(0,v.delta);
+    candidates.push(v);
+   }
+   if(upper>limit)candidates.sort((a,b)=>a.priority*(a.e.actualLevel<=tier?.76:1)-b.priority*(b.e.actualLevel<=tier?.76:1)||a.e.id-b.e.id);
    for(const v of candidates){
-    const delta=partCost(v.e,tier,v.filter)-partCost(v.e,v.actual,v.filter);
-    if(total+delta<=limit){total+=delta;v.actual=tier;}
+    if(total+v.delta<=limit){total+=v.delta;v.actual=tier;}
    }
   }
   let transitionCount=0,transitionRemaining=Math.max(0,beautyBudget-total);
@@ -304,7 +317,7 @@ export function createForestTreeBatches(scene,trees,mobile=false,track=null,node
    if(tr&&viewClock-tr.start>=.24){e.transfer=null;tr=null;}
    // Fade only previously visible trees, and never initiate dozens of
    // expensive double draws at once. Offscreen/new trees simply use target LOD.
-   if(!jump&&track&&softLOD&&settings.mode==='adaptive'&&filter==='all'&&!unlit&&e.actualLevel!==undefined&&e.actualLevel!==level&&!tr&&e.lastSeen>=viewTick-1&&v.d<125&&v.coverage<.76&&activeTransitions<20&&partCost(e,e.actualLevel,filter)<=transitionRemaining){
+   if(!jump&&track&&softLOD&&settings.mode==='adaptive'&&filter==='all'&&!unlit&&e.actualLevel!==undefined&&e.actualLevel!==level&&!tr&&e.lastSeen>=viewTick-1&&v.d<125&&v.coverage<.76&&activeTransitions<(mobile?6:20)&&partCost(e,e.actualLevel,filter)<=transitionRemaining){
     tr=e.transfer={from:e.actualLevel,to:level,start:viewClock};activeTransitions++;
    }
    if(e.lastSeen<viewTick-1){e.transfer=null;tr=null;}

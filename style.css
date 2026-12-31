@@ -28,7 +28,7 @@ body:has(#perfHUD:not([hidden])) .tag{visibility:hidden}
  }
  #perfHUD small{grid-area:1/4;letter-spacing:0}
  #perfGraph{grid-area:1/3;height:16px;margin:0}
- #perfHUD div{grid-column:1/-1}
+ #perfHUD div:not(#perfGraph){grid-column:1/-1}
  #perfDraw{color:#ffbf91}
 }
 @media(max-width:660px){
@@ -117,3 +117,53 @@ body:has(#perfHUD:not([hidden])) .tag{visibility:hidden}
 #comparePanel p{color:#decab9;font-size:12px}
 #comparePanel button,#compareStart{font-weight:bold;background:#eb935d;color:#181313;border:0;border-radius:3px}
 #compareStart{margin:10px 0;width:100%}
+
+/* Native typography and controls are composited independently of the 3D canvas. */
+#panel{color-scheme:dark;scrollbar-width:thin;scrollbar-gutter:stable;touch-action:pan-y;background:#181315}
+#perfGraph,#raceMap{overflow:hidden;contain:layout paint}
+.hud-widget{display:block;width:100%;height:100%;image-rendering:auto;pointer-events:none}
+.rpm div{width:100%;transform:scaleX(0);transform-origin:left;transition:transform .08s}
+
+/* Keep frequent telemetry repaints local and leave the road unobscured. */
+#telemetry,#raceHUD{contain:layout}
+@media(pointer:coarse){
+ #hud{background:none}
+ #telemetry,#raceHUD,#radioHUD{text-shadow:0 1px 2px #000}
+ #valeDistance{left:50%;right:auto;transform:translateX(-50%);bottom:calc(max(16px,env(safe-area-inset-bottom)) + 80px);white-space:nowrap}
+}
+@media(pointer:coarse) and (max-height:460px){
+ header{padding:12px 15px}
+ .brand{font-size:22px}.brand small{margin-top:5px}
+ #raceHUD{top:56px;left:15px}
+ #settings{top:6px;right:10px}
+ #radioHUD{top:46px}
+ #telemetry{width:145px;right:15px}
+ .speed b{font-size:42px;letter-spacing:-4px}
+ .drive,#wheels{margin:5px 0}
+ #valeDistance{bottom:auto;top:14px}
+ #perfHUD:not([hidden]) ~ #valeDistance{display:none}
+}
+@media(pointer:coarse) and (max-height:365px){
+ #radioHUD{right:58px;top:6px;width:auto}
+ #radioHUD :is(.radio-top,#radioTitle,#radioArtist,#radioStatus){display:none}
+ #raceHUD{top:46px;width:144px}
+ #raceMap{width:clamp(54px,calc(100dvh - 260px),100px);height:auto;aspect-ratio:1}
+ #raceMessage,#raceFeed:empty{display:none}
+ #raceHUD:is([data-phase=lost],[data-phase=won]) #raceMessage{display:block}
+ #telemetry{bottom:82px}
+ #valeDistance{top:auto;bottom:86px}
+}
+
+#perfHUD{width:min(330px,calc(100vw - 83px));max-height:calc(100% - 22px);overflow:auto}
+#perfHot,#perfMemory{color:#ffbf91}
+#profileRec{position:absolute;top:8px;right:82px;background:#331219ed;color:#ff817a;font:700 12px monospace;padding:4px 7px;border-radius:4px}
+#profilerControls{border-block:1px solid #79524180;padding:5px 0 10px}
+.profileButtons{display:flex;gap:6px}
+#profilerControls button{flex:1;padding:6px 3px;font-size:12px}
+#profilerControls small{display:block;margin:6px 0}
+#profilerControls summary{cursor:pointer;color:#ffac72}
+#perfBreakdown,#perfResources,#perfStartup,#profileSummary{white-space:pre-line;overflow-wrap:anywhere;font:11px/1.5 monospace;margin-top:8px}
+@media(max-height:500px){
+ #perfHUD:not([hidden]){font-size:10px;line-height:1.2}
+ #perfHUD #perfRuntime,#perfHUD #perfStage{display:none}
+}
