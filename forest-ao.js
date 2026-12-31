@@ -13,15 +13,14 @@ varying vec2 vUv;
 uniform sampler2D depthMap;
 uniform mat4 invProjection,projection;
 uniform vec2 pixel;
-uniform int samples,algorithm;
+const int samples=NW_AO_SAMPLES,algorithm=NW_AO_ALGORITHM;
 ivec2 indexAt(vec2 p){ivec2 dim=textureSize(depthMap,0);return clamp(ivec2(floor(p*vec2(dim))),ivec2(0),dim-1);}
-vec3 point(vec2 p){
- ivec2 ij=indexAt(p);
- float d=texelFetch(depthMap,ij,0).r;
+vec3 unproject(ivec2 ij,float d){
  vec2 center=(vec2(ij)+.5)*pixel;
  vec4 q=invProjection*vec4(center*2.-1.,d*2.-1.,1.);
  return q.xyz/q.w;
 }
+vec3 point(vec2 p){ivec2 ij=indexAt(p);return unproject(ij,texelFetch(depthMap,ij,0).r);}
 float tap(vec3 p,vec3 n,vec2 q){
  vec3 v=point(q)-p;float l=length(v);
  // Radius/bias in metres, not in raw depth units. Reject coplanar and
@@ -29,10 +28,10 @@ float tap(vec3 p,vec3 n,vec2 q){
  return l>.025&&l<1.25?max(0.,dot(n,v/l)-.065)*pow(1.-l/1.25,1.3):0.;
 }
 void main(){
- float raw=texelFetch(depthMap,indexAt(vUv),0).r;
+ ivec2 ij=indexAt(vUv);float raw=texelFetch(depthMap,ij,0).r;
  if(raw>=.999999){gl_FragColor=vec4(1.);return;}
- vec2 center=(vec2(indexAt(vUv))+.5)*pixel;
- vec3 p=point(center);float farFade=1.-smoothstep(30.,75.,-p.z);
+ vec2 center=(vec2(ij)+.5)*pixel;
+ vec3 p=unproject(ij,raw);float farFade=1.-smoothstep(30.,75.,-p.z);
  if(farFade<=0.){gl_FragColor=vec4(1.);return;}
  vec3 ax=point(center+vec2(2.*pixel.x,0.))-p,bx=p-point(center-vec2(2.*pixel.x,0.));
  vec3 ay=point(center+vec2(0.,2.*pixel.y))-p,by=p-point(center-vec2(0.,2.*pixel.y));
@@ -41,7 +40,7 @@ void main(){
  if(n.z<0.)n=-n;
  vec2 radius=abs(vec2(projection[0][0],projection[1][1]))*.58/max(-p.z,.2);
  float occ=0.;
- for(int i=0;i<8;i++){if(i>=samples)break;
+ for(int i=0;i<samples;i++){
   float a=float(i)*6.2831853/float(samples)+.24;
   vec2 dir=vec2(cos(a),sin(a))*radius;
   if(algorithm==0){
@@ -90,11 +89,20 @@ export function createForestAO(renderer,camera){
  const webgpu=renderer.isWebGPURenderer===true,Target=webgpu?T.RenderTarget:T.WebGLRenderTarget;
  const target=new Target(1,1,{format:T.RedFormat,depthBuffer:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter});
  const u={depthMap:{value:null},invProjection:{value:new T.Matrix4()},projection:{value:new T.Matrix4()},pixel:{value:new T.Vector2()},samples:{value:4},algorithm:{value:0}};
- if(!webgpu)material=new T.ShaderMaterial({uniforms:u,depthTest:false,depthWrite:false,toneMapped:false,vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:glFragment});
+ if(!webgpu)material=new T.ShaderMaterial({uniforms:u,defines:{NW_AO_SAMPLES:4,NW_AO_ALGORITHM:0},depthTest:false,depthWrite:false,toneMapped:false,vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:glFragment});
  const quad=webgpu?new QuadMesh(material):new FullScreenQuad(material);
  function size(){const scale=level==='high'?.5:.25;target.setSize(Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale)));}
  return {get enabled(){return level!=='off';},get level(){return level;},get algorithm(){return method;},get dimensions(){return [target.width,target.height];},
-  setLevel(next,algo='ssao'){method=algo==='gtao'?'gtao':'ssao';if(level===next)return;level=next;if(next==='off')target.dispose();else size();},
+  setLevel(next,algo='ssao'){
+   method=algo==='gtao'?'gtao':'ssao';
+   if(!webgpu){
+    const samples=next==='high'?8:4,algorithm=method==='gtao'?1:0;
+    if(material.defines.NW_AO_SAMPLES!==samples||material.defines.NW_AO_ALGORITHM!==algorithm){
+     material.defines.NW_AO_SAMPLES=samples;material.defines.NW_AO_ALGORITHM=algorithm;material.needsUpdate=true;
+    }
+   }
+   if(level===next)return;level=next;if(next==='off')target.dispose();else size();
+  },
   setSize(w,h){width=w;height=h;if(level!=='off')size();},
   render(depth){
    if(level==='off'||!depth)return null;

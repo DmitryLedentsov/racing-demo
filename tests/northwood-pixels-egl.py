@@ -84,7 +84,12 @@ box=[corners[i]for q in [(0,1,2,3),(4,5,6,7),(0,4,7,3),(1,5,6,2),(3,2,6,7),(0,1,
 clear();mesh(solid,proj@view,plane+box);resolve()
 folder=Path(sys.argv[1]);ao_source=next(p.read_text() for p in folder.glob('*.frag') if 'Gentle indirect' in p.read_text())
 fullscreen='#version 300 es\nout vec2 vUv;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));vUv=p;gl_Position=vec4(p*2.-1.,0.,1.);}'
-ao=program(fullscreen,ao_source)
+ao_programs={}
+for algorithm in (0,1):
+    for level in (4,8):
+        source=re.sub(r'#define NW_AO_SAMPLES \d+',f'#define NW_AO_SAMPLES {level}',ao_source)
+        source=re.sub(r'#define NW_AO_ALGORITHM \d+',f'#define NW_AO_ALGORITHM {algorithm}',source)
+        ao_programs[algorithm,level]=program(fullscreen,source)
 def read_result(width=None,height=None):
     width=width or w//2;height=height or h//2
     out=np.empty((height,width,4),dtype=np.uint8)
@@ -92,12 +97,11 @@ def read_result(width=None,height=None):
 def screen(p):
     bindfb(FBO,output);viewport(0,0,w//2,h//2);disable(0x0B71);use(p);bindtex(TEX,depth)
 def ao_render(algorithm, level=8):
+    ao=ao_programs[algorithm,level]
     screen(ao)
     width,height=(w//2,h//2) if level==8 else (w//4,h//4)
     viewport(0,0,width,height)
     gl('Uniform1i',None,I,I)(uniform(ao,'depthMap'),0)
-    gl('Uniform1i',None,I,I)(uniform(ao,'samples'),level)
-    gl('Uniform1i',None,I,I)(uniform(ao,'algorithm'),algorithm)
     matrix(ao,'projection',proj);matrix(ao,'invProjection',np.linalg.inv(proj))
     gl('Uniform2f',None,I,F,F)(uniform(ao,'pixel'),1/w,1/h)
     draw(4,0,3);return read_result(width,height)

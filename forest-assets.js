@@ -1,8 +1,8 @@
-import {loadGroundLayers} from './forest-ground-layers.js';
+import {loadGroundLayers} from './forest-ground-layers.js?v=gpu2';
 import {parseForestETC2,textureMemoryEstimate} from './forest-textures.js';
 import * as T from 'three';
 import {MeshBasicNodeMaterial,MeshLambertNodeMaterial,MeshStandardNodeMaterial} from 'three/webgpu';
-import {vegetationState,decorateVegetation} from './forest-vegetation.js?v=api2';
+import {vegetationState,decorateVegetation} from './forest-vegetation.js?v=gpu2';
 const root=new URL('./assets/forest/',import.meta.url);
 const colorMaps=['gravel','mud','ground','verge','rocks','pine_bark','fir_bark','pine_foliage','fir_foliage','fern'];
 const pineRoot=new URL('./assets/vale/pines/',import.meta.url);
@@ -15,8 +15,10 @@ export async function loadForestAssets(mobile=false,renderer=null,compression='a
  const treeManifest=pines?pines[0]:manifest,treeBytes=pines?pines[1]:bytes;
  const billboards=treeManifest.trees.map(t=>t.name+'_billboard');
  const textures={},textureLoads=[];
- const etcNames=new Set(['gravel','mud','ground','verge','rocks','pine_bark','fir_bark']);
- const canETC=compression!=='off'&&mobile&&renderer&&(renderer.isWebGPURenderer?renderer.hasFeature('texture-compression-etc2'):renderer.extensions.has('WEBGL_compressed_texture_etc'));
+ // Desktop compression is explicit. The archive contains only mobile-sized
+ // ETC2 gravel/mud, so retain their original full-size desktop textures.
+ const etcNames=new Set(['ground','verge','rocks','pine_bark','fir_bark',...(mobile?['gravel','mud']:[])]);
+ const canETC=compression!=='off'&&(mobile||compression==='etc2')&&renderer&&(renderer.isWebGPURenderer?renderer.hasFeature('texture-compression-etc2'):renderer.extensions.has('WEBGL_compressed_texture_etc'));
  const loader=new T.TextureLoader();
  const names=[...colorMaps,...dataMaps].filter(name=>!pines||!name.startsWith('pine_')&&!name.startsWith('fir_'));
  if(pines)names.push('ponderosa_bark','ponderosa_bark_normal','ponderosa_foliage');
@@ -59,6 +61,7 @@ export function buildForestModels(asset,nodeMaterials){
    m=new Standard({...options,normalMap:normal,normalScale:new T.Vector2(.75,.75),roughness:.96,metalness:0,envMapIntensity:.22});
   }else m=new Lambert({...options,color:key==='ponderosa_foliage'?0xf0f1e4:0xffffff});
   if(key!=='rock')decorateVegetation(m,state,nodeMaterials,{leaf:cutout&&!isBillboard,grass:key==='fern',fern:key==='fern',billboard:isBillboard,tree:key!=='fern'});
+  else if(!nodeMaterials)m.userData.depthPrepass='solid';
   m.name='Forest: '+key;materials.set(key,m);
   const basic=new Basic({...options,color:0xb8c9bc});unlitMaterials.set(key,basic);
   return m;

@@ -1,14 +1,14 @@
-import {createVolumeRenderer} from './volume-render.js?v=volume-half1';
-import {createSpeedMotion} from './speed-motion.js';
-import {createForestAO} from './forest-ao.js';
+import {createVolumeRenderer} from './volume-render.js?v=gpu2';
+import {createSpeedMotion} from './speed-motion.js?v=gpu2';
+import {createForestAO} from './forest-ao.js?v=gpu2';
 import {renderSize} from './render-resolution.js';
-import {createVehicleAO} from './vehicle-ao.js?v=wg1';
+import {createVehicleAO} from './vehicle-ao.js?v=gpu2';
 import * as T from 'three';
 import {QuadMesh} from 'three/webgpu';
-import {SceneAA} from './scene-aa.js?v=taa-reuse1';
-import {RoadBloom} from './bloom.js?v=wg1';
-import {RoadOptics,LOOKS} from './optics.js?v=wg1';
-import {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js?v=volume-half1';
+import {SceneAA} from './scene-aa.js?v=gpu2';
+import {RoadBloom} from './bloom.js?v=gpu2';
+import {RoadOptics,LOOKS} from './optics.js?v=gpu2';
+import {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js?v=gpu2';
 
 export function createNodeGraphics(renderer,scene,camera,setWorldStyle){
  // The final graph already encodes ACES and sRGB; disable automatic output conversion.

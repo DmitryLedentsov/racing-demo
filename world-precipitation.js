@@ -23,29 +23,55 @@ function makeAtlas(){
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
 export function createWorldPrecipitation(scene,air,{random=Math.random,capacity=MAX_PRECIPITATION,nodeMaterials=false}={}){
  const field=createPrecipitationField(air,{random,capacity});
- const position=new Float32Array(capacity*12),color=new Float32Array(capacity*16),uv=new Float32Array(capacity*8);
- const index=new Uint16Array(capacity*6),g=new T.BufferGeometry();
+ const colorSize=nodeMaterials?4:1,colorAttribute=nodeMaterials?'color':'precipitationAlpha';
+ const position=new Float32Array(capacity*12),color=new Float32Array(capacity*4*colorSize),uv=new Float32Array(capacity*8),tint=new T.Vector3();
+ const index=new Uint16Array(capacity*6);
  for(let i=0;i<capacity;i++){
   const k=i*4;index.set([k,k+1,k+2,k,k+2,k+3],i*6);
  }
- g.setIndex(new T.BufferAttribute(index,1));
- const pa=new T.BufferAttribute(position,3).setUsage(nodeMaterials?T.StaticDrawUsage:T.DynamicDrawUsage),ca=new T.BufferAttribute(color,4).setUsage(nodeMaterials?T.StaticDrawUsage:T.DynamicDrawUsage);
- const ua=new T.BufferAttribute(uv,2);g.setAttribute('position',pa);g.setAttribute('color',ca);g.setAttribute('uv',ua);
- const map=makeAtlas(),mat=new T.MeshBasicMaterial({map,vertexColors:true,transparent:true,opacity:1,depthTest:true,depthWrite:false,alphaTest:.008,side:T.DoubleSide});
- const mesh=new T.Mesh(g,mat);mesh.name='World precipitation';mesh.frustumCulled=false;mesh.visible=false;
- mesh.layers.set(2);scene.add(mesh);g.setDrawRange(0,0);
+ const ia=new T.BufferAttribute(index,1),ua=new T.BufferAttribute(uv,2);
+ // The complete visible prefix is rewritten every frame. Three separate
+ // WebGL buffers let the driver consume older frames while we refill another.
+ // All slots read the same CPU arrays; the indices and sprite UVs are shared.
+ // WebGL retains its usual implicit synchronization if the GPU falls behind.
+ const geometries=Array.from({length:nodeMaterials?1:3},()=>{
+  const g=new T.BufferGeometry(),usage=nodeMaterials?T.StaticDrawUsage:T.StreamDrawUsage;
+  g.setIndex(ia);g.setAttribute('uv',ua);
+  g.setAttribute('position',new T.BufferAttribute(position,3).setUsage(usage));
+  g.setAttribute(colorAttribute,new T.BufferAttribute(color,colorSize).setUsage(usage));
+  g.setDrawRange(0,0);return g;
+ });
+ let slot=0;
+ const map=makeAtlas(),mat=new T.MeshBasicMaterial({map,vertexColors:nodeMaterials,transparent:true,opacity:1,depthTest:true,depthWrite:false,alphaTest:.008,side:T.DoubleSide});
+ if(!nodeMaterials){
+  // Every drop has the same RGB for its weather mode. Keep the original
+  // varying and fragment path, but supply RGB once and stream only alpha.
+  mat.defines={USE_COLOR_ALPHA:1};
+  mat.onBeforeCompile=shader=>{
+   shader.uniforms.precipitationRGB={value:tint};
+   shader.vertexShader=shader.vertexShader.replace('#include <color_pars_vertex>','#include <color_pars_vertex>\nattribute float precipitationAlpha;uniform vec3 precipitationRGB;')
+    .replace('#include <color_vertex>','vColor=vec4(precipitationRGB,precipitationAlpha);');
+  };
+ }
+ const mesh=new T.Mesh(geometries[slot],mat);mesh.name='World precipitation';mesh.frustumCulled=false;mesh.visible=false;
+ mesh.layers.set(2);scene.add(mesh);
  let lastSnow=null,visible=0;
  function set(mode,amount,density,enabled){
   field.set(mode,amount,density,enabled);
   if(lastSnow!==field.snow){
    // Half-texel inset prevents interpolation into the neighbouring sprite.
    const u0=field.snow?65/128:1/128,u1=field.snow?127/128:63/128;
-   for(let i=0;i<capacity;i++)uv.set([u0,0,u1,0,u1,1,u0,1],i*8);
+   const r=field.snow?.80:.55,gr=field.snow?.87:.65,b=field.snow?.98:.78;
+   tint.set(r,gr,b);
+   for(let i=0;i<capacity;i++){
+    uv.set([u0,0,u1,0,u1,1,u0,1],i*8);
+    if(nodeMaterials)for(let j=0;j<4;j++){const c=i*16+j*4;color[c]=r;color[c+1]=gr;color[c+2]=b;}
+   }
    ua.needsUpdate=true;lastSnow=field.snow;
   }
-  if(!field.wanted){mesh.visible=false;visible=0;g.setDrawRange(0,0);}
+  if(!field.wanted){mesh.visible=false;visible=0;mesh.geometry.setDrawRange(0,0);}
  }
- function reset(){field.reset();mesh.visible=false;visible=0;g.setDrawRange(0,0);}
+ function reset(){field.reset();mesh.visible=false;visible=0;mesh.geometry.setDrawRange(0,0);}
  function update(dt,camera){
   if(!field.wanted){mesh.visible=false;return;}
   camera.updateMatrixWorld();const m=camera.matrixWorld.elements,eye={x:m[12],y:m[13],z:m[14]};
@@ -92,12 +118,21 @@ export function createWorldPrecipitation(scene,air,{random=Math.random,capacity=
    position[o+3]=bx+sx;position[o+4]=by+sy;position[o+5]=bz+sz;
    position[o+6]=bx+tx+sx;position[o+7]=by+ty+sy;position[o+8]=bz+tz+sz;
    position[o+9]=bx+tx-sx;position[o+10]=by+ty-sy;position[o+11]=bz+tz-sz;
-   const alpha=fade*(snow?.78:.51),r=snow?.80:.55,gr=snow?.87:.65,b=snow?.98:.78;
-   for(let j=0;j<4;j++){const c=visible*16+j*4;color[c]=r;color[c+1]=gr;color[c+2]=b;color[c+3]=alpha;}
+   const alpha=fade*(snow?.78:.51);
+   if(nodeMaterials)for(let j=0;j<4;j++)color[visible*16+j*4+3]=alpha;
+   else color.fill(alpha,visible*4,visible*4+4);
    visible++;
   }
-  g.setDrawRange(0,visible*6);mesh.visible=visible>0;
-  if(visible){pa.clearUpdateRanges();ca.clearUpdateRanges();pa.addUpdateRange(0,visible*12);ca.addUpdateRange(0,visible*16);pa.needsUpdate=ca.needsUpdate=true;}
+  if(visible){
+   slot=(slot+1)%geometries.length;
+   const next=geometries[slot];
+   // Preserve the original mesh's transparent sort position across slots.
+   next.boundingSphere=mesh.geometry.boundingSphere;
+   mesh.geometry=next;
+   const pa=next.attributes.position,ca=next.attributes[colorAttribute];
+   pa.clearUpdateRanges();ca.clearUpdateRanges();pa.addUpdateRange(0,visible*12);ca.addUpdateRange(0,visible*4*colorSize);pa.needsUpdate=ca.needsUpdate=true;
+  }
+  mesh.geometry.setDrawRange(0,visible*6);mesh.visible=visible>0;
  }
- return {set,reset,update,field,mesh,get visibleCount(){return visible;},dispose(){mesh.removeFromParent();mesh.dispatchEvent({type:'dispose'});g.dispose();mat.dispose();map.dispose();}};
+ return {set,reset,update,field,mesh,get visibleCount(){return visible;},dispose(){mesh.removeFromParent();mesh.dispatchEvent({type:'dispose'});for(const g of geometries)g.dispose();mat.dispose();map.dispose();}};
 }

@@ -7,18 +7,21 @@ export function createValeVisibility(){
  const tiles=new Array(684),eye=new T.Vector3(),position=new T.Vector3();
  // Positive / negative generation numbers encode hidden / visible.
  const cache=new WeakMap();
- let active=false,loaded=0,generation=0;
+ let active=false,loaded=0,generation=0,lastRevision;
  function tile(x,z){
   return x>=-3&&x<3&&z>=-3&&z<111?tiles[(z+3)*6+x+3]:null;
  }
- function begin(camera,chunks){
+ function begin(camera,chunks,revision){
   if(!camera.isPerspectiveCamera||camera.near>.5){active=false;return;}
   const m=camera.projectionMatrix.elements;
   if(camera.near*Math.hypot(1,(1+Math.abs(m[8]))/m[0],(1+Math.abs(m[9]))/m[5])>.6){active=false;return;}
   position.setFromMatrixPosition(camera.matrixWorld);
   position.set(Math.floor(position.x)+.5,Math.floor(position.y*2)*.5+.25,Math.floor(position.z)+.5);
-  let changed=loaded!==chunks.size;
-  if(!changed)for(const c of chunks.values())if(tile(c.tx,c.tz)!==c.grid){changed=true;break;}
+  // Streamed heightfields are immutable. The district can supply a revision
+  // so a stationary camera need not walk all resident tiles each pass.
+  let changed=loaded!==chunks.size||revision!==lastRevision;
+  if(revision===undefined&&!changed)for(const c of chunks.values())if(tile(c.tx,c.tz)!==c.grid){changed=true;break;}
+  lastRevision=revision;
   if(!changed&&eye.equals(position)&&active)return;
   active=false;eye.copy(position);generation++;
   if(changed){tiles.fill(null);for(const c of chunks.values())tiles[(c.tz+3)*6+c.tx+3]=c.grid;loaded=chunks.size;}
@@ -68,12 +71,12 @@ export function createValeVisibility(){
  }
  function hidden(box){
   if(!active)return false;
-  const previous=cache.get(box);
+  const previous=lastRevision===undefined?undefined:cache.get(box);
   if(previous===generation||previous===-generation)return previous>0;
   const {min:a,max:b}=box;
-  if(a.x<=xmin||b.x>=xmax||a.z<=zmin||b.z>=zmax)return false;
+  if(a.x<=xmin||b.x>=xmax||a.z<=zmin||b.z>=zmax){if(lastRevision!==undefined)cache.set(box,-generation);return false;}
   const result=blocked(true,eye.z,eye.x,a.z,b.z,a.x,b.x,b.y)||blocked(false,eye.x,eye.z,a.x,b.x,a.z,b.z,b.y);
-  cache.set(box,result?generation:-generation);return result;
+  if(lastRevision!==undefined)cache.set(box,result?generation:-generation);return result;
  }
  return {begin,hidden};
 }

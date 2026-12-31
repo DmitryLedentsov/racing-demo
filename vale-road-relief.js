@@ -1,4 +1,4 @@
-import {markDirty,uploadRanges} from './upload-ranges.js';
+import {markDirty,uploadRanges} from './upload-ranges.js?v=gpu2';
 import * as T from 'three';
 import {SEG,TILE} from './rural-data.js';
 import {SUB} from './vale-road-mesh.js';

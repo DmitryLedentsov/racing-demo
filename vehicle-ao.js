@@ -29,16 +29,17 @@ export function createVehicleAO(renderer,scene,camera){
   changed.push(o);masks.push(o.layers.mask);o.layers.enable(3);
  }
  const uniforms={depthMap:{value:full.depthTexture},directions:{value:kernel(8,false)},spiral:{value:kernel(AO_SAMPLES,true)},invProjection:{value:new T.Matrix4()},projection:{value:new T.Matrix4()},gtao:{value:true},pixel:{value:new T.Vector2(1,1)}};
- const glMaterial=webgpu?null:new T.ShaderMaterial({vertexShader,uniforms,side:T.DoubleSide,toneMapped:false,fragmentShader:`
+ const glMaterial=webgpu?null:new T.ShaderMaterial({vertexShader,uniforms,defines:{NS_GTAO:1},side:T.DoubleSide,toneMapped:false,fragmentShader:`
  uniform vec2 directions[8],spiral[32];
- uniform sampler2D depthMap;uniform mat4 invProjection,projection;uniform bool gtao;uniform vec2 pixel;
+ uniform sampler2D depthMap;uniform mat4 invProjection,projection;uniform vec2 pixel;const bool gtao=NS_GTAO==1;
  vec3 point(vec2 p,float d){vec4 q=invProjection*vec4(p*2.-1.,d*2.-1.,1.);return q.xyz/q.w;}
  vec3 at(vec2 p){return point(p,texture2D(depthMap,p).r);}
  void main(){
  vec2 vUv=gl_FragCoord.xy*pixel;
  float d=texture2D(depthMap,vUv).r,r=gl_FragCoord.z;
- if(r>=.999999||abs(point(vUv,r).z-point(vUv,d).z)>.025){gl_FragColor=vec4(1.,0.,0.,1.);return;}
- vec3 p=point(vUv,d);vec2 texel=pixel;
+ vec3 p=point(vUv,d);
+ if(r>=.999999||abs(point(vUv,r).z-p.z)>.025){gl_FragColor=vec4(1.,0.,0.,1.);return;}
+ vec2 texel=pixel;
  vec3 dx=at(vUv+vec2(texel.x,0.))-p,dy=at(vUv+vec2(0.,texel.y))-p;
  vec3 dx2=p-at(vUv-vec2(texel.x,0.)),dy2=p-at(vUv-vec2(0.,texel.y));
  if(abs(dx2.z)<abs(dx.z))dx=dx2;if(abs(dy2.z)<abs(dy.z))dy=dy2;
@@ -110,6 +111,9 @@ export function createVehicleAO(renderer,scene,camera){
  return {
   get texture(){return ao.texture;},
   get enabled(){return scope!=='off'&&roots.length>0;},
-  setSize:resize,render,setVehicles(v){roots=v;},setMode(a,s){algorithm=a;scope=s;}
+  setSize:resize,render,setVehicles(v){roots=v;},setMode(a,s){
+   if(glMaterial&&algorithm!==a){glMaterial.defines.NS_GTAO=a==='gtao'?1:0;glMaterial.needsUpdate=true;}
+   algorithm=a;scope=s;
+  }
  };
 }

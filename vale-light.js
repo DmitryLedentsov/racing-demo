@@ -305,28 +305,70 @@ export async function loadValeProbes(renderer,bake){
  }
  bake.stats.reflections='offline';return probeSelector(maps,bake);
 }
-function readProbe(renderer,map,size){
- const levels=Math.log2(size)-2,data=new Uint16Array(probeLength(size,levels));
- const previous=renderer.getRenderTarget(),gl=renderer.getContext();
- const first=Math.log2(map.width/size);let offset=0,nonzero=0,bad=0;
- try{
+export async function readProbePixels(renderer,map,size,levels){
+ const gl=renderer.getContext(),values=new Float32Array(probeLength(size,levels));
+ const previous=renderer.getRenderTarget(),cubeFace=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();
+ const first=Math.log2(map.width/size);
+ function readFaces(packed){
+  let offset=0;
   for(let level=0;level<levels;level++){
-   const width=size>>level,values=new Float32Array(width*width*4);
+   const width=size>>level,count=width*width*4;
    for(let face=0;face<6;face++){
-    // Loaded cubemaps use the opposite X convention to render targets.
-    // Reflect X by swapping the two X faces and mirroring each row.
     renderer.setRenderTarget(map,face<2?1-face:face,first+level);
-    gl.readPixels(0,0,width,width,gl.RGBA,gl.FLOAT,values);
-    const error=gl.getError();if(error!==gl.NO_ERROR)throw Error('HDR probe readback '+error);
+    gl.readPixels(0,0,width,width,gl.RGBA,gl.FLOAT,packed?offset*4:values.subarray(offset,offset+count));
+    offset+=count;
+   }
+  }
+  const error=gl.getError();if(error!==gl.NO_ERROR)throw Error('HDR probe readback '+error);
+ }
+ const buffer=gl.createBuffer();let fence=null;
+ try{
+  if(!buffer)throw Error('Unable to allocate pixel pack buffer');
+  const binding=gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING);
+  try{
+   gl.bindBuffer(gl.PIXEL_PACK_BUFFER,buffer);
+   gl.bufferData(gl.PIXEL_PACK_BUFFER,values.byteLength,gl.STREAM_READ);
+   readFaces(true);
+   fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+   if(!fence)throw Error('Unable to create readback fence');
+   gl.flush();
+  }finally{gl.bindBuffer(gl.PIXEL_PACK_BUFFER,binding);renderer.setRenderTarget(previous,cubeFace,mip);}
+  let status;
+  while((status=gl.clientWaitSync(fence,0,0))===gl.TIMEOUT_EXPIRED)await new Promise(resolve=>setTimeout(resolve,4));
+  if(status===gl.WAIT_FAILED)throw Error('HDR probe readback fence failed');
+  const current=gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING);
+  try{
+   gl.bindBuffer(gl.PIXEL_PACK_BUFFER,buffer);gl.getBufferSubData(gl.PIXEL_PACK_BUFFER,0,values);
+   const error=gl.getError();if(error!==gl.NO_ERROR)throw Error('HDR probe buffer transfer '+error);
+  }
+  finally{gl.bindBuffer(gl.PIXEL_PACK_BUFFER,current);}
+ }catch(error){
+  if(gl.isContextLost())throw error;
+  // Keep the original FLOAT readback for drivers with incomplete PBO support.
+  const binding=gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING);
+  try{gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);readFaces(false);}
+  finally{gl.bindBuffer(gl.PIXEL_PACK_BUFFER,binding);renderer.setRenderTarget(previous,cubeFace,mip);}
+ }finally{if(fence)gl.deleteSync(fence);if(buffer)gl.deleteBuffer(buffer);}
+ return values;
+}
+async function readProbe(renderer,map,size){
+ const levels=Math.log2(size)-2,data=new Uint16Array(probeLength(size,levels));
+ const values=await readProbePixels(renderer,map,size,levels);
+ let offset=0,nonzero=0,bad=0;
+ for(let level=0;level<levels;level++){
+  const width=size>>level,faceSize=width*width*4;
+  for(let face=0;face<6;face++){
+    // Loaded cubemaps use the opposite X convention to render targets.
+    // The readback swaps the two X faces; mirror each row here.
+    const faceStart=offset;
     for(let y=0;y<width;y++)for(let x=0;x<width;x++)for(let c=0;c<4;c++){
-     let value=values[(y*width+width-1-x)*4+c];
+     let value=values[faceStart+(y*width+width-1-x)*4+c];
      if(!Number.isFinite(value)){value=0;bad++;}
      if(value>0&&c!==3)nonzero++;
      data[offset++]=T.DataUtils.toHalfFloat(T.MathUtils.clamp(value,0,64));
     }
-   }
   }
- }finally{renderer.setRenderTarget(previous);}
+ }
  if(!nonzero||bad>data.length*.01)throw Error('Invalid HDR reflection capture');
  return probeTexture(size,levels,data);
 }
@@ -366,7 +408,7 @@ export async function valeProbes(renderer,scene,district,track,bake){
    const target=captureSceneHDR(renderer,scene,eye,bake.stats.probeSize);
    try{
     const map=generator.fromCubemap(target.texture);
-    try{maps.push(webgpu?await readNodeProbe(renderer,map,bake.stats.probeSize):readProbe(renderer,map,bake.stats.probeSize));}finally{map.dispose();}
+    try{maps.push(await (webgpu?readNodeProbe(renderer,map,bake.stats.probeSize):readProbe(renderer,map,bake.stats.probeSize)));}finally{map.dispose();}
    }finally{target.dispose();}
   }
   for(const map of maps){

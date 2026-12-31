@@ -2,7 +2,7 @@ import * as T from 'three';
 import {MeshBasicNodeMaterial,QuadMesh} from 'three/webgpu';
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 import {uniform,uniformTexture,texture,textureSize,uv,vec2,vec3,vec4,float,ivec2,Loop,Fn,If,smoothstep,mix,screenCoordinate} from 'three/tsl';
-import {updateVolume,volumeGLSL} from './volumetric-preview.js?v=volume-half1';
+import {updateVolume,volumeGLSL} from './volumetric-preview.js?v=gpu2';
 
 // Scatter and extinction are independent of the beauty color. Integrate them
 // once at half resolution, then use scene depth to reconstruct silhouettes.

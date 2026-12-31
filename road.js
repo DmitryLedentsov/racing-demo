@@ -1,12 +1,12 @@
 import {createForestEnvironment,setForestHeightFog} from './forest-environment.js';
-import {decorateVegetation} from './forest-vegetation.js?v=api2';
-import {buildForestModels} from './forest-assets.js?v=profiler1';
-import {createForestTreeBatches} from './forest-lod.js?v=arc1';
-import {createForestTerrain,createForestSky,terrainQualityState} from './forest-material.js?v=arc1';
+import {decorateVegetation} from './forest-vegetation.js?v=gpu2';
+import {buildForestModels} from './forest-assets.js?v=gpu2';
+import {createForestTreeBatches} from './forest-lod.js?v=gpu2';
+import {createForestTerrain,createForestSky,terrainQualityState} from './forest-material.js?v=gpu2';
 import {retireRenderObject} from './render-retirement.js';
 import {terrainNodeMaterial} from './terrain-node-material.js?v=drive3';
 import {RetroLambertNodeMaterial,retroStandardNodeMaterial} from './retro-node-materials.js?v=wg1';
-import {createTerrainLOD} from './terrain-lod.js?v=wgperf1';
+import {createTerrainLOD} from './terrain-lod.js?v=gpu2';
 import {QuadMesh,MeshLambertNodeMaterial,MeshStandardNodeMaterial} from 'three/webgpu';
 import {cloudFieldNodeMaterial,skyNodeMaterial} from './sky-materials.js?v=drive2';
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
@@ -16,12 +16,13 @@ import * as T from 'three';
 import {createRoadPhysics} from './road-physics.js?v=rain2';
 import {pixelMaterial,setClean} from './world-shaders.js?v=native1';
 import {grassCardSize,grassCards,grassBlades,grassPlacementRows} from './vale-grass.js?v=grass2';
-import {valeDebrisLists} from './vale-debris.js?v=geometry1';
+import {valeDebrisLists} from './vale-debris.js?v=gpu2';
 import {buildValeRoad} from './vale-road-mesh.js';
-import {installValeRoad,valeRoadRelief,createValeRutField,applyValeRut,restoreValeRuts,flushValeRuts,VALE_RUT_TILE} from './vale-road-relief.js?v=arc1';
-import {prepareValeGeometry} from './vale-geometry.js?v=api2';
-import {createValeVisibility} from './vale-visibility.js?v=arc1';
-import {createSceneryBatches} from './scenery-batches.js?v=arc1';
+import {installValeRoad,valeRoadRelief,createValeRutField,applyValeRut,restoreValeRuts,flushValeRuts,VALE_RUT_TILE} from './vale-road-relief.js?v=gpu2';
+import {prepareValeGeometry} from './vale-geometry.js?v=gpu2';
+import {createStaticMultiDraw} from './static-multidraw.js?v=gpu2';
+import {createValeVisibility} from './vale-visibility.js?v=gpu2';
+import {createSceneryBatches} from './scenery-batches.js?v=gpu2';
 import {meshData,images} from './assets/rural-environment-v1.js';
 
 const TAU=Math.PI*2;
@@ -161,7 +162,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
  const groundMat=forest?createForestTerrain(forestAsset.textures,track.weather,nodeMaterials,forestAsset.mobile,terrainQuality):nodeMaterials?terrainNodeMaterial(tex,track.weather):terrainMaterial(tex,sceneryMaterial,track.weather);
  if(nodeMaterials&&!forest)worldMaterials.push(groundMat);
  const Standard=nodeMaterials?retroStandardNodeMaterial:(p)=>new T.MeshStandardMaterial(p);
- const scenery=createSceneryBatches(scene,forest?track:null,nodeMaterials);
+ const scenery=createSceneryBatches(scene,forest?track:null,nodeMaterials),multiDraw=createStaticMultiDraw(scene);
  const visibility=track.fixed?createValeVisibility():null;
  let markers=[];
  // Three updates camera matrices before this hook, including in review mode.
@@ -176,11 +177,12 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
   const cullStart=performance.now();cullFrame=frame;lastView.copy(camera.matrixWorld);lastProjection.copy(camera.projectionMatrix);
   const profile=_renderer.renderProbe?.enabled;
   const anchors=Array.from(activePositions());
-  visibility?.begin(camera,chunks);
+  visibility?.begin(camera,chunks,chunkRevision);
   const frustum=scenery.update(camera,anchors,visibility);
   const sceneryEnd=profile?performance.now():0;
   forestTrees?.update(camera,frustum,anchors,visibility);
   for(const {group,box} of markers)group.visible=frustum.intersectsBox(box)&&!visibility?.hidden(box);
+  multiDraw.update(_renderer);
   eye.setFromMatrixPosition(camera.matrixWorld);
   const treesEnd=profile?performance.now():0;
   let terrainBytes=0,rutBytes=0;
@@ -296,6 +298,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
   terrainQuality.detail=q.ground==='high'?1:q.ground==='low'?.4:0;
   terrainQuality.wetReflections=q.reflections==='high'?1:q.reflections==='low'?.6:0;
   terrainQuality.shadowStrength=bake?-.5:q.shadows==='off'?0:1;
+  groundMat.userData.specializeTerrain?.();
   forestTrees.setQuality(bake?'off':q.shadows,q.distanceFade==='on');
   distant.visible=q.distanceFade==='on'&&forestTrees.treeSettings.distance>0&&forestTrees.treeSettings.mode!=='noTrees';
   state.billboardDistance=state.treeDistance+(state.treeDistance&&state.fade?40:0);
@@ -357,7 +360,8 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
   switchOwnership(false);
  }
  function* activePositions(){for(const entry of racers)if(entry.active)yield entry.vehicle.current.p;}
- const chunks=new Map();
+ const chunks=new Map();let chunkRevision=0;
+ const staticMatrices=()=>{};
  function updateRut(i,j,x,z){
   const chunk=chunks.get(i+','+j);
   if(chunk)applyValeRut(chunk.terrain,i,j,rutField,x,z);
@@ -428,7 +432,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
   yield;
   for(const [x,y,z,length,angle] of roofs){
    const m=new T.Mesh(box,roof);m.scale.set(3.05,.17,length);
-   m.position.set(x,y,z);m.rotation.z=angle;group.add(m);
+   m.position.set(x,y,z);m.rotation.z=angle;m.userData.staticMultiDraw=true;group.add(m);
   }
   for(const args of signs){sign(group,posts,...args);yield;}
   const sources=[],cells=new Map(),treeCells=new Map(),forestSources=[];
@@ -468,6 +472,9 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
   for(let i=0;i<lists.length;i++){yield* batch(propsParts[i],lists[i],sources,propCells);yield;}
   group.updateMatrixWorld(true);
   group.traverse(o=>{o.matrixAutoUpdate=o.matrixWorldAutoUpdate=false;});
+  // Every descendant has already been frozen in world space. Three still
+  // walks frozen descendants on a forced scene update, so stop at this root.
+  group.updateMatrixWorld=staticMatrices;
   for(const source of sources)source.userData.committed=true;
   for(const handle of forestSources)handle.activate();
   // Contacts may change or be reset while the generator is suspended.
@@ -477,13 +484,14 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
    applyValeRut(g,tx,tz,rutField,i,j-1);applyValeRut(g,tx,tz,rutField,i,j+1);
   });
   scene.add(group);
+  for(const o of group.children)if(o.userData.staticMultiDraw)multiDraw.add(o);
   const chunk={group,ground,terrain:g,updateTerrain,lights:localLights,tx,tz,detail,sources,forestSources,positions:p,grid,props};
-  chunks.set(key,chunk);
+  chunks.set(key,chunk);chunkRevision++;
   if(!remote)install(key,chunk);
  }
  function* removeChunk(key,c){
   if(cachedTile===c)cachedTile=null;
-  chunks.delete(key);
+  chunks.delete(key);chunkRevision++;
   scene.remove(c.group);
   for(const remove of c.forestSources)remove();
   for(const source of c.sources)retireRenderObject(source);
@@ -665,7 +673,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
  }
  function updateLights(p,replan=true){if(replan)plan(p.z,p.x,true);refreshDetail(p.x,p.z);dome.position.copy(p);distant.position.set(p.x,forest?p.y:0,p.z);if(!lights.length)return;const a=[...chunks.values()].flatMap(c=>c.lights).sort((a,b)=>(a.x-p.x)**2+(a.z-p.z)**2-((b.x-p.x)**2+(b.z-p.z)**2));lights.forEach((l,i)=>{if(!a[i]){l.intensity=0;return;}l.position.set(a[i].x,a[i].y,a[i].z);l.intensity=83;});}
  const readyAtSpawn=asyncStartup?warmup():stream(track.spawn.z,track.spawn.x);
- return {readyAtSpawn,mapId:track.mapId,reflectionTrees:models?.trees,beginRenderFrame,setMarkers(value){markers=value;},keyLight:sun,setForestQuality,setForestDebug(mode){if(forest)terrainQuality.debug=mode==='shadow'?2:0;},
+ return {readyAtSpawn,mapId:track.mapId,reflectionTrees:models?.trees,beginRenderFrame,setMarkers(value){markers=value;for(const {group} of markers)for(const o of group.children)if(o.userData.staticMultiDraw)multiDraw.add(o);},multiDraw,keyLight:sun,setForestQuality,setForestDebug(mode){if(forest)terrainQuality.debug=mode==='shadow'?2:0;},
   setValeProbe(texture,reflections=true){
    if(!bake)return;
    // Use the prefiltered sector environment for all static PBR materials,

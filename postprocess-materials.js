@@ -1,5 +1,5 @@
-import {compositeVolumeNode} from './volume-render.js?v=volume-half1';
-import {speedMotionNode} from './speed-motion.js';
+import {compositeVolumeNode} from './volume-render.js?v=gpu2';
+import {speedMotionNode} from './speed-motion.js?v=gpu2';
 import {WATER_IOR,WATER_F0,LENS_BEND,LENS_REFLECT,LENS_ENV_MIX,LENS_BLUR} from './lens-optics.js';
 import {Vector2,Vector3,Matrix4,DataTexture} from 'three';
 import {MeshBasicNodeMaterial} from 'three/webgpu';

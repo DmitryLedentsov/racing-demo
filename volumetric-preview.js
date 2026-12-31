@@ -59,6 +59,7 @@ export const volumeGLSL=(volume)=>{
   vec3 p=h.xyz/h.w;float len=min(length(p),110.);vec3 dir=normalize(mat3(volWorld)*p);
   vec3 eye=volWorld[3].xyz;float stepLen=len/${steps}.;float tr=1.;vec3 light=vec3(0.);
   float phase=.09+6.2*pow(max(0.,dot(dir,normalize(vec3(67.,66.,-34.)))),3.);
+  ${rendering==='baked'?'':'float detailStep=1.-smoothstep(.20,.75,stepLen);'}
   // Stable per-pixel stratification reduces visible march bands.
   float jitter=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
   for(int i=0;i<${steps};i++){
@@ -70,9 +71,12 @@ export const volumeGLSL=(volume)=>{
    float blocker=pvHeight(pvField(projected).ba);
    float softness=.35+min(1.4,dist*.012);
    float sun=mix(.07,1.,smoothstep(-softness,softness,q.y-blocker));
-   ${rendering==='baked'?`float density=exp(-height*.075)*.005;`:`float grain=sin(q.x*3.1+sin(q.z*2.7))*sin(q.y*3.7+sin(q.x*1.9))*sin(q.z*3.3+sin(q.y*2.1));
-   float detail=(1.-smoothstep(18.,65.,dist))*(1.-smoothstep(.20,.75,stepLen));
-   float density=exp(-height*.075)*(.0028+.009*mix(.24,smoothstep(.15,.75,grain),detail));`}
+   ${rendering==='baked'?`float density=exp(-height*.075)*.005;`:`float detail=(1.-smoothstep(18.,65.,dist))*detailStep,noise=.24;
+   if(detail>0.){
+    float grain=sin(q.x*3.1+sin(q.z*2.7))*sin(q.y*3.7+sin(q.x*1.9))*sin(q.z*3.3+sin(q.y*2.1));
+    noise=mix(.24,smoothstep(.15,.75,grain),detail);
+   }
+   float density=exp(-height*.075)*(.0028+.009*noise);`}
    float a=1.-exp(-density*stepLen*volStrength);light+=tr*a*(vec3(.021,.027,.034)+vec3(1.,.79,.49)*sun*phase*3.8);tr*=1.-a;
   }return vec4(light,tr);
  }

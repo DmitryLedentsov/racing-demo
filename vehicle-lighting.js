@@ -193,6 +193,8 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
  const direction=keyLight.position.clone();
  const basis=direction.clone().normalize(),right=new T.Vector3().crossVectors(new T.Vector3(0,1,0),basis).normalize(),up=new T.Vector3().crossVectors(basis,right),snapped=new T.Vector3();
  let mode='original',environment=sceneEnvironment,roots=[],worldShadow='off',shadowResolution='auto';
+ let shadowRate=0,shadowElapsed=0,shadowUpdates=0;
+ const shadowPoses=new Map();
  const variants=new WeakMap();
  const glass=createGlassController(webgpu,()=>environment??=duskReflections());
  scene.add(keyLight.target);
@@ -275,15 +277,37 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
   if(!['auto','off','256','512','1024','2048','4096'].includes(next)||next===shadowResolution)return;
   shadowResolution=next;configureShadow();
  }
+ function setShadowRate(value){
+  const next=[30,60].includes(Number(value))?Number(value):0;
+  if(next===shadowRate)return;
+  shadowRate=next;shadowElapsed=0;shadowPoses.clear();shadow.needsUpdate=true;
+ }
  function setWorldShadow(next){if(!SHADOW_LEVELS[next]||next===worldShadow)return;worldShadow=next;configureShadow();}
  function setEnvironment(next){
   if(!next||environment===next)return;environment=next;
   for(const root of roots)root.traverse(o=>{if(!o.isMesh)return;const pair=variants.get(o);for(const mat of [o.material,pair?.enhanced].flat(2))if(mat?.envMap&&mat.envMap!==next){const changed=mat.envMap.mapping!==next.mapping;mat.envMap=next;if(changed)mat.needsUpdate=true;}});
  }
 
- function update(){
+ function update(dt=0){
   if(!keyLight.castShadow||!roots.length)return;
   if(renderer.renderProbe?.noShadows)return;
+  if(shadowRate){
+   shadowElapsed+=Math.max(0,dt);
+   const texel=2*(worldShadow==='off'?11:SHADOW_LEVELS[worldShadow].range)/shadow.mapSize.x;
+   const threshold=Math.max(.10,texel*3),rotationLimit=Math.cos(.02);
+   // Refresh immediately when a caster enters/leaves or moves enough to
+   // cross several shadow texels. Keep light matrices with the cached map.
+   const moved=roots.some(root=>{
+    const last=shadowPoses.get(root);
+    return !last||root.visible!==last.visible||root.visible&&(root.position.distanceToSquared(last.position)>threshold*threshold||Math.abs(root.quaternion.dot(last.rotation))<rotationLimit);
+   });
+   if(!shadow.needsUpdate&&!moved&&shadowElapsed<1/shadowRate)return;
+   shadowElapsed=0;
+   for(const root of roots){
+    let last=shadowPoses.get(root);if(!last){last={position:new T.Vector3(),rotation:new T.Quaternion()};shadowPoses.set(root,last);}
+    last.position.copy(root.position);last.rotation.copy(root.quaternion);last.visible=root.visible;
+   }
+  }
   // In r188 both backends use shadow.camera.layers when a non-default
   // layer is set. The first draw can update all car casters even in split AA.
   const centre=roots[0].position;
@@ -291,7 +315,7 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
   if(worldShadow!=='off'){const texel=2*SHADOW_LEVELS[worldShadow].range/shadow.mapSize.x;for(const axis of [right,up]){const n=snapped.dot(axis);snapped.addScaledVector(axis,Math.round(n/texel)*texel-n);}}
   keyLight.target.position.copy(snapped);
   keyLight.position.copy(direction).setLength(worldShadow==='off'?32:100).add(snapped);
-  shadow.needsUpdate=true;
+  shadow.needsUpdate=true;shadowUpdates++;
  }
  function releaseModel(parts){
   const textures=new Set();
@@ -309,5 +333,5 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
   // The starting Impala's geometry and atlas are still used by the rivals.
   if(!parts.shared)for(const texture of textures)texture?.dispose();
  }
- return {setMode,setWorldShadow,setShadowResolution,get shadowResolution(){return shadowResolution;},setEnvironment,update,releaseModel,setGlass(settings){glass.set(settings);},setVehicles(list){roots=list;apply();glass.setRoots(list);},get mode(){return mode;}};
+ return {setMode,setWorldShadow,setShadowResolution,setShadowRate,get shadowResolution(){return shadowResolution;},get shadowRate(){return shadowRate;},get shadowUpdates(){return shadowUpdates;},setEnvironment,update,releaseModel,setGlass(settings){glass.set(settings);},setVehicles(list){roots=list;shadowPoses.clear();shadow.needsUpdate=true;apply();glass.setRoots(list);},get mode(){return mode;}};
 }

@@ -4,6 +4,7 @@ import {uniformTexture,texture,uv,vec4,clamp,positionLocal} from 'three/tsl';
 import {NodeTemporalAA,nodeColorDepthTarget} from './temporal-aa-node.js?v=taa-jitter1';
 import {Pass,FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 import {TemporalAA,colorDepthTarget} from './temporal-aa.js?v=taa-reuse1';
+import {createDepthPrepass} from './depth-prepass.js?v=gpu2';
 
 const WORLD=0,CARS=1,EFFECTS=2,ALL=7;
 const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
@@ -39,6 +40,7 @@ export class SceneAA extends Pass{
   this.scene=scene;this.camera=camera;this.optics=optics;
   this.type=hdr?T.HalfFloatType:T.UnsignedByteType;
   this.webgpu=renderer.isWebGPURenderer===true;
+  this.depthPrepass=this.webgpu?null:createDepthPrepass();
   this.options=this.webgpu?nodeAAOptions():aaOptions(renderer.getContext(),hdr);
   this.cars='fxaa';this.world='fxaa';
   this.projection=new T.Matrix4();this.inverseProjection=new T.Matrix4();this.stableVP=new T.Matrix4();
@@ -158,7 +160,7 @@ export class SceneAA extends Pass{
   const depth=renderer.autoClearDepth;
   this.seed.visible=part===this.vehicle&&!part.shared;
   if(part.shared)renderer.autoClearDepth=false;
-  try{renderer.render(this.scene,camera);}
+  try{if(this.depthPrepass)this.depthPrepass.draw(renderer,this.scene,camera,!part.shared&&!part.target.samples);else renderer.render(this.scene,camera);}
   finally{
    if(part.shared)renderer.autoClearDepth=depth;
    this.seed.visible=false;
@@ -171,6 +173,7 @@ export class SceneAA extends Pass{
  render(renderer,_write,read,dt,needDepth=false){
   const camera=this.camera,mask=camera.layers.mask,auto=renderer.autoClear,alpha=renderer.getClearAlpha();
   const output=this.optics.enabled?this.optics.beauty:read;
+  this.depthPrepass?.begin();
   if(this.webgpu&&camera.coordinateSystem!==renderer.coordinateSystem){camera.coordinateSystem=renderer.coordinateSystem;camera.updateProjectionMatrix();}
   const background=this.scene.background,jittered=this.jittered,clearColor=renderer.getClearColor(new T.Color()).clone();
   if(jittered){
@@ -200,7 +203,7 @@ export class SceneAA extends Pass{
    if(this.fast){
     camera.layers.mask=ALL;
     renderer.setRenderTarget(output);
-    renderer.render(this.scene,camera);
+    if(this.depthPrepass)this.depthPrepass.draw(renderer,this.scene,camera);else renderer.render(this.scene,camera);
     return output;
    }
    if(jittered){
@@ -259,6 +262,7 @@ export class SceneAA extends Pass{
   }
  }
  dispose(){
+  this.depthPrepass?.dispose();
   this.canvas.removeEventListener('webglcontextrestored',this.restored);
   this.release();this.scene.remove(this.seed);
   this.seed.geometry.dispose();

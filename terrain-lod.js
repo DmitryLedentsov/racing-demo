@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {SEG,PATCH} from './rural-data.js';
+import {ALL_PLANES,boxPlaneMask,boxInPlanes} from './frustum-mask.js?v=gpu2';
 
 export {PATCH};
 const ROW=SEG+1,steps=[1,2,4,8],ranges=[68,132,215];
@@ -35,21 +36,24 @@ export function createTerrainLOD(mesh,{distances=ranges,preserveRoad=false,detai
  // their version is unchanged. Explicit needsUpdate and ranges are sufficient.
  const index=new T.BufferAttribute(new Index(capacity),1).setUsage(nodeMaterials?T.StaticDrawUsage:T.DynamicDrawUsage);
  g.setIndex(index);
- const patches=[],point=new T.Vector3();
+ const patches=[],point=new T.Vector3(),bounds=new T.Box3();
  for(let z=0;z<SEG;z+=PATCH)for(let x=0;x<SEG;x+=PATCH){
   const base=z*ROW+x,box=new T.Box3();let road=false;
   for(let j=0;j<=PATCH;j++)for(let i=0;i<=PATCH;i++){
    const k=base+j*ROW+i;box.expandByPoint(point.fromBufferAttribute(positions,k));
    if(preserveRoad&&g.attributes.surfaceBlend?.getX(k)>.05)road=true;
   }
-  patches.push({base,box:box.expandByScalar(.1),level:0,maxLevel:road?1:Math.min(distances.length,steps.length-1),visible:false,uploadedStart:-1,uploadedLevel:-1});
+  box.expandByScalar(.1);bounds.union(box);
+  patches.push({base,box,level:0,maxLevel:road?1:Math.min(distances.length,steps.length-1),visible:false,uploadedStart:-1,uploadedLevel:-1});
  }
- mesh.visible=false;
+ mesh.visible=false;let lastMask=0;
  // A single draw per tile. Stable frames don't rebuild or upload the buffer.
  return function update(frustum,eye,visibility){
+  const mask=frustum.planes?boxPlaneMask(frustum,bounds,ALL_PLANES,lastMask):ALL_PLANES;lastMask=mask;
+  if(mask<0&&!mesh.visible)return 0;
   let dirty=false;
   for(const p of patches){
-   const inView=frustum.intersectsBox(p.box),visible=inView&&!visibility?.hidden(p.box);
+   const inView=mask>=0&&(frustum.planes?boxInPlanes(frustum,p.box,mask):frustum.intersectsBox(p.box)),visible=inView&&!visibility?.hidden(p.box);
    if(visible!==p.visible){dirty=true;p.visible=visible;if(!visible)p.uploadedStart=-1;}
    if(!inView)continue;
    const distance=p.box.distanceToPoint(eye);

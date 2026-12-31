@@ -1,18 +1,18 @@
-import {createVolumeRenderer,volumeCompositeGLSL} from './volume-render.js?v=volume-half1';
-import {createSpeedMotion,speedMotionGLSL} from './speed-motion.js';
-import {createForestAO} from './forest-ao.js';
+import {createVolumeRenderer,volumeCompositeGLSL} from './volume-render.js?v=gpu2';
+import {createSpeedMotion,speedMotionGLSL} from './speed-motion.js?v=gpu2';
+import {createForestAO} from './forest-ao.js?v=gpu2';
 import {WATER_IOR,WATER_F0,LENS_BEND,LENS_REFLECT,LENS_ENV_MIX,LENS_BLUR} from './lens-optics.js';
 import {renderSize} from './render-resolution.js';
-import {createVehicleAO} from './vehicle-ao.js?v=wg1';
+import {createVehicleAO} from './vehicle-ao.js?v=gpu2';
 import * as T from 'three';
-import {createNodeGraphics} from './graphics-node.js?v=arc1';
-import {SceneAA,aaOptions} from './scene-aa.js?v=taa-reuse1';
-import {RoadBloom} from './bloom.js?v=wg1';
+import {createNodeGraphics} from './graphics-node.js?v=gpu2';
+import {SceneAA,aaOptions} from './scene-aa.js?v=gpu2';
+import {RoadBloom} from './bloom.js?v=gpu2';
 import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
-export {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js?v=volume-half1';
+export {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js?v=gpu2';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
-import {RoadOptics,LOOKS} from './optics.js?v=wg1';
+import {RoadOptics,LOOKS} from './optics.js?v=gpu2';
 export {pixelMaterial} from './world-shaders.js?v=native1';
 export function createGraphics(renderer,scene,camera,setWorldStyle){
  if(renderer.isWebGPURenderer)return createNodeGraphics(renderer,scene,camera,setWorldStyle);
@@ -259,6 +259,17 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
   aa.reset();resize();
  }
  function bufferInfo(){return {inlineActive:palette.enabled&&palette.uniforms.fxaaScope.value===0,beautyFormat:hdr?'RGBA16F':'RGBA8'};}
+ async function precompile(){
+  // Use the linear beauty target's shader variants, with the current scene
+  // lighting and materials, while the loading screen is still displayed.
+  const previous=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel(),mask=camera.layers.mask;
+  let compilation;
+  try{
+   renderer.setRenderTarget(color);camera.layers.mask=7;
+   compilation=renderer.compileAsync(scene,camera);
+  }finally{camera.layers.mask=mask;renderer.setRenderTarget(previous,face,mip);}
+  await compilation;
+ }
  function renderFrame(dt){
   ssrActive=ssrRequested&&(aa.fast||aa.directMSAA)&&!optics.enabled&&!!scene.userData.forestSurface?.wet&&style===0;
   scene.userData.forestSurface?.mask(ssrActive);
@@ -301,7 +312,8 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
  }
  function setLensMap(map,enabled){if(map)output.uniforms.lensMap.value=map;output.uniforms.lensEnabled.value=!!enabled;}
  const api={
-  resize,setForestDebug(mode){output.uniforms.forestDebug.value=mode==='ao'?1:0;},setForestQuality(q){worldAO?.setLevel(q.ao,q.aoAlgorithm);ssrRequested=!baked&&q.ssr==='on'&&q.reflections==='high';output.uniforms.forestGrade.value=q.grade==='on'?.35:0;aa.reset();},setStyle,setSharpness,setAA,setLook,render,setResolution,setHDR,setBloom,supportsHDR,setLensMap,
+  resize,precompile,setForestDebug(mode){output.uniforms.forestDebug.value=mode==='ao'?1:0;},setForestQuality(q){worldAO?.setLevel(q.ao,q.aoAlgorithm);ssrRequested=!baked&&q.ssr==='on'&&q.reflections==='high';output.uniforms.forestGrade.value=q.grade==='on'?.35:0;aa.reset();},setStyle,setSharpness,setAA,setLook,render,setResolution,setHDR,setBloom,supportsHDR,setLensMap,
+  setDepthPrepass(value){aa.depthPrepass.setEnabled(value);aa.reset();},
   get bufferInfo(){return bufferInfo();},
   setResolutionMode(mode){setResolution(resolutionScale,mode);},
   get temporalCars(){return aa.cars.startsWith('taa');},
@@ -312,7 +324,7 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
   setFocus(p,dt){optics.setFocus(p,dt);},
   get lookIndex(){return lookIndex;},
   get info(){return {clean:style===0,ssrRequested,ssrActive,worldAOActive,worldAO:worldAO?.level??'off',worldAOAlgorithm:worldAO?.algorithm??'off',worldAODimensions:worldAO?.dimensions??[0,0],look:style===0?'Clean 3D':LOOKS[lookIndex].name,focus:optics.focus,depth:optics.enabled,fallback,hdr,bloom:bloom.enabled,resolutionScale,resolutionMode,renderWidth,renderHeight,sharpness:output.uniforms.sharpness.value,speedBlur:output.uniforms.speedBlur.value,
-   directMSAA:aa.directMSAA,aa:aa.cars===aa.world?aa.cars:'mixed',cars:aa.cars,world:aa.world,history:aa.frames};}
+   depthPrepass:{enabled:aa.depthPrepass.enabled,mode:aa.depthPrepass.mode,active:aa.depthPrepass.active},directMSAA:aa.directMSAA,aa:aa.cars===aa.world?aa.cars:'mixed',cars:aa.cars,world:aa.world,history:aa.frames};}
  };
  return api;
 }

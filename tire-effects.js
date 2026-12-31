@@ -2,6 +2,7 @@ import * as T from 'three';
 import {createTireParticleMesh} from './tire-particle-node.js?v=wgperf1';
 import {tireSprite,tireSpriteScale,tireSpriteOpacity} from './particle-vfx-layout.js';
 import {PARTICLE_QUALITY} from './particle-quality.js';
+import {updateSpan} from './upload-ranges.js?v=gpu2';
 const N=760,MARKS=1200,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 // The file is already baked. Start with an empty texture while it loads so
 // slow networks never show white particle squares.
@@ -15,9 +16,10 @@ function particleAtlas(){
  return map;
 }
 export function createTireEffects(scene,track,vehicle,renderer,nodeMaterials=renderer.isWebGPURenderer===true){
- const p=new Float32Array(N*3),color=new Float32Array(N*3),baseColor=new Float32Array(N*3),spriteIndex=new Float32Array(N),size=new Float32Array(N),opacity=new Float32Array(N),angle=new Float32Array(N),ballistic=new Uint8Array(N),life=new Float32Array(N),total=new Float32Array(N),base=new Float32Array(N),vel=Array.from({length:N},()=>V()),g=new T.BufferGeometry();
+ const p=new Float32Array(N*3),color=new Float32Array(N*3),baseColor=new Float32Array(N*3),spriteIndex=nodeMaterials?new Float32Array(N):new Uint8Array(N),size=new Float32Array(N),opacity=new Float32Array(N),angle=new Float32Array(N),ballistic=new Uint8Array(N),life=new Float32Array(N),total=new Float32Array(N),base=new Float32Array(N),vel=Array.from({length:N},()=>V()),g=new T.BufferGeometry();
  for(const [name,arr,k] of [['position',p,3],['tint',color,3],['radius',size,1],['opacity',opacity,1],['angle',angle,1],['spriteIndex',spriteIndex,1]])g.setAttribute(name,new T.BufferAttribute(arr,k).setUsage(nodeMaterials?T.StaticDrawUsage:T.DynamicDrawUsage));
- p.fill(1e5);const tex=particleAtlas();
+ p.fill(1e5);const tex=particleAtlas();let spriteFirst=N,spriteEnd=0;
+ function dirtySprite(i){spriteFirst=Math.min(spriteFirst,i);spriteEnd=Math.max(spriteEnd,i+1);}
  const fallbackDepth=nodeMaterials?null:new T.DepthTexture(1,1,T.UnsignedIntType);
  const material=nodeMaterials?null:new T.ShaderMaterial({transparent:true,depthWrite:false,toneMapped:false,
   uniforms:{atlas:{value:tex},screen:{value:650},maxPixels:{value:96},depthEnabled:{value:false},softDepth:{value:fallbackDepth},depthSize:{value:new T.Vector2(1,1)},nearFar:{value:new T.Vector2(.1,850)}},
@@ -45,6 +47,7 @@ export function createTireEffects(scene,track,vehicle,renderer,nodeMaterials=ren
   if(i===tail)return;
   for(const a of [p,color,baseColor])a.copyWithin(i*3,tail*3,tail*3+3);
   for(const a of [spriteIndex,size,opacity,angle,ballistic,life,total,base,ground])a[i]=a[tail];
+  if(!nodeMaterials)dirtySprite(i);
   vel[i].copy(vel[tail]);
  }
  function setQuality(name){
@@ -95,7 +98,7 @@ export function createTireEffects(scene,track,vehicle,renderer,nodeMaterials=ren
  const speed=Math.hypot(v.x,v.z),kick=Math.min(9,1.5+speed*.25+4*(w.slip||0)),sign=Math.sign(w.mount?.x||1);
  const dx=speed>.1?v.x/speed:0,dz=speed>.1?v.z/speed:1;
  vel[i].set(-dx*kick+dz*sign*kick*.35+(Math.random()-.5)*2,1.4+Math.random()*kick*.55,-dz*kick-dx*sign*kick*.35+(Math.random()-.5)*2);
- base[i]=kind==='water'?.045+Math.random()*.055:.07+Math.random()*.12;}else color.set(burnout?[.56,.57,.60]:dust?[.39,.31,.23]:[.30,.31,.36],i*3);baseColor.set(color.subarray(i*3,i*3+3),i*3);opacity[i]=0;return i;}
+ base[i]=kind==='water'?.045+Math.random()*.055:.07+Math.random()*.12;}else color.set(burnout?[.56,.57,.60]:dust?[.39,.31,.23]:[.30,.31,.36],i*3);baseColor.set(color.subarray(i*3,i*3+3),i*3);opacity[i]=0;if(!nodeMaterials)dirtySprite(i);return i;}
  let rutTrails=new WeakMap();
  function recordRuts(state,player){
   if(!track.fixed)return;
@@ -135,7 +138,7 @@ export function createTireEffects(scene,track,vehicle,renderer,nodeMaterials=ren
   // Retain GPU buffers and materials. Clear also the invisible slots, otherwise
   // stale marks or sparks reappear when the next particle wakes the pool.
   if(marks)marks.count=0;rutTrails=new WeakMap();track.clearVisualRuts?.();mark=next=clock=sparkNext=impactCount=active=0;drawCount();last.fill(null);
-  life.fill(0);opacity.fill(0);p.fill(1e5);sparkLife.fill(0);sp.fill(0);sc.fill(0);
+  life.fill(0);opacity.fill(0);p.fill(1e5);sparkLife.fill(0);sp.fill(0);sc.fill(0);spriteFirst=N;spriteEnd=0;
   particles.visible=sparks.visible=false;
   for(const attr of [g.attributes.position,g.attributes.opacity,sg.attributes.position,sg.attributes.color])attr.needsUpdate=true;
  }
@@ -165,6 +168,9 @@ export function createTireEffects(scene,track,vehicle,renderer,nodeMaterials=ren
    illuminate(i);}
   drawCount();
   if(!active)return;
-  for(const name of ['position','tint','radius','opacity','angle','spriteIndex']){const attr=particles.geometry.attributes[nodeMaterials&&name==='position'?'particleCenter':name];attr.clearUpdateRanges();attr.addUpdateRange(0,active*attr.itemSize);attr.needsUpdate=true;}
+  for(const name of ['position','tint','radius','opacity','angle']){const attr=particles.geometry.attributes[nodeMaterials&&name==='position'?'particleCenter':name];attr.clearUpdateRanges();attr.addUpdateRange(0,active*attr.itemSize);attr.needsUpdate=true;}
+  const sprite=particles.geometry.attributes.spriteIndex;
+  if(nodeMaterials){sprite.clearUpdateRanges();sprite.addUpdateRange(0,active);sprite.needsUpdate=true;}
+  else{updateSpan(sprite,spriteFirst,spriteEnd);spriteFirst=N;spriteEnd=0;}
  }};
 }

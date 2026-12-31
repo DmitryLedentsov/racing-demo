@@ -46,23 +46,40 @@ export function decorateVegetation(m,state,nodeMaterials,{leaf=false,grass=false
   return m;
  }
  const previous=m.onBeforeCompile,key=m.customProgramCacheKey.bind(m);
- m.customProgramCacheKey=()=>key()+'|nw-vegetation-v5-'+[leaf,grass,fern,billboard,tree].join(':');
+ m.userData.depthPrepass='cutout';m.userData.depthOccluder=leaf||grass||billboard;
+ const vertexFade=fade&&(grass||billboard);
+ const survival=`
+  float nwSurvival(vec3 root,float road,float rank){
+   float nwDistance=length(root.xz-cameraPosition.xz),nwKeep=1.;
+   if(nw_fade>.5){
+    float nwD=nwDistance/max(1.,nw_${limit} ${grass?'*(1.-.65*smoothstep(8.,32.,road)*nw_roadActive)':''});
+    nwKeep=1.-smoothstep(.80,1.05,nwD);
+   }
+   ${grass?`if(rank>=0.){
+    float density=1.-.45*smoothstep(28.,66.,nwDistance)-.29*smoothstep(55.,105.,nwDistance)-.14*smoothstep(92.,155.,nwDistance)-.06*smoothstep(145.,215.,nwDistance);
+    if(density<.999)nwKeep*=smoothstep(rank-.05,rank+.05,density);
+   }`:''}
+   return nwKeep;
+  }`;
+ m.customProgramCacheKey=()=>key()+'|nw-vegetation-v6-'+[leaf,grass,fern,billboard,tree].join(':');
  m.onBeforeCompile=function(s,r){
   previous.call(this,s,r);
   for(const name of ['foliage','wind','fade','clock','sun','roadActive',limit])s.uniforms['nw_'+name]={get value(){return state[name];}};
-  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 nwPosition,nwRoot,nwStatic; uniform float nw_wind,nw_clock,nw_foliage;'+(lodBlend?'\nattribute vec2 forestLodMix; varying vec2 nwLodMix;':'')+(grass?'\nattribute float forestRoadDistance,forestGrassRank; varying float nwRoadDistance,nwGrassRank;':''));
+  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 nwPosition,nwRoot,nwStatic; uniform float nw_wind,nw_clock,nw_foliage;'+(lodBlend?'\nattribute vec2 forestLodMix; varying vec2 nwLodMix;':'')+(grass?'\nattribute float forestRoadDistance,forestGrassRank; varying float nwRoadDistance,nwGrassRank;':'')+(vertexFade?`\n#ifdef USE_INSTANCING\nflat varying float nwInstanceKeep;uniform float nw_fade,nw_${limit};${grass?'uniform float nw_roadActive;':''}\n${survival}\n#endif\n`:''));
   if(leaf&&!billboard){
    if(m.userData.valeLeaves)s.vertexShader='attribute float valeBend;\n'+s.vertexShader;
    else s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
     objectNormal=normalize(mix(objectNormal,normalize(vec3(objectNormal.x,.45+abs(objectNormal.y),objectNormal.z)),nw_foliage*.45));`);
    s.vertexShader=s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    if(nw_wind!=0.){
     float nwBend=${m.userData.valeLeaves?'valeBend':`pow(max(position.y,0.),1.35)*${grass?'.065':'.045'}`}*nw_wind;
     float nwPhase=0.;
     #ifdef USE_INSTANCING
      nwPhase=instanceMatrix[3].x*.51+instanceMatrix[3].z*.33;
     #endif
     transformed.x+=sin(nw_clock*1.5+nwPhase+position.x*4.)*nwBend;
-    transformed.z+=cos(nw_clock*1.1+nwPhase+position.z*2.)*nwBend*.6;`);
+    transformed.z+=cos(nw_clock*1.1+nwPhase+position.z*2.)*nwBend*.6;
+    }`);
   }
   s.vertexShader=s.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
    vec4 nwP=vec4(transformed,1.);
@@ -76,22 +93,19 @@ export function decorateVegetation(m,state,nodeMaterials,{leaf=false,grass=false
    #endif
    nwRoot=(modelMatrix*nwOrigin).xyz;nwStatic=(modelMatrix*nwBase).xyz;
    ${lodBlend?'nwLodMix=forestLodMix;':''}
-   ${grass?'nwRoadDistance=forestRoadDistance;nwGrassRank=forestGrassRank;':''}`);
+   ${grass?'nwRoadDistance=forestRoadDistance;nwGrassRank=forestGrassRank;':''}
+   ${vertexFade?`\n#ifdef USE_INSTANCING\nnwInstanceKeep=nwSurvival(nwRoot,${grass?'forestRoadDistance,forestGrassRank':'0.,-1.'});\n#endif\n`:''}`);
   s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
    varying vec3 nwPosition,nwRoot,nwStatic; uniform float nw_foliage,nw_sun,nw_fade,nw_${limit};
    ${lodBlend?'varying vec2 nwLodMix;':''}
    ${grass?'varying float nwRoadDistance,nwGrassRank; uniform float nw_roadActive;':''}
+   ${vertexFade?'\n#ifdef USE_INSTANCING\nflat varying float nwInstanceKeep;\n#endif\n':''}
+   ${fade?survival:''}
    float nwHash3(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}`);
   if(fade)s.fragmentShader=s.fragmentShader.replace('#include <alphatest_fragment>',`#include <alphatest_fragment>
-   float nwDistance=length(nwRoot.xz-cameraPosition.xz),nwKeep=1.;
-   if(nw_fade>.5){
-    float nwD=nwDistance/max(1.,nw_${limit} ${grass?'*(1.-.65*smoothstep(8.,32.,nwRoadDistance)*nw_roadActive)':''});
-    nwKeep=1.-smoothstep(.80,1.05,nwD);
-   }
-   ${grass?`if(nwGrassRank>=0.){
-    float density=1.-.45*smoothstep(28.,66.,nwDistance)-.29*smoothstep(55.,105.,nwDistance)-.14*smoothstep(92.,155.,nwDistance)-.06*smoothstep(145.,215.,nwDistance);
-    if(density<.999)nwKeep*=smoothstep(nwGrassRank-.05,nwGrassRank+.05,density);
-   }`:''}
+   ${vertexFade?'\n#ifdef USE_INSTANCING\nfloat nwKeep=nwInstanceKeep;\n#else\n':''}
+   float nwKeep=nwSurvival(nwRoot,${grass?'nwRoadDistance,nwGrassRank':'0.,-1.'});
+   ${vertexFade?'\n#endif\n':''}
    if(nwKeep<=0.|| (nwKeep<1.&&nwHash3(floor(nwStatic*29.))>nwKeep))discard;
    ${lodBlend?'if(nwLodMix.y>.5){float h=nwHash3(vec3(floor(gl_FragCoord.xy),.73));if(nwLodMix.y<1.5?h<nwLodMix.x:h>=nwLodMix.x)discard;}':''}`);
   if(leaf&&!billboard)s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>

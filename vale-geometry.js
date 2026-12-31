@@ -48,16 +48,49 @@ function cacheMisses(indices){
  return misses;
 }
 
+// Repack vertices into first-use order after optimizing the triangle stream.
+// Copy complete records, including interleaved padding and normalized data.
+// Geometry, interpolation and the order of every triangle remain identical.
+export function optimizeVertexFetch(g){
+ const index=g.index,count=g.attributes.position.count;
+ if(!index||Object.keys(g.morphAttributes).length||Object.values(g.attributes).some(a=>a.count!==count||a.isInstancedBufferAttribute))return;
+ const remap=new Int32Array(count).fill(-1),order=new Uint32Array(count),indices=new index.array.constructor(index.count);
+ let next=0,changed=false;
+ for(let i=0;i<index.count;i++){
+  const v=index.array[i];
+  if(remap[v]===-1){remap[v]=next;order[next]=v;changed||=v!==next;next++;}
+  indices[i]=remap[v];
+ }
+ for(let v=0;v<count;v++)if(remap[v]===-1){order[next]=v;changed||=v!==next;next++;}
+ if(!changed)return;
+ const buffers=new Set();
+ for(const attr of Object.values(g.attributes)){
+  const buffer=attr.isInterleavedBufferAttribute?attr.data:attr;
+  if(buffers.has(buffer))continue;
+  buffers.add(buffer);
+  const stride=buffer.stride??buffer.itemSize,source=buffer.array,data=new source.constructor(source.length);
+  for(let i=0;i<count;i++){
+   const offset=order[i]*stride;
+   for(let j=0;j<stride;j++)data[i*stride+j]=source[offset+j];
+  }
+  buffer.array=data;buffer.needsUpdate=true;
+ }
+ index.array=indices;index.needsUpdate=true;
+}
+
 // Bake the invariant parts of the leaf shader once per source mesh, shared
 // by every streamed instance. Preserve the vertex phase and time uniforms.
 export function prepareValeGeometry(models,plants,debris=[]){
- const leaves=[],seen=new Set();
- for(const part of [...models.trees.flat(2),...models.rocks.flat(),...models.rockProxies.flat(),...plants,...debris]){
-  const index=part.g.index;
+ const leaves=[],seen=new Set(),geometries=new Set([...models.trees.flat(2),...models.rocks.flat(),...models.rockProxies.flat(),...plants,...debris].map(p=>p.g)),owners=new Map();
+ for(const g of geometries)if(g.index)owners.set(g.index,(owners.get(g.index)??0)+1);
+ for(const g of geometries){
+  const index=g.index;
   if(!index||index.count<96||seen.has(index))continue;
   seen.add(index);
   const ordered=reorderRockIndices(index.array);
   if(cacheMisses(ordered)<cacheMisses(index.array))index.array=ordered;
+  // A vertex remap cannot be applied to an index shared by distinct meshes.
+  if(owners.get(index)===1)optimizeVertexFetch(g);
  }
  function prepare({g,m},scale){
   const pos=g.attributes.position,source=g.attributes.normal;

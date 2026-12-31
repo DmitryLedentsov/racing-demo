@@ -1,17 +1,17 @@
 import {createValeCarReflections} from './vale-car-reflections.js';
-import {createVolumetricPreview} from './volumetric-preview.js?v=volume-half1';
+import {createVolumetricPreview} from './volumetric-preview.js?v=gpu2';
 import {beginComparison,playComparison} from './vale-compare.js?v=api4';
 import {prepareValeAsset} from './vale-assets.js';
-import {loadValeLight,loadValeProbes,valeProbes} from './vale-light.js?v=profiler1';
-import {addValeMarkers} from './vale-markers.js?v=api2';
+import {loadValeLight,loadValeProbes,valeProbes} from './vale-light.js?v=gpu2';
+import {addValeMarkers} from './vale-markers.js?v=gpu2';
 import {forestQuality,SETTINGS,SHADOW_LEVELS} from './forest-quality.js';
 import {setForestHeightFog} from './forest-environment.js';
 import {MAPS,initialMap} from './map-catalog.js';
-import {loadValeDebris} from './vale-debris.js?v=geometry1';
-import {loadForestAssets} from './forest-assets.js?v=profiler1';
+import {loadValeDebris} from './vale-debris.js?v=gpu2';
+import {loadForestAssets} from './forest-assets.js?v=gpu2';
 import {graphicsPreset,isMobileDevice,supportedAA} from './graphics-presets.js';
 import {resetBodyWeather,stepBodyWeather} from './body-weather.js';
-import {createWorldPrecipitation} from './world-precipitation.js?v=wgperf1';
+import {createWorldPrecipitation} from './world-precipitation.js?v=gpu2';
 import {createRaceResetGate} from './race-reset-gate.js';
 import {createWeatherEffects} from './weather-effects.js?v=air1';
 import {createRenderOptions} from './render-options.js?v=wg1';
@@ -33,18 +33,18 @@ import {setupGarage} from './car-catalog.js?v=cars2';
 import {createFramePacer,createBurstPacer} from './frame-pacing.js?v=pacing1';
 import {resourceLoads} from './profile-resources.js';
 import {createPerformanceHUD,PhysicsTimes,bindCaptureControls} from './performance-hud.js?v=pacing1';
-import {createVehicleLighting} from './vehicle-lighting.js?v=finish2';
+import {createVehicleLighting} from './vehicle-lighting.js?v=gpu2';
 import * as T from 'three';
 import R from 'rapier';
-import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=arc1';
+import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=gpu2';
 import {Vehicle,defaults,steeringLimit} from './vehicle.js?v=profiler1';
 import {createCar} from './car.js?v=finish2';
-import {createTireEffects} from './tire-effects.js?v=gpu-ui1';
+import {createTireEffects} from './tire-effects.js?v=gpu2';
 import {ChaseRig} from './chase-rig.js?v=20261225w';
 import {createRace} from './race.js?v=wgperf1';
 import {createGameAudio} from './audio.js?v=mt08';
 import {createGameRenderer,preferredRenderer,saveRenderer,rendererAPI} from './renderer-backend.js?v=wgperf1';
-import {createGraphics} from './graphics.js?v=arc1';
+import {createGraphics} from './graphics.js?v=gpu2';
 import {createGPUUI} from './gpu-ui.js';
 import {impalaFbx} from './assets/impala-fbx-v1.js';
 import {impalaAtlas} from './assets/impala-atlas-v1.js';
@@ -106,7 +106,7 @@ const deviceDefaults=mapPreset('auto',mobileDevice);
 if(isForest){el('weather').value='off';el('weatherIntensity').value='.60';el('rain').value='0';el('lensDrops').checked=false;}
 const northKey='nightshift-northwood-quality-v3-'+(mobileDevice?'mobile':'pc'),textureKey=northKey+'-textures';
 let materialResolution='auto';try{materialResolution=localStorage.getItem(northKey+'-ground-resolution')==='1k'?'1k':'auto';}catch{}
-let textureCompression='auto';try{textureCompression=localStorage.getItem(textureKey)==='off'?'off':'auto';}catch{}
+let textureCompression='auto';try{const saved=localStorage.getItem(textureKey);if(['off','etc2'].includes(saved))textureCompression=saved;}catch{}
 let shadowLodOverride=null;try{const saved=localStorage.getItem(northKey+'-shadow-lod');if(saved!==null&&Number.isFinite(+saved))shadowLodOverride=T.MathUtils.clamp(+saved,5,100);}catch{}
 let northPreset='auto',northQuality=forestQuality('auto',mobileDevice);
 if(isForest)try{const saved=JSON.parse(localStorage.getItem(northKey)||'null');if(saved&&['auto','off','low','medium','high','custom'].includes(saved.name)){northPreset=saved.name;northQuality=forestQuality(saved.name,mobileDevice,saved.name==='custom'?saved.values:{});}}catch{}
@@ -314,6 +314,28 @@ el('vehicleLighting').onchange=e=>{
 };
 const renderProbe=createRenderProbe(renderer,scene);
 renderer.renderProbe=renderProbe;
+const depthToggle=el('gpuDepthPrepass'),multiDrawToggle=el('gpuMultiDraw');
+const nativeMultiDraw=!nodeMaterials&&renderer.extensions.has('WEBGL_multi_draw');
+depthToggle.disabled=nodeMaterials||!isForest||typeof graphics.setDepthPrepass!=='function';multiDrawToggle.disabled=!nativeMultiDraw||!district.multiDraw;
+function gpuFeature(toggle,key,apply){
+ let saved;try{saved=localStorage.getItem('nightshift-'+key);}catch{}
+ toggle.checked=!toggle.disabled&&(params.get(key)??saved)==='on';
+ const sync=()=>{apply(toggle.checked&&!toggle.disabled);graphics.resetAA();};
+ toggle.onchange=()=>{try{localStorage.setItem('nightshift-'+key,toggle.checked?'on':'off');}catch{}sync();};sync();
+}
+let savedDepthMode;try{savedDepthMode=localStorage.getItem('nightshift-gpuDepthPrepass');}catch{}
+const depthMode=params.get('gpuDepthPrepass')??savedDepthMode;
+if(!depthToggle.disabled)depthToggle.value=depthMode==='on'||depthMode==='full'?'full':depthMode==='cover'?'cover':'off';
+graphics.setDepthPrepass?.(depthToggle.value);
+depthToggle.onchange=()=>{graphics.setDepthPrepass?.(depthToggle.value);try{localStorage.setItem('nightshift-gpuDepthPrepass',depthToggle.value);}catch{}};
+gpuFeature(multiDrawToggle,'gpuMultiDraw',value=>district.multiDraw?.setEnabled(value));
+el('gpuFeatureStatus').textContent=(nativeMultiDraw?'Native multi-draw available':'Native multi-draw unavailable')+' · Depth prepass: single-sample world targets';
+const shadowRate=el('gpuShadowRate');shadowRate.disabled=nodeMaterials||typeof lighting.setShadowRate!=='function';
+let savedShadowRate;try{savedShadowRate=localStorage.getItem('nightshift-gpuShadowRate');}catch{}
+const requestedShadowRate=params.get('gpuShadowRate')??savedShadowRate;
+if(!shadowRate.disabled&&['30','60'].includes(requestedShadowRate))shadowRate.value=requestedShadowRate;
+lighting.setShadowRate?.(shadowRate.value);
+shadowRate.onchange=()=>{lighting.setShadowRate?.(shadowRate.value);try{localStorage.setItem('nightshift-gpuShadowRate',shadowRate.value);}catch{}graphics.resetAA();};
 const renderOptions=createRenderOptions(renderer,scene);
 renderOptions.set('indexed',true);
 renderOptions.set('frontFirst',true);
@@ -344,7 +366,7 @@ function renderScene(dt){
   if(isForest)run('forest / shadows',()=>district.updateForestFrame(car.root.position,dt,camera));
   if(track.bake)run('light streaming',()=>track.bake.update(camera.position.z,dt));
   if(carProbe&&useCarProbe())run('local car reflections',()=>carProbe.update(car.root.position,scene.background),true);
-  run('lighting',()=>{updateValeProbe(car.root.position.z);lighting.update();});
+  run('lighting',()=>{updateValeProbe(car.root.position.z);lighting.update(dt);});
   const draw=()=>graphics.render(dt);
   const passes=()=>renderOptions.passes(()=>{
    if(renderProbe.bypassBatch||!rivals.some(view=>view.root.visible))return draw();
@@ -950,6 +972,13 @@ async function selectPhysics(mode){
   else if(target==='single'&&physicsClient)stopWorker();
   showPhysicsStatus((physicsClient?'Multi-thread':'Single-thread')+' · step 1/120 s'+(mode==='worker'&&!physicsClient?' · Worker unavailable':''));
  }finally{setTransition(false);}
+}
+// Warm the currently selected WebGL material programs before starting the
+// simulation. The renderer uses KHR_parallel_shader_compile when available.
+if(graphics.precompile){
+ const start=performance.now();el('loadText').textContent='Preparing graphics shaders…';
+ try{await graphics.precompile();}catch(error){console.warn('Shader warmup:',error);}
+ startup.shaderWarmupMs=performance.now()-start;
 }
 el('physicsMode').value=reviewMode?'single':initialPhysicsMode(location.search);
 el('physicsMode').onchange=e=>{e.target.blur();void selectPhysics(e.target.value);};

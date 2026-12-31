@@ -4,11 +4,14 @@ import * as T from 'three';
 const W=20,H=12;
 const smooth=(a,b,x)=>{const t=T.MathUtils.clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 export function roadPriority(distance){return 1+1.9*smooth(7,38,Math.max(0,distance));}
-export function rankForestView(candidates,camera,roadFocused=true,adjustLevel=true){
- const grid=new Float32Array(W*H),point=new T.Vector3(),p=camera.projectionMatrix.elements;
+export function createForestRankScratch(){return {grid:new Float32Array(W*H),point:new T.Vector3(),sorted:[]};}
+export function rankForestView(candidates,camera,roadFocused=true,adjustLevel=true,scratch=createForestRankScratch()){
+ const {grid,point,sorted}=scratch,p=camera.projectionMatrix.elements;
+ grid.fill(0);sorted.length=candidates.length;
  // A depth-ordered, small screen grid identifies foreground canopy instead of
  // treating every tree in the camera frustum as equally visible.
- const sorted=[...candidates].sort((a,b)=>a.d-b.d||a.e.id-b.e.id);
+ for(let i=0;i<candidates.length;i++)sorted[i]=candidates[i];
+ sorted.sort((a,b)=>a.d-b.d||a.e.id-b.e.id);
  for(const v of sorted){
   point.copy(v.e.crown??v.e.sphere.center).applyMatrix4(camera.matrixWorldInverse);
   const z=Math.max(.2,-point.z),r=v.e.sphere.radius;
@@ -34,6 +37,7 @@ export function rankForestView(candidates,camera,roadFocused=true,adjustLevel=tr
    if(v.coverage>.65&&(v.e.roadDistance??0)>25)v.level=Math.max(v.level,2);
   }
  }
+ sorted.length=0;
  return candidates;
 }
 // Approximate where a tall tree can cast onto either road. Never exclude the

@@ -51,15 +51,18 @@ NWLayer nwProject(int layer,vec2 u,vec2 dx,vec2 dy,vec2 v,int axis,float relief)
  vec3 g=axis==0?vec3(n.x,0.,n.y):axis==1?vec3(0.,n.y,n.x):vec3(n.x,n.y,0.);
  return NWLayer(textureGrad(nwColorLayers,vec3(u,float(layer)),dx,dy).rgb,g,d.b,h);
 }
-NWLayer nwLayer(int layer,float period,vec3 p,vec3 N,vec3 V,vec3 dx,vec3 dy,float relief){
- vec3 w=max(abs(N)-.25,vec3(0.));w*=w;w/=max(dot(w,vec3(1.)),.001);
- vec3 q=p/period,a=dx/period,b=dy/period,view=V/max(.38,dot(N,V));
+vec3 nwWeights(vec3 N){vec3 w=max(abs(N)-.25,vec3(0.));w*=w;return w/max(dot(w,vec3(1.)),.001);}
+NWLayer nwLayerPrepared(int layer,float period,vec3 p,vec3 N,vec3 w,vec3 view,vec3 dx,vec3 dy,float relief){
+ vec3 q=p/period,a=dx/period,b=dy/period;
  NWLayer o=nwEmpty(),s;
  // Top projection retains x/z UV orientation of the source textures.
  if(w.y>.001){s=nwProject(layer,q.xz,a.xz,b.xz,view.xz,0,relief);o.color+=s.color*w.y;o.gradient+=s.gradient*w.y;o.rough+=s.rough*w.y;o.height+=s.height*w.y;}
  if(w.x>.001){s=nwProject(layer,q.zy,a.zy,b.zy,view.zy,1,relief);o.color+=s.color*w.x;o.gradient+=s.gradient*w.x;o.rough+=s.rough*w.x;o.height+=s.height*w.x;}
  if(w.z>.001){s=nwProject(layer,q.xy,a.xy,b.xy,view.xy,2,relief);o.color+=s.color*w.z;o.gradient+=s.gradient*w.z;o.rough+=s.rough*w.z;o.height+=s.height*w.z;}
  o.gradient-=N*dot(o.gradient,N);return o;
+}
+NWLayer nwLayer(int layer,float period,vec3 p,vec3 N,vec3 V,vec3 dx,vec3 dy,float relief){
+ return nwLayerPrepared(layer,period,p,N,nwWeights(N),V/max(.38,dot(N,V)),dx,dy,relief);
 }
 `;
 // TSL path uses the same authored arrays, weights, projections and height.

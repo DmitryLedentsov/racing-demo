@@ -5,6 +5,16 @@ export function markDirty(pages,index){
  pages.set(page,(pages.get(page)??0)|(1<<(index&31)));
 }
 
+// Some attributes are written before they are drawn (or while the renderer
+// is paused). Preserve any pending changes and keep a bounded upload range.
+export function updateSpan(attribute,first,end){
+ if(first>=end)return;
+ for(const range of attribute.updateRanges){
+  first=Math.min(first,range.start);end=Math.max(end,range.start+range.count);
+ }
+ attribute.clearUpdateRanges();attribute.addUpdateRange(first,end-first);attribute.needsUpdate=true;
+}
+
 // Bridge small holes to cap the number of driver calls. Split on the
 // largest gaps between occupied pages and trim both ends of each span.
 export function uploadRanges(pages,buffers,limit,bulkLimit=limit){

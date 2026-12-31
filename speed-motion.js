@@ -32,9 +32,10 @@ export const speedMotionGLSL=(taps=4)=>`
  float motionLinear(float z){return blurNearFar.x*blurNearFar.y/(blurNearFar.y-z*(blurNearFar.y-blurNearFar.x));}
  vec3 applySpeedMotion(vec3 color,vec2 uv){
   if(speedBlur<.005)return color;
-  float raw=texture2D(blurDepth,uv).r,depth=motionLinear(raw);
   vec2 radial=uv-vec2(.5,.57);
   float edge=smoothstep(.13,.62,length(radial*vec2(1.,.82)));
+  if(speedBlur*edge<.006)return color;
+  float raw=texture2D(blurDepth,uv).r,depth=motionLinear(raw);
   float foreground=smoothstep(5.,11.,depth);
   float weight=speedBlur*edge*foreground;
   if(weight<.006)return color;

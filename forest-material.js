@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {valeTracksGLSL,valeTrackNodes} from './vale-tracks.js?v=arc1';
-import {groundLayerGLSL,nodeGroundLayers,dummyGroundLayers} from './forest-ground-layers.js';
+import {groundLayerGLSL,nodeGroundLayers,dummyGroundLayers} from './forest-ground-layers.js?v=gpu2';
 import {MeshStandardNodeMaterial} from 'three/webgpu';
 import {localLighting} from './lighting-nodes.js';
 import {attribute,uv,texture,vec2,vec3,vec4,mix,sin,smoothstep,reference,positionWorld,cameraPosition,normalMap,max,Fn,If,float,normalWorldGeometry,cameraViewMatrix,output,property} from 'three/tsl';
@@ -13,7 +13,21 @@ export function createForestTerrain(tex,weather,nodeMaterials,mobile=false,quali
  if(!tex.nwColorLayers||!tex.nwDataLayers)tex={...tex,...dummyGroundLayers()};
  if(nodeMaterials)return nodeTerrain(tex,weather,mobile,quality);
  const m=new T.MeshStandardMaterial({map:tex.gravel,normalMap:tex.gravel_nr,roughness:.92,metalness:0});
- m.name='Pinevale terrain PBR';
+ m.name='Pinevale terrain PBR';m.userData.depthPrepass='solid';
+ // Quality controls have a small finite set of values. Specialize the
+ // expensive terrain program only when a control changes, so the driver
+ // can remove unused material layers and relief paths at compile time.
+ const qualityKeys=['detail','relief','wetReflections','shadowStrength'],specialized=[];
+ function specialize(){
+  if(qualityKeys.every((key,i)=>specialized[i]===Number(quality[key]??0)))return;
+  m.defines??={};
+  for(let i=0;i<qualityKeys.length;i++){
+   const key=qualityKeys[i],value=specialized[i]=Number(quality[key]??0);
+   m.defines['NW_'+key.toUpperCase()]=Number.isInteger(value)?value+'.0':String(value);
+  }
+  m.needsUpdate=true;
+ }
+ m.userData.specializeTerrain=specialize;m.onBeforeRender=specialize;specialize();
  m.onBeforeCompile=s=>{
   const u=s.uniforms;
   for(const name of ['gravel','mud','ground','verge']){
@@ -26,7 +40,11 @@ export function createForestTerrain(tex,weather,nodeMaterials,mobile=false,quali
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 surfaceBlend; attribute float forestShade,valeTrackOffset,valeDeformation; attribute vec4 valeRutInfo; varying vec4 fRutInfo; varying float fTrackOffset,fDeformation; varying vec3 fBlend; varying vec3 fWorld; varying float fShade;')
    .replace('#include <begin_vertex>','#include <begin_vertex>\nfBlend=surfaceBlend; fShade=forestShade; fTrackOffset=valeTrackOffset; fDeformation=valeDeformation; fRutInfo=valeRutInfo; fWorld=(modelMatrix*vec4(position,1.)).xyz;');
   s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
-  varying vec3 fBlend; varying vec3 fWorld; varying float fShade,fTrackOffset,fDeformation; varying vec4 fRutInfo; uniform float forestCover,nw_detail,nw_relief,nw_wetReflections,nw_shadowStrength,nw_ssrMask,nw_clock,nw_debug;
+  varying vec3 fBlend; varying vec3 fWorld; varying float fShade,fTrackOffset,fDeformation; varying vec4 fRutInfo; uniform float forestCover,nw_ssrMask,nw_clock,nw_debug;
+  #define nw_detail NW_DETAIL
+  #define nw_relief NW_RELIEF
+  #define nw_wetReflections NW_WETREFLECTIONS
+  #define nw_shadowStrength NW_SHADOWSTRENGTH
   uniform sampler2D forest_gravel,forest_mud,forest_ground,forest_verge,forestHeight;
   uniform sampler2D forest_gravel_nr,forest_mud_nr,forest_ground_nr,forest_verge_nr;
   ${groundLayerGLSL}
@@ -130,13 +148,14 @@ export function createForestTerrain(tex,weather,nodeMaterials,mobile=false,quali
    if(nw_detail>.001){
     vec3 N=normalize(transpose(mat3(viewMatrix))*normalize(vNormal)),V=normalize(cameraPosition-fWorld);
     if(N.y<0.)N=-N;
+    vec3 weights=nwWeights(N),surfaceView=V/max(.38,dot(N,V));
     float rw=fRoad*roadReplace;
     if(rw>.001){
-     NWLayer a=nwLayer(0,3.0,fWorld,N,V,dxW,dyW,newRelief);
+     NWLayer a=nwLayerPrepared(0,3.0,fWorld,N,weights,surfaceView,dxW,dyW,newRelief);
      // Keep the new dry dirt in the wheel tracks, and actual wet Muddy
      // Tracks from the original palette in rain.
      float dirt=clamp(fMud*(1.-wetGround)*.86,0.,1.);
-     if(dirt>.002)a=nwMix(a,nwLayer(1,2.1,fWorld,N,V,dxW,dyW,newRelief),dirt);
+     if(dirt>.002)a=nwMix(a,nwLayerPrepared(1,2.1,fWorld,N,weights,surfaceView,dxW,dyW,newRelief),dirt);
      fColor+=vec4(a.color,1.)*rw;fData+=vec3(.5,.5,a.rough)*rw;newGradient+=a.gradient*rw;
     }
     float fw=1.-fRoad;
@@ -148,13 +167,13 @@ export function createForestTerrain(tex,weather,nodeMaterials,mobile=false,quali
      float roots=step(.5,nw_detail)*smoothstep(.38,.72,1.-fShade)*smoothstep(.55,.88,patchMask)*nearLayer*.55*(1.-rock)*(1.-shoulder);
      float leaves=smoothstep(.24,.72,patchMask)*.90*(1.-rock)*(1.-shoulder);
      NWLayer a;
-     if(rock>.94)a=nwLayer(6,2.65,fWorld,N,V,dxW,dyW,newRelief);
+     if(rock>.94)a=nwLayerPrepared(6,2.65,fWorld,N,weights,surfaceView,dxW,dyW,newRelief);
      else{
-      a=nwLayer(2,2.0,fWorld,N,V,dxW,dyW,newRelief);
-      if(leaves>.002)a=nwMix(a,nwLayer(3,2.0,fWorld,N,V,dxW,dyW,newRelief),leaves);
-      if(roots>.004)a=nwMix(a,nwLayer(4,1.8,fWorld,N,V,dxW,dyW,newRelief),roots);
-      if(shoulder>.002)a=nwMix(a,nwLayer(5,1.25,fWorld,N,V,dxW,dyW,newRelief),shoulder);
-      if(rock>.002)a=nwMix(a,nwLayer(6,2.65,fWorld,N,V,dxW,dyW,newRelief),rock);
+      a=nwLayerPrepared(2,2.0,fWorld,N,weights,surfaceView,dxW,dyW,newRelief);
+      if(leaves>.002)a=nwMix(a,nwLayerPrepared(3,2.0,fWorld,N,weights,surfaceView,dxW,dyW,newRelief),leaves);
+      if(roots>.004)a=nwMix(a,nwLayerPrepared(4,1.8,fWorld,N,weights,surfaceView,dxW,dyW,newRelief),roots);
+      if(shoulder>.002)a=nwMix(a,nwLayerPrepared(5,1.25,fWorld,N,weights,surfaceView,dxW,dyW,newRelief),shoulder);
+      if(rock>.002)a=nwMix(a,nwLayerPrepared(6,2.65,fWorld,N,weights,surfaceView,dxW,dyW,newRelief),rock);
      }
      fColor+=vec4(a.color,1.)*fw;fData+=vec3(.5,.5,a.rough)*fw;newGradient+=a.gradient*fw;
     }
@@ -218,7 +237,7 @@ export function createForestTerrain(tex,weather,nodeMaterials,mobile=false,quali
    normal=normalize(tbn*fMapN+mat3(viewMatrix)*newGradient*mix(1.35,.20,fPool));
   `);
  };
- m.customProgramCacheKey=()=> 'pinevale-pbr-v7-'+(mobile?'mobile':'pc');
+ m.customProgramCacheKey=()=> 'pinevale-pbr-v8-'+(mobile?'mobile':'pc');
  return m;
 }
 function nodeTerrain(tex,weather,mobile,quality){

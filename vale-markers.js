@@ -16,7 +16,7 @@ export function addValeMarkers(scene,track){
   for(const side of [-1,1]){
    const off=side*(width/2-.08),px=x+off*Math.cos(sign.rotation.y),pz=z-off*Math.sin(sign.rotation.y);
    const bottom=track.height(px,pz)-.25,h=y+top+.15-bottom;
-   const pole=new T.Mesh(post,wood);pole.scale.y=h;pole.position.set(px,bottom+h/2,pz+.12);group.add(pole);
+   const pole=new T.Mesh(post,wood);pole.scale.y=h;pole.position.set(px,bottom+h/2,pz+.12);pole.userData.staticMultiDraw=true;group.add(pole);
   }
   scene.add(group);group.updateMatrixWorld(true);
   markers.push({group,box:new T.Box3().setFromObject(group)});

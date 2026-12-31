@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {MeshStandardNodeMaterial} from 'three/webgpu';
 import {seeded,TILE} from './rural-data.js';
-import {valeRoadRelief} from './vale-road-relief.js';
+import {valeRoadRelief} from './vale-road-relief.js?v=gpu2';
 
 const root=new URL('./assets/vale/debris/',import.meta.url);
 export async function loadValeDebris(nodeMaterials){
@@ -15,6 +15,7 @@ export async function loadValeDebris(nodeMaterials){
   g.setAttribute('position',new T.InterleavedBufferAttribute(v,3,0));g.setAttribute('normal',new T.InterleavedBufferAttribute(v,3,3));g.setAttribute('uv',new T.InterleavedBufferAttribute(v,2,6));
   g.setIndex(new T.BufferAttribute(Uint16Array.from(new Uint32Array(bytes,p.iOffset,p.indices)),1));g.computeBoundingBox();g.computeBoundingSphere();
   const m=new Mat({map,normalMap,normalScale:new T.Vector2(.7,.7),roughness:.97,metalness:0,envMapIntensity:.12});
+  if(!nodeMaterials)m.userData.depthPrepass='solid';
   m.name='Pinevale '+p.material;
   return {g,m,forestPebble:true,maxDistance:p.material==='fallen_branch'?42:22};
  }));
