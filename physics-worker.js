@@ -1,4 +1,4 @@
-import {createPhysicsClock} from './physics-clock.js?v=mt22';
+import {createPhysicsClock} from './physics-clock.js?v=join1';
 import {createSnapshotPool,createInputReceiver,createLatestSnapshotSender} from './worker-transport.js?v=drive2';
 let core=null,running=false,last=0,busy=false,autonomous=false,timer=null,lastPublication=0,autoId=0,blockedState=false;
 const TICK_MS=1000/120,PUBLISH_MS=1000/60;
@@ -25,11 +25,11 @@ function advance(m,auto=false,stamp=performance.now()){
  const samples=diagnostics?[]:null;
  const available=core.prepare();
  const streaming=diagnostics?performance.now()-now:0;
- timing=clock.advance(m.dt,()=>{
+ timing=auto&&!available?clock.skip(m.dt,m.overflow??0):clock.advance(m.dt,()=>{
   if(!available)return false;
   core.step(controls.step().input,samples);
   return true;
- },m.overflow??0);
+ },m.overflow??0,auto?3:6);
  if(samples){
   if(samples.length)samples[0].streaming=streaming;
   send('trace',{sample:{id:m.id,...timing,dt:m.dt,events:m.events,streaming,terrain:core.streamStatus(),
@@ -47,8 +47,9 @@ function advance(m,auto=false,stamp=performance.now()){
 onmessage=async({data:m})=>{try{
  if(m.type==='init'){
   if(core||busy)throw new Error('Already initialized');busy=true;autonomous=m.config.clockMode==='autonomous';
-  try{trace('Init received; core import begin');const {createWorkerSimulation}=await import('./physics-worker-core.js?v=cars2');trace('Core import done');core=await createWorkerSimulation(m.config,event=>send('event',{event}),trace,fail);trace('First snapshot begin');publish();trace('First snapshot posted');send('ready');trace('Ready posted');}finally{busy=false;}
+  try{trace('Init received; core import begin');const {createWorkerSimulation}=await import('./physics-worker-core.js?v=join1');trace('Core import done');core=await createWorkerSimulation(m.config,event=>send('event',{event}),trace,fail);trace('First snapshot begin');publish();trace('First snapshot posted');send('ready');trace('Ready posted');}finally{busy=false;}
  }else if(!core)throw new Error('Worker not ready');
+ else if(m.type==='plannerFailure'){core.plannerFailed(m.index);}
  else if(m.type==='snapshotAck'){snapshots.ack(m.sequence,m.recycled);}
  else if(m.type==='input'){controls.receive(m);send('inputAck',{sequence:m.sequence});}
  else if(m.type==='clearInput'){controls.clear();}

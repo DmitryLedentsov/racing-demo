@@ -7,11 +7,12 @@ const simplified=new WeakMap();
 export function simplifyBody(geometry){
  if(simplified.has(geometry))return simplified.get(geometry);
  const p=geometry.attributes.position;
- if(geometry.groups.length||!p)return geometry;
+ if(geometry.groups.length||!p||Object.keys(geometry.morphAttributes).length||Object.values(geometry.attributes).some(a=>a.isInterleavedBufferAttribute))return geometry;
  if(geometry.index){
-  const low=simplifyBody(geometry.toNonIndexed());
-  simplified.set(geometry,low);
-  return low;
+  const expanded=geometry.toNonIndexed(),low=simplifyBody(expanded);
+  expanded.dispose();
+  const result=low===expanded?geometry:low;
+  simplified.set(geometry,result);return result;
  }
  if(p.count%3)return geometry;
  const bins=new Map(),vertices=[];
@@ -28,7 +29,7 @@ export function simplifyBody(geometry){
   const a=vertices[i],b=vertices[i+1],c=vertices[i+2];
   if(a!==b&&b!==c&&a!==c)keep.push(i,i+1,i+2);
  }
- if(!keep.length)return geometry;
+ if(!keep.length||keep.length===p.count){simplified.set(geometry,geometry);return geometry;}
  const low=new T.BufferGeometry();
  for(const [name,attr] of Object.entries(geometry.attributes)){
   const size=attr.itemSize,data=new attr.array.constructor(keep.length*size);
@@ -50,21 +51,35 @@ export function simplifyBody(geometry){
 
 // Keep the real body available for collision damage. Wheels, lights and
 // their uniforms stay live at both distances, including detached wheels.
-export function createRivalLOD(root,body,vehicle){
- const far=new T.Group();
+export function createRivalLOD(root,body,vehicle,options={}){
+ const far=new T.Group(),wheelPairs=[];
+ const triangleCount=g=>(g.index?.count??g.attributes.position.count)/3;
+ function canReduce(mesh){return !Array.isArray(mesh.material)&&!mesh.material.transparent&&!mesh.material.alphaTest&&triangleCount(mesh.geometry)>400;}
  for(const mesh of body.children){
   if(!mesh.isMesh||/steering|column/i.test(mesh.name))continue;
   const proxy=mesh.clone();
-  if(mesh.name==='Paint')proxy.geometry=simplifyBody(mesh.geometry);
+  if(mesh.name==='Paint'||canReduce(mesh))proxy.geometry=simplifyBody(mesh.geometry);
   far.add(proxy);
  }
- root.add(far);
- far.visible=false;
- function update(eye){
-  const distance=root.position.distanceToSquared(eye);
-  const limit=far.visible?58:70;
-  far.visible=distance>limit*limit&&vehicle.scars[0].w===0;
-  body.visible=!far.visible;
+ for(const wheel of options.wheels??[]){
+  const meshes=[];wheel.traverse(mesh=>{if(mesh.isMesh&&canReduce(mesh))meshes.push(mesh);});
+  for(const mesh of meshes){
+   const geometry=simplifyBody(mesh.geometry);
+   if(geometry===mesh.geometry)continue;
+   const proxy=mesh.clone();proxy.geometry=geometry;proxy.visible=false;
+   mesh.parent.add(proxy);wheelPairs.push({mesh,proxy});
+  }
  }
- update.group=far;return update;
+ root.add(far);far.visible=false;let distantWheels=false;
+ function update(eye){
+  const distance=root.position.distanceToSquared(eye),limit=far.visible?(options.near??58):(options.far??70);
+  far.visible=distance>limit*limit&&vehicle.scars.every(s=>s.w===0);
+  body.visible=!far.visible;
+  const wheelLimit=distantWheels?32:40;
+  distantWheels=distance>wheelLimit*wheelLimit;
+  for(const {mesh,proxy} of wheelPairs){mesh.visible=!distantWheels;proxy.visible=distantWheels;}
+ }
+ update.group=far;
+ Object.defineProperty(update,'state',{get(){return {body:far.visible?'far':'near',wheels:distantWheels&&wheelPairs.length?'far':'near',wheelProxies:wheelPairs.length};}});
+ return update;
 }

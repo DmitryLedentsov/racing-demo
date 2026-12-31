@@ -49,7 +49,7 @@ export function breakWindow(mesh,original,target,broken){
 }
 
 // A small, shared visual pool. Shards do not create Rapier bodies or contacts.
-export function createGlassShards(scene){
+export function createGlassShards(scene,nodeMaterials=false){
  const slots=Array.from({length:96},()=>({life:0,p:new T.Vector3(),v:new T.Vector3()}));
  const dummy=new T.Object3D();
  let batch,cursor=0;
@@ -60,7 +60,7 @@ export function createGlassShards(scene){
    const material=new T.MeshBasicMaterial({color:0xbce7ff,transparent:true,opacity:.73,side:T.DoubleSide,depthWrite:false});
    batch=new T.InstancedMesh(g,material,slots.length);
    batch.frustumCulled=false;batch.count=0;
-   batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+   batch.instanceMatrix.setUsage(nodeMaterials?T.StaticDrawUsage:T.DynamicDrawUsage);
   }
   if(!batch.parent)scene.add(batch);
   const center=box.getCenter(new T.Vector3()),size=box.getSize(new T.Vector3());

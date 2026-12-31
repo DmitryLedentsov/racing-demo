@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {MeshBasicNodeMaterial,QuadMesh} from 'three/webgpu';
-import {texture,uv,vec4,clamp,positionLocal} from 'three/tsl';
+import {uniformTexture,texture,uv,vec4,clamp,positionLocal} from 'three/tsl';
 import {NodeTemporalAA,nodeColorDepthTarget} from './temporal-aa-node.js?v=wg1';
 import {Pass,FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 import {TemporalAA,colorDepthTarget} from './temporal-aa.js?v=20261226b';
@@ -77,7 +77,7 @@ export class SceneAA extends Pass{
  setupNodeLayers(){
   const world=this.environment.target,car=this.vehicle?.target;
   const make=()=>new MeshBasicNodeMaterial({depthFunc:T.AlwaysDepth,blending:T.NoBlending,toneMapped:false});
-  const combine=make(),worldColor=texture(world.texture);
+  const combine=make(),worldColor=uniformTexture(world.texture);
   let color=worldColor.sample(uv()).rgb;
   combine.uniforms={worldColor};
   if(car){
@@ -87,7 +87,7 @@ export class SceneAA extends Pass{
    // PlaneGeometry has bottom-left UVs, unlike the WebGPU QuadMesh.
    seed.depthNode=texture(world.depthTexture).sample(uv().flipY()).r;
    this.seed.material=seed;
-   const carColor=texture(car.texture),c=carColor.sample(uv());
+   const carColor=uniformTexture(car.texture),c=carColor.sample(uv());
    combine.uniforms.carColor=carColor;
    color=c.rgb.add(color.mul(clamp(c.a,0,1).oneMinus()));
   }

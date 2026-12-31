@@ -2,11 +2,11 @@ import {deriveChassisHull} from './chassis-hull.js';
 import {attachBodyWeather,createBodyWeather} from './body-weather.js';
 import {profileFor,vehicleSpecs} from './vehicle-specs.js?v=cars2';
 import {addImpalaGlass} from './racing-glass.js?v=wg1';
-import {createBeamGrid,createRivalGlows} from './rival-effects.js';
-import {prepareRival} from './rival-geometry.js?v=drive3';
+import {createBeamGrid,createRivalGlows} from './rival-effects.js?v=wgperf1';
+import {prepareRival} from './rival-geometry.js?v=api3';
 import {carStandardMaterial,nodeLamp} from './car-node-materials.js?v=drive3';
 import {createBeamMaterial} from './effect-materials.js';
-import {createRivalLOD} from './rival-lod.js?v=grid1';
+import {createRivalLOD} from './rival-lod.js?v=api3';
 import * as T from 'three';
 import {scratchMaterial} from './damage.js?v=physics-audit1';
 import {readCar,modelYaw,wheelName,splitAxles,diffuseMap,importedLampPositions} from './car-import.js?v=cars2';
@@ -33,15 +33,16 @@ const frontLens=name=>/headlights?$|_head_light_|glass[LR]HL_(?:lights_)?glass_|
 const redBrakeMesh=name=>/brakelights|_tail_light_lod0_/i.test(name);
 function box(parent,m,w,h,d,x,y,z){const a=new T.Mesh(new T.BoxGeometry(w,h,d),m);a.position.set(x,y,z);a.castShadow=true;a.receiveShadow=true;parent.add(a);return a;}
 function shell(parent,m,sections){
+ // Outward winding keeps the shared paint material single-sided.
  const p=[],indices=[];for(const [z,y,w] of sections){for(const [x,h] of [[-w,y-.25],[-w,y],[-w*.84,y+.13],[w*.84,y+.13],[w,y],[w,y-.25]])p.push(x,h,z);}
- for(let k=0;k<sections.length-1;k++)for(let j=0;j<6;j++){const a=k*6+j,b=k*6+(j+1)%6;indices.push(a,b,a+6,b,b+6,a+6);}
- for(let i=1;i<5;i++){indices.push(0,i+1,i);const e=(sections.length-1)*6;indices.push(e,e+i,e+i+1);}
- const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(indices);g.computeVertexNormals();m.side=T.DoubleSide;const mesh=new T.Mesh(g,m);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
+ for(let k=0;k<sections.length-1;k++)for(let j=0;j<6;j++){const a=k*6+j,b=k*6+(j+1)%6;indices.push(a,a+6,b,b,a+6,b+6);}
+ for(let i=1;i<5;i++){indices.push(0,i,i+1);const e=(sections.length-1)*6;indices.push(e,e+i+1,e+i);}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(indices);g.computeVertexNormals();const mesh=new T.Mesh(g,m);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
 }
 function glassCabin(parent,paint,glass){
  const coords=[[-.84,.30,-1.15],[.84,.30,-1.15],[.84,.30,.86],[-.84,.30,.86],[-.66,.92,-.77],[.66,.92,-.77],[.62,.92,.19],[-.62,.92,.19]];
- function face(ids,mat){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(ids.flatMap(i=>coords[i]),3));g.setIndex([0,1,2,0,2,3]);g.computeVertexNormals();mat.side=T.DoubleSide;const m=new T.Mesh(g,mat);parent.add(m);}
- face([0,1,5,4],glass);face([3,7,6,2],glass);face([0,4,7,3],glass);face([1,2,6,5],glass);face([4,5,6,7],paint);
+ function face(ids,mat,twoSided=false){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(ids.flatMap(i=>coords[i]),3));g.setIndex([0,2,1,0,3,2]);g.computeVertexNormals();if(twoSided)mat.side=T.DoubleSide;const m=new T.Mesh(g,mat);parent.add(m);}
+ face([0,1,5,4],glass,true);face([3,7,6,2],glass,true);face([0,4,7,3],glass,true);face([1,2,6,5],glass,true);face([4,5,6,7],paint);
  for(const [a,b] of [[0,4],[1,5],[2,6],[3,7],[4,5],[5,6],[6,7],[7,4]]){const p=V(...coords[a]),q=V(...coords[b]),d=q.clone().sub(p);const mesh=box(parent,paint,.07,d.length(),.07,...p.clone().add(q).multiplyScalar(.5).toArray());mesh.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());}
  for(const s of [-1,1])box(parent,paint,.07,.63,.07,s*.73,.62,-.3).rotation.z=s*.16;
 }
@@ -87,7 +88,21 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
   wheels.push({steer,spin});
  }
  // Contact shadow independent of the global shadow map.
- const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),d=g.createRadialGradient(32,32,1,32,32,30);d.addColorStop(0,'rgba(0,0,0,.91)');d.addColorStop(.55,'rgba(0,0,0,.70)');d.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=d;g.fillRect(0,0,64,64);const shadowGeo=new T.PlaneGeometry(3.1,5.4,8,12).rotateX(-Math.PI/2),shadowLocal=shadowGeo.attributes.position.array.slice();const shadow=new T.Mesh(shadowGeo,new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));shadow.frustumCulled=false;scene.add(shadow);let shadowWidth=1,shadowLength=1;
+ const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),d=g.createRadialGradient(32,32,1,32,32,30);d.addColorStop(0,'rgba(0,0,0,.91)');d.addColorStop(.55,'rgba(0,0,0,.70)');d.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=d;g.fillRect(0,0,64,64);const shadowGeo=new T.PlaneGeometry(3.1,5.4,8,12).rotateX(-Math.PI/2),shadowLocal=shadowGeo.attributes.position.array.slice();const shadow=new T.Mesh(shadowGeo,new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));scene.add(shadow);let shadowWidth=1,shadowLength=1;
+ // The projected shadows have world-space vertex positions. Refresh their
+ // bounds along with the deformation so both renderers can frustum-cull them.
+ function updateContactSurface(geometry,local,pose,yaw,sx=1,sz=1){
+  const cs=Math.cos(yaw),sn=Math.sin(yaw),positions=geometry.attributes.position;
+  let minY=Infinity,maxY=-Infinity;
+  for(let i=0;i<positions.count;i++){
+   const a=local[i*3]*sx,b=local[i*3+2]*sz,x=pose.p.x+a*cs+b*sn,z=pose.p.z-a*sn+b*cs,y=groundHeight(x,z)+.085;
+   positions.setXYZ(i,x,y,z);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+  }
+  positions.needsUpdate=true;
+  const sphere=geometry.boundingSphere??=new T.Sphere();
+  sphere.center.set(pose.p.x,(minY+maxY)/2,pose.p.z);
+  sphere.radius=Math.hypot(geometry.parameters.width*sx*.5,geometry.parameters.height*sz*.5,(maxY-minY)*.5)+.01;
+ }
  const originalContact=shadow.material.map;
  const contacts=[];
  let contactEnabled=false;
@@ -121,7 +136,7 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
    if(custom)steer.rotation.z=Math.sign(w.mount.x)*.23*w.wear;
    steer.children[0].rotation.x=pose.rotations[i];
   }
-  const yaw=new T.Euler().setFromQuaternion(pose.q,'YXZ').y,cs=Math.cos(yaw),sn=Math.sin(yaw),sp=shadowGeo.attributes.position;for(let i=0;i<sp.count;i++){const a=shadowLocal[i*3]*shadowWidth,b=shadowLocal[i*3+2]*shadowLength,x=pose.p.x+a*cs+b*sn,z=pose.p.z-a*sn+b*cs;sp.setXYZ(i,x,groundHeight(x,z)+.085,z);}sp.needsUpdate=true;shadow.material.opacity=state.wheels.some(w=>w.contact)?1:.35;
+  const yaw=new T.Euler().setFromQuaternion(pose.q,'YXZ').y;updateContactSurface(shadowGeo,shadowLocal,pose,yaw,shadowWidth,shadowLength);shadow.material.opacity=state.wheels.some(w=>w.contact)?1:.35;
   const vel=state.velocity??vehicle.body.linvel(),forward=V(0,0,1).applyQuaternion(pose.q);const speed=vel.x*forward.x+vel.y*forward.y+vel.z*forward.z;const braking=!!(input.hand||(input.reverse&&speed>1.2)||(input.gas&&speed< -1.2));const reversing=state.gear<0;tail.emissiveIntensity=braking?3.5:1.4;reverse.emissiveIntensity=reversing?1.8:.02;brakeLight.intensity=custom?0:(braking?26:lights?7:0);for(let i=0;i<2;i++){
    rearLamps[i].intensity=custom?.lens?.tail[i]?(braking?.95:lights?.18:0)*state.lampHealth.getComponent(i+2):0;
    lamps[i].intensity=lights?145*state.lampHealth.getComponent(i):0;
@@ -139,7 +154,7 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
    const wheel=wheelName(o.name);
    const materials=(Array.isArray(o.material)?o.material:[o.material]).map(old=>{
     const map=diffuseMap(old);
-    if(map)map.anisotropy=8;
+    if(map){map.anisotropy=8;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;}
     const sourceName=old?.name||'';
     // Identify cabin glass, not a headlight lens, coloured indicator, or frame.
     const lamp=/light|lamp|reflector|signal|f_glass|rear_glass|glass_(?:orange|red)|stopari|povorot/i.test(sourceName+' '+o.name);
@@ -264,7 +279,7 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
  }
  // Each rival has two emissive lenses and a terrain-conforming light spill.
  // Only the nearest two also get paired spotlights, regardless of rival count.
- const sharedWheelMaterials=new WeakMap(),glowBatch=createRivalGlows(scene);
+ const sharedWheelMaterials=new WeakMap(),glowBatch=createRivalGlows(scene,nodeMaterials);
  function createRival(rival,tint){
   if(!custom)throw Error('Load player model before creating rivals');
   custom.shared=true;
@@ -276,12 +291,12 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
   group.add(body,...wheels);scene.add(group);
   rival.configureGeometry(vehicle.geometryConfig(custom.width,custom.length));
   const shadowBody=custom.model==='1979 Chevrolet Impala'?prepareRival(body,wheels):null;
-  const updateLOD=custom.model==='1979 Chevrolet Impala'?createRivalLOD(group,body,{scars:visualScars}):null;
+  const updateLOD=createRivalLOD(group,body,{scars:visualScars},vehicle.track?.fixed?{near:42,far:52,wheels}:{});
   const shadeGeo=new T.PlaneGeometry(3.1*shadowWidth,5.4*shadowLength,6,10).rotateX(-Math.PI/2),shadeLocal=shadeGeo.attributes.position.array.slice();
-  const shade=new T.Mesh(shadeGeo,shadow.material.clone());shade.frustumCulled=false;scene.add(shade);
+  const shade=new T.Mesh(shadeGeo,shadow.material.clone());scene.add(shade);
   const contact=registerContact(shade,rival,3.1*shadowWidth,5.4*shadowLength);
   refreshContact(contact);
-  const {geometry:beamGeo,vertices:beamVertices}=createBeamGrid();
+  const {geometry:beamGeo,vertices:beamVertices}=createBeamGrid(nodeMaterials);
   const {uv:beamUV,position:beamPos}=beamGeo.attributes;
   const beamMat=createBeamMaterial(nodeMaterials),beam=new T.Mesh(beamGeo,beamMat);
   beam.renderOrder=1;scene.add(beam);
@@ -296,8 +311,7 @@ export function createCar(scene,vehicle,groundHeight=vehicle.track.height,nodeMa
    get lightInfo(){return {head:levels.head.value,tail:levels.tail.value,glows:glows.length,beam:beam.visible};},update(pose,input,state=rival){visualHealth.copy(state.lampHealth);state.scars.forEach((s,i)=>visualScars[i].copy(s));group.position.copy(pose.p);group.quaternion.copy(pose.q);for(let i=0;i<4;i++){const w=state.wheels[i],a=wheels[i];a.position.copy(w.mount);a.position.y-=pose.lengths[i];a.rotation.y=w.angle;a.rotation.z=Math.sign(w.mount.x)*.23*w.wear;a.children[0].rotation.x=pose.rotations[i];}
    shade.material.opacity=state.wheels.some(w=>w.contact)?1:.35;
    angles.setFromQuaternion(pose.q,'YXZ');
-   const csShade=Math.cos(angles.y),snShade=Math.sin(angles.y),sp=shadeGeo.attributes.position;
-   for(let i=0;i<sp.count;i++){const a=shadeLocal[i*3],b=shadeLocal[i*3+2],x=pose.p.x+a*csShade+b*snShade,z=pose.p.z-a*snShade+b*csShade;sp.setXYZ(i,x,groundHeight(x,z)+.085,z);}sp.needsUpdate=true;
+   updateContactSurface(shadeGeo,shadeLocal,pose,angles.y);
    levels.head.value=rivalLights?3.2:0;levels.tail.value=input.reverse>.1||input.hand?3.0:rivalLights?1.45:0;levels.reverse.value=state.gear<0?1.7:0;for(const g of glows)g.opacity=(g.type==='tail'?(levels.tail.value>2?.9:rivalLights?.58:0):rivalLights?.76:0)*state.lampHealth.getComponent(g.index);
    beam.visible=group.visible&&this.headPower>0;
    beamMat.uniforms.power.value=this.headPower;

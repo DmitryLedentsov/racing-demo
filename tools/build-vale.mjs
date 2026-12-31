@@ -47,8 +47,7 @@ function roadInfo(x,z,p=profile(z)){
 }
 function height(x,z,p=profile(z),ri=roadInfo(x,z,p)){
  const {offset:o,distance:d}=ri;
- const rut=-.039*Math.exp(-(((Math.abs(o)-1.05)/.49)**2));
- const gravel=p.elev+.023*Math.sin(z*.77+x*.35)+.017*Math.sin(z*1.25-x*.42)+.031*Math.sin(z*.23)+rut-.004*Math.min(Math.abs(o),4)**2;
+ const gravel=p.elev+.023*Math.sin(z*.77+x*.35)+.017*Math.sin(z*1.25-x*.42)+.031*Math.sin(z*.23)-.004*Math.min(Math.abs(o),4)**2;
  const rise=-Math.tanh(o/17)*p.bank*(6.1+2.1*Math.sin(z*.019));
  const relief=rise+3.1*Math.sin(z*.031+x*.027)+2.5*Math.sin(z*.014-x*.064)+.78*Math.sin(x*.16+z*.13)+.15*Math.sin(x*.84+z*.79);
  const t=Math.max(0,Math.min(1,(d-.8)/12));
@@ -65,7 +64,7 @@ const segment=(tx,tz)=>{
 for(const [id,parts] of [...manifest.trees.map(t=>t.levels[1]),...manifest.rocksMobile].entries()){
  for(const p of parts)modelInfo.push([id,p.vOffset,p.vertices,p.iOffset,p.indices,p.material.endsWith('_foliage')?p.material==='pine_foliage'?1:2:0]);
 }
-const index={version:1,length:distance,tiles:{},trees,plants};
+const index={version:1,roadWearRevision:2,length:distance,tiles:{},trees,plants};
 for(let tz=-3;tz<=110;tz++)for(let tx=-3;tx<=2;tx++){
  const {grid,bl,norm,shade,props,treeLists,plantLists,rocks,pebbles}=segment(tx,tz);
  heights.push(Buffer.from(Int16Array.from(grid,h=>Math.round(h*800)).buffer));

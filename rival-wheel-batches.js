@@ -2,22 +2,22 @@ import * as T from 'three';
 
 // Temporary vehicle batches. Damage and simulation always own the real meshes.
 // Layer 4 is private to the directional shadow camera, outside AA and AO.
-export function createRivalWheelBatches(scene){
+export function createRivalWheelBatches(scene,nodeMaterials=false){
  const pool=new Map(),casters=new Map(),frustum=new T.Frustum(),vp=new T.Matrix4(),sphere=new T.Sphere();
  const depth=new T.MeshBasicMaterial({side:T.DoubleSide});
  depth.shadowSide=T.DoubleSide;
- const hidden=[],replaced=[];
+ const hidden=[],replaced=[];let stats={shadowNear:0,shadowFar:0,shadowTriangles:0};
  function allocate(previous,geometry,material,count){
   if(previous&&previous.instanceMatrix.count>=count)return previous;
   if(previous){scene.remove(previous);previous.dispose();}
   const mesh=new T.InstancedMesh(geometry,material,count);
-  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  mesh.instanceMatrix.setUsage(nodeMaterials?T.StaticDrawUsage:T.DynamicDrawUsage);
   mesh.frustumCulled=false;mesh.visible=false;
   scene.add(mesh);
   return mesh;
  }
  function render(views,draw,camera=null,light=null,temporalCars=false){
-  const groups=new Map();
+  const groups=new Map();stats={shadowNear:0,shadowFar:0,shadowTriangles:0};
   const shadows=light?.castShadow?light.shadow:null;
   const oldMask=shadows?.camera.layers.mask;
   try{
@@ -37,7 +37,8 @@ export function createRivalWheelBatches(scene){
     if(scene.matrixWorldAutoUpdate)view.root.updateWorldMatrix(true,true);
     const body=view.shadowBody;
     if(shadows&&body?.eligible()){
-     const geometry=body.geometry;
+     const useLow=shadows.mapSize.x<=512||camera&&view.root.position.distanceToSquared(camera.position)>14**2;
+     const geometry=useLow?body.low??body.geometry:body.geometry;
      const batch=allocate(casters.get(geometry),geometry,depth,views.length);
      if(casters.get(geometry)!==batch){
       batch.count=0;batch.layers.set(4);batch.castShadow=true;
@@ -46,7 +47,7 @@ export function createRivalWheelBatches(scene){
      for(const m of body.parts){m.castShadow=false;replaced.push(m);}
      const matrix=view.parts.body.matrixWorld;
      if(shadowFrustum.intersectsSphere(sphere.copy(geometry.boundingSphere).applyMatrix4(matrix))){
-      batch.setMatrixAt(batch.count++,matrix);
+      batch.setMatrixAt(batch.count++,matrix);stats[useLow?'shadowFar':'shadowNear']++;stats.shadowTriangles+=(geometry.index?.count??geometry.attributes.position.count)/3;
      }
     }
     // A temporal velocity pass needs the previous transform of each wheel.
@@ -101,7 +102,7 @@ export function createRivalWheelBatches(scene){
    for(const batch of casters.values())batch.visible=false;
   }
  }
- return {render,dispose(){
+ return {get stats(){return {...stats};},render,dispose(){
   for(const batches of [pool,casters]){
    for(const batch of batches.values()){scene.remove(batch);batch.dispose();}
    batches.clear();

@@ -1,5 +1,5 @@
 import {retireRenderObject} from './render-retirement.js';
-import {hitPane,breakWindow,createGlassShards} from './window-damage.js';
+import {hitPane,breakWindow,createGlassShards} from './window-damage.js?v=wgperf1';
 import {nodeScratches} from './car-node-materials.js?v=drive3';
 import * as T from 'three';
 import {createDamagePhysics} from './damage-physics.js?v=physics-audit1';
@@ -73,9 +73,9 @@ export function scratchMaterial(material,vehicle){
 }
 
 // The adapter owns meshes; the physics core receives numeric geometry only.
-export function createDamage(world,scene,entries,car){
+export function createDamage(world,scene,entries,car,nodeMaterials=false){
  const views=entries.map(e=>e.view||car),vehicles=entries.map(e=>e.vehicle);
- const shards=createGlassShards(scene);
+ const shards=createGlassShards(scene,nodeMaterials);
  const originals=new Map(),debris=new Map(),configs=new Map();
  function geometry(id){
   const parts=views[id].parts,old=configs.get(id);
@@ -108,7 +108,7 @@ export function createDamage(world,scene,entries,car){
    if(broken&&!broken.isEmpty())shards.burst(event.vehicleId,parts.body,broken,event.velocity);
   }else if(event.type==='detach'){
    const pivot=parts.wheels[event.wheel],source=pivot.children[0].children[0],mesh=source.clone();
-   mesh.position.fromArray(event.p);mesh.quaternion.fromArray(event.q);scene.add(mesh);pivot.visible=false;
+   mesh.visible=true;mesh.position.fromArray(event.p);mesh.quaternion.fromArray(event.q);scene.add(mesh);pivot.visible=false;
    // Defensive: duplicate detach events must not orphan the previous mesh.
    const old=debris.get(event.id);if(old)retireRenderObject(old.mesh);
    debris.set(event.id,{mesh,source});view.refreshContact();

@@ -1,9 +1,10 @@
 import * as T from 'three';
+import {simplifyBody} from './rival-lod.js?v=api3';
 import {indexedCopy} from './render-options.js?v=wg1';
 
 // Stock cars share the source FBX. Keep the player buffers untouched, including
 // the full glass tessellation and every per-corner attribute used by damage.
-const indexed=new WeakMap(),windows=new WeakMap(),casters=new WeakMap();
+const indexed=new WeakMap(),windows=new WeakMap(),casters=new WeakMap(),lowCasters=new WeakMap();
 function rivalGeometry(source){
  if(!indexed.has(source))indexed.set(source,indexedCopy(source));
  return indexed.get(source);
@@ -75,7 +76,9 @@ export function prepareRival(body,wheels){
  for(const wheel of wheels)wheel.traverse(m=>{if(m.isMesh)m.geometry=rivalGeometry(m.geometry);});
  if(!parts.length||parts.some(m=>Array.isArray(m.material)||m.material.transparent||m.material.alphaTest))return null;
  const geometry=shadowGeometry(parts),original=parts.map(m=>m.geometry);
- return {geometry,parts,eligible(){
+ if(!lowCasters.has(geometry))lowCasters.set(geometry,indexedCopy(simplifyBody(geometry)));
+ const low=lowCasters.get(geometry);
+ return {geometry,low,parts,eligible(){
   return body.visible&&parts.every((m,i)=>m.visible&&m.castShadow&&m.geometry===original[i]&&m.material.visible);
  }};
 }

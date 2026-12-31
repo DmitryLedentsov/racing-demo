@@ -1,7 +1,7 @@
 import {SHADOW_LEVELS} from './forest-quality.js';
 import {restoreBodyWeatherNodeFinish} from './body-weather.js';
 import {localLighting,vehiclePCF,forestPCF} from './lighting-nodes.js';
-import {createGlassController} from './racing-glass.js?v=wg1';
+import {createGlassController} from './racing-glass.js?v=finish2';
 import * as T from 'three';
 import {MeshPhysicalNodeMaterial} from 'three/webgpu';
 import {attribute,materialReference,positionLocal,uv,vec2,vec3,select,smoothstep,mix} from 'three/tsl';
@@ -15,9 +15,9 @@ class CarFinishNodeMaterial extends MeshPhysicalNodeMaterial {
    const indirect=model.indirect.bind(model);
    model.indirect=b=>{
     indirect(b);
-    const fill=mix(.23,.66,smoothstep(-.46,.56,positionLocal.y));
+    const fill=mix(.42,.85,smoothstep(-.46,.56,positionLocal.y));
     b.context.reflectedLight.indirectDiffuse.mulAssign(fill);
-    b.context.reflectedLight.indirectSpecular.mulAssign(mix(.68,1,fill));
+    b.context.reflectedLight.indirectSpecular.mulAssign(mix(.86,1,fill));
    };
   }
   return model;
@@ -33,15 +33,15 @@ function nodeFinish(material,finish,panelFill){
  const x=atlas.x,y=atlas.y;
  if(finish==='wheel'){
   const rim=x.greaterThan(680).and(y.greaterThan(935));
-  material.roughnessNode=select(rim,.24,.87);
-  material.metalnessNode=select(rim,.82,0);
+  material.roughnessNode=select(rim,.17,.87);
+  material.metalnessNode=select(rim,.94,0);
  }else{
   const paint=y.greaterThan(396).and(x.greaterThan(85));
   const trim=y.greaterThan(329).and(y.lessThan(391)).and(x.lessThan(835))
    .or(x.greaterThan(841).and(y.lessThan(153)));
   const lens=x.greaterThan(678).and(x.lessThan(841)).and(y.lessThan(150));
-  material.roughnessNode=select(paint,.31,select(trim,.19,select(lens,.17,.78)));
-  material.metalnessNode=select(trim,.88,0);
+  material.roughnessNode=select(paint,.21,select(trim,.13,select(lens,.12,.78)));
+  material.metalnessNode=select(trim,.96,select(paint,.07,0));
   material.clearcoatNode=select(paint,materialReference('clearcoat','float'),0);
  }
 }
@@ -85,14 +85,15 @@ const civilFinish=`
  float coat=0.;
  metalnessFactor=0.;
  if(atlas.y>396.&&atlas.x>85.){
-  roughnessFactor=.31;
+  roughnessFactor=.21;
+  metalnessFactor=.07;
   coat=1.;
  }else if((atlas.y>329.&&atlas.y<391.&&atlas.x<835.)||
           (atlas.x>841.&&atlas.y<153.)){
-  roughnessFactor=.19;
-  metalnessFactor=.88;
+  roughnessFactor=.13;
+  metalnessFactor=.96;
  }else if(atlas.x>678.&&atlas.x<841.&&atlas.y<150.){
-  roughnessFactor=.17;
+  roughnessFactor=.12;
  }else{
   roughnessFactor=.78;
  }
@@ -100,9 +101,22 @@ const civilFinish=`
 const wheelFinish=`
  vec2 atlas=vec2(vMapUv.x,1.-vMapUv.y)*1024.;
  bool rim=atlas.x>680.&&atlas.y>935.;
- roughnessFactor=rim?.24:.87;
- metalnessFactor=rim?.82:0.;
+ roughnessFactor=rim?.17:.87;
+ metalnessFactor=rim?.94:0.;
 `;
+
+let lacquerNormal=null;
+function lacquerTexture(){
+ if(lacquerNormal)return lacquerNormal;
+ const size=64,bytes=new Uint8Array(size*size*4);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const a=x*Math.PI*2/size,b=y*Math.PI*2/size;
+  const nx=.055*Math.sin(a*7+b*3)+.035*Math.sin(b*11-a*5),ny=.055*Math.cos(b*7-a*3)+.035*Math.sin(a*11+b*5),nz=Math.sqrt(1-nx*nx-ny*ny),k=(y*size+x)*4;
+  bytes.set([Math.round((nx*.5+.5)*255),Math.round((ny*.5+.5)*255),Math.round((nz*.5+.5)*255),255],k);
+ }
+ lacquerNormal=new T.DataTexture(bytes,size,size);lacquerNormal.name='Shared clearcoat micro normal';lacquerNormal.wrapS=lacquerNormal.wrapT=T.RepeatWrapping;lacquerNormal.repeat.set(12,12);lacquerNormal.minFilter=T.LinearMipmapLinearFilter;lacquerNormal.magFilter=T.LinearFilter;lacquerNormal.generateMipmaps=true;lacquerNormal.needsUpdate=true;
+ return lacquerNormal;
+}
 
 export function upgradeFinish(base,meshName,environment){
  if(!base.isMeshStandardMaterial)return base;
@@ -116,17 +130,18 @@ export function upgradeFinish(base,meshName,environment){
  const wheel=/wheel|tyre|tire/i.test(meshName)&&!/steer/i.test(meshName);
  const civil=base.name.startsWith('Impala Civil /')&&!!base.map;
  const imported=base.name.startsWith('Original FBX /');
- physical.envMapIntensity=imported?1.35:wheel?1.15:1.55;
+ physical.envMapIntensity=imported?1.35:wheel?1.15:1.8;
  const name=meshName+' '+base.name;
  const trim=/interior|seat|trim|rubber|bottom|suspension|inner|steer|column|numberplate|plastic|grille|frame|carpet|leather|wood|carbon|dashboard/i.test(name);
  const metal=/badge|caliper|chrome|rim|metal/i.test(base.name)||/caliper/i.test(meshName);
  const lens=/head[_-]?light|tail[_-]?light|brakelight|blinker|reverse/i.test(meshName);
  const paint=!wheel&&!base.transparent&&!trim&&!metal&&!lens;
  physical.clearcoat=paint?1:lens?.55:0;
- physical.clearcoatRoughness=.105;
- physical.ior=1.5;
- physical.roughness=base.transparent?.09:metal?.23:wheel?.72:lens?.16:paint?.31:.75;
- physical.metalness=base.transparent?.0:metal?.8:0;
+ physical.clearcoatRoughness=paint?.055:.10;
+ physical.ior=1.52;physical.specularIntensity=1;
+ if(paint&&!imported&&base.map){physical.clearcoatNormalMap=lacquerTexture();physical.clearcoatNormalScale.set(.35,.35);}
+ physical.roughness=base.transparent?.09:metal?.15:wheel?.72:lens?.12:paint?.22:.75;
+ physical.metalness=base.transparent?.0:metal?.94:paint?.07:0;
  // Three multiplies the sampled data by the scalar, including metalness.
  if(physical.roughnessMap)physical.roughness=1;
  if(physical.metalnessMap)physical.metalness=1;
@@ -163,9 +178,9 @@ export function upgradeFinish(base,meshName,environment){
     '#include <begin_vertex>\npanelHeight=position.y;');
    shader.fragmentShader='varying float panelHeight;\n'+shader.fragmentShader.replace('#include <aomap_fragment>',`
     #include <aomap_fragment>
-    float fill=mix(.23,.66,smoothstep(-.46,.56,panelHeight));
+    float fill=mix(.42,.85,smoothstep(-.46,.56,panelHeight));
     reflectedLight.indirectDiffuse*=fill;
-    reflectedLight.indirectSpecular*=mix(.68,1.,fill);
+    reflectedLight.indirectSpecular*=mix(.86,1.,fill);
    `);
   }
  };
@@ -177,7 +192,7 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
  const webgpu=renderer.isWebGPURenderer===true;
  const direction=keyLight.position.clone();
  const basis=direction.clone().normalize(),right=new T.Vector3().crossVectors(new T.Vector3(0,1,0),basis).normalize(),up=new T.Vector3().crossVectors(basis,right),snapped=new T.Vector3();
- let mode='original',environment=sceneEnvironment,roots=[],worldShadow='off';
+ let mode='original',environment=sceneEnvironment,roots=[],worldShadow='off',shadowResolution='auto';
  const variants=new WeakMap();
  const glass=createGlassController(webgpu,()=>environment??=duskReflections());
  scene.add(keyLight.target);
@@ -229,8 +244,8 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
   configureShadow();
  }
  function configureShadow(){
-  const cfg=SHADOW_LEVELS[worldShadow],world=cfg.size>0,enabled=world||mode==='shadows';
-  const size=world?cfg.size:1024,r=world?cfg.range:11;
+  const cfg=SHADOW_LEVELS[worldShadow],world=cfg.size>0,enabled=shadowResolution!=='off'&&(world||mode==='shadows');
+  const size=shadowResolution==='auto'||shadowResolution==='off'?(world?cfg.size:1024):Number(shadowResolution),r=world?cfg.range:11;
   renderer.shadowMap.enabled=keyLight.castShadow=enabled;
   if(enabled)renderer.shadowMap.needsUpdate=true;
   if(enabled){
@@ -248,28 +263,32 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
    Object.assign(cam,{left:-r,right:r,top:r,bottom:-r,near:1,far:world?200:65});
    cam.updateProjectionMatrix();// Scale normal bias with shadow texel size, instead of using a small
    // fixed bias that creates acne on sloping terrain/cutout foliage.
-   shadow.normalBias=world?Math.max(.064,2*r/size*1.12):.023;
-   shadow.bias=world?-.00046:-.00032;shadow.radius=world?1.55:1;shadow.intensity=world?.96:.93;
+   shadow.normalBias=world?Math.max(.064,2*r/size*1.12):Math.max(.023,2*r/size*.8);
+   shadow.bias=world?-.00046:-.00032;shadow.radius=world?1.55:T.MathUtils.clamp(size/512,1.4,2.5);shadow.intensity=world?.96:.93;
    shadow.needsUpdate=true;
   }else{
    if(!webgpu&&shadow.map){shadow.map.dispose();shadow.map=null;}
    shadow.needsUpdate=false;keyLight.position.copy(direction);keyLight.target.position.set(0,0,0);
   }
  }
+ function setShadowResolution(next){
+  if(!['auto','off','256','512','1024','2048','4096'].includes(next)||next===shadowResolution)return;
+  shadowResolution=next;configureShadow();
+ }
  function setWorldShadow(next){if(!SHADOW_LEVELS[next]||next===worldShadow)return;worldShadow=next;configureShadow();}
  function setEnvironment(next){
   if(!next||environment===next)return;environment=next;
-  for(const root of roots)root.traverse(o=>{if(!o.isMesh)return;const pair=variants.get(o);for(const mat of [o.material,pair?.enhanced].flat(2))if(mat?.envMap){mat.envMap=next;mat.needsUpdate=true;}});
+  for(const root of roots)root.traverse(o=>{if(!o.isMesh)return;const pair=variants.get(o);for(const mat of [o.material,pair?.enhanced].flat(2))if(mat?.envMap&&mat.envMap!==next){const changed=mat.envMap.mapping!==next.mapping;mat.envMap=next;if(changed)mat.needsUpdate=true;}});
  }
 
  function update(){
-  if((mode!=='shadows'&&worldShadow==='off')||!roots.length)return;
+  if(!keyLight.castShadow||!roots.length)return;
   if(renderer.renderProbe?.noShadows)return;
   // In r188 both backends use shadow.camera.layers when a non-default
   // layer is set. The first draw can update all car casters even in split AA.
   const centre=roots[0].position;
   snapped.copy(centre);
-  if(worldShadow!=='off'){const texel=2*SHADOW_LEVELS[worldShadow].range/SHADOW_LEVELS[worldShadow].size;for(const axis of [right,up]){const n=snapped.dot(axis);snapped.addScaledVector(axis,Math.round(n/texel)*texel-n);}}
+  if(worldShadow!=='off'){const texel=2*SHADOW_LEVELS[worldShadow].range/shadow.mapSize.x;for(const axis of [right,up]){const n=snapped.dot(axis);snapped.addScaledVector(axis,Math.round(n/texel)*texel-n);}}
   keyLight.target.position.copy(snapped);
   keyLight.position.copy(direction).setLength(worldShadow==='off'?32:100).add(snapped);
   shadow.needsUpdate=true;
@@ -290,5 +309,5 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
   // The starting Impala's geometry and atlas are still used by the rivals.
   if(!parts.shared)for(const texture of textures)texture?.dispose();
  }
- return {setMode,setWorldShadow,setEnvironment,update,releaseModel,setGlass(settings){glass.set(settings);},setVehicles(list){roots=list;apply();glass.setRoots(list);},get mode(){return mode;}};
+ return {setMode,setWorldShadow,setShadowResolution,get shadowResolution(){return shadowResolution;},setEnvironment,update,releaseModel,setGlass(settings){glass.set(settings);},setVehicles(list){roots=list;apply();glass.setRoots(list);},get mode(){return mode;}};
 }

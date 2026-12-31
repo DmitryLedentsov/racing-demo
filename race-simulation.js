@@ -1,23 +1,24 @@
-import {START_Z,COUNTDOWN,zoneAt,clearance,decideRound,spawnGrid,botCommand} from './race-core.js?v=drive3';
+import {START_Z,COUNTDOWN,zoneAt,clearance,decideRound,spawnGrid,botCommand} from './race-core.js?v=drive4';
 const ZERO={gas:0,reverse:0,steer:0,hand:false};
 // Race rules and AI own their state; presentation is notified through hooks.
-export function createRaceSimulation({world,track,player,entries,damage,impacts,repair,stream,detectObstacle,steeringLimit,onMode=()=>{},onActive=()=>{},onResetBegin=()=>{},onResetEntry=()=>{},onResetEnd=()=>{},onFree=()=>{},onStart=()=>{}}){
+export function createRaceSimulation({world,track,player,entries,damage,impacts,repair,stream,detectObstacle,steeringLimit,aiJobs=null,onMode=()=>{},onActive=()=>{},onResetBegin=()=>{},onResetEntry=()=>{},onResetEnd=()=>{},onFree=()=>{},onStart=()=>{}}){
+ let planningTick=0;
  let mode='race',phase='ready',time=0,countdown=COUNTDOWN,zone=zoneAt(null,track),reason='',finishOrder=[],contacts=0,pressureDecisions=0,passDecisions=0,contactClock=0;
  const show=(e,on)=>{e.active=on;e.vehicle.body.setEnabled(on);onActive(e,on);};
  function reset(){
-  time=0;countdown=COUNTDOWN;zone=zoneAt(null,track);phase='ready';reason='';finishOrder=[];contacts=pressureDecisions=passDecisions=contactClock=0;repair();onResetBegin();
+  planningTick=0;aiJobs?.reset();time=0;countdown=COUNTDOWN;zone=zoneAt(null,track);phase='ready';reason='';finishOrder=[];contacts=pressureDecisions=passDecisions=contactClock=0;repair();onResetBegin();
   stream(START_Z,track.center(START_Z));
-  for(const e of entries){show(e,true);e.input=ZERO;e.vehicle.reset(spawnGrid(track,e.id));e.route='main';e.routeSegment=null;e.lane=undefined;e.tactic='racing';e.aiClock=e.id*.011;e.stuck=e.recover=e.fallen=0;onResetEntry(e);}
+  for(const e of entries){show(e,true);e.input=ZERO;e.vehicle.reset(spawnGrid(track,e.id));e.route='main';e.routeSegment=null;e.lane=undefined;e.tactic='racing';e.aiClock=e.id*.011;e.pendingAI=null;e.stuck=e.recover=e.fallen=0;onResetEntry(e);}
   onResetEnd();
  }
  function setMode(next){
-  mode=next==='free'?'free':'race';onMode(mode);
+  mode=next==='free'?'free':'race';aiJobs?.reset();for(const e of entries)e.pendingAI=null;onMode(mode);
   if(mode==='free'){repair();phase='free';onFree();for(const e of entries)show(e,e.id===0);return;}
   reset();
  }
  function start(){if(mode==='race'&&phase==='ready'){phase='countdown';countdown=COUNTDOWN;onStart();}}
  function eliminate(e,why='OUTSIDE ZONE'){
-  if(!e.active)return;show(e,false);finishOrder.push({id:e.id,name:e.name,reason:why,time});
+  if(!e.active)return;if(e.pendingAI)aiJobs?.cancel(e.pendingAI.id);e.pendingAI=null;show(e,false);finishOrder.push({id:e.id,name:e.name,reason:why,time});
   if(e.id===0){reason=why;phase='lost';}
  }
  function checkOutcome(){
@@ -49,20 +50,35 @@ export function createRaceSimulation({world,track,player,entries,damage,impacts,
    phase=ranked[0]?.id===0?'won':'lost';reason='TIME LIMIT';
   }else if(result!=='running')phase=result;
  }
+ function applyPlan(e,plan){
+  if(!plan)return e.input;
+  for(const key of ['route','routeSegment','lane','tactic','targetSpeed'])e[key]=plan.bot[key];
+  e.input=plan.input;
+  if(e.id!==0){if(e.tactic==='pressure')pressureDecisions++;else if(e.tactic==='passing')passDecisions++;}
+  return e.input;
+ }
  function ai(e,dt){
   e.aiClock-=dt;const v=e.vehicle,speed=Math.max(0,v.speed||0)/3.6;
   if(speed<.75&&e.input.gas>.6)e.stuck+=dt;else e.stuck=Math.max(0,e.stuck-dt*2);
   if(e.stuck>1.3){e.recover=.95;e.stuck=0;}
-  if(e.recover>0){e.recover-=dt;e.input={gas:0,reverse:.75,steer:e.id%2?-.8:.8,hand:false};return e.input;}
+  if(e.recover>0){if(e.pendingAI)aiJobs?.cancel(e.pendingAI.id);e.pendingAI=null;e.recover-=dt;e.input={gas:0,reverse:.75,steer:e.id%2?-.8:.8,hand:false};return e.input;}
+  if(e.pendingAI){
+   if(planningTick<e.pendingAI.due)return e.input;
+   const plan=aiJobs.join(e.pendingAI.id);e.pendingAI=null;applyPlan(e,plan);
+  }
   if(e.aiClock>0)return e.input;e.aiClock+=.075+e.id*.004;
   const p=v.body.translation(),q=v.body.rotation(),vel=v.body.linvel(),heading=Math.atan2(2*(q.w*q.y+q.x*q.z),1-2*(q.x*q.x+q.y*q.y));
   const wb=Math.max(1.9,Math.abs((v.wheels[0].mount.z+v.wheels[1].mount.z-v.wheels[2].mount.z-v.wheels[3].mount.z)*.5));
   const neighbors=entries.filter(n=>n!==e&&n.active).map(n=>{const p=n.vehicle.body.translation(),v=n.vehicle.body.linvel();return {x:p.x,z:p.z,vx:v.x,vz:v.z,speed:Math.hypot(v.x,v.z),id:n.id};});
-  e.input=botCommand({track,zone,bot:e,pose:{p,velocity:vel,heading,yawRate:v.body.angvel().y,wheelbase:wb,lock:steeringLimit(speed,wb,v.tune.steer)},neighbors,obstacle:detectObstacle(e,p,heading,speed)});
-  if(e.id!==0){if(e.tactic==='pressure')pressureDecisions++;else if(e.tactic==='passing')passDecisions++;}
-  return e.input;
+  const bot={id:e.id,route:e.route,routeSegment:e.routeSegment,lane:e.lane,tactic:e.tactic,aggression:e.aggression,targetSpeed:e.targetSpeed};
+  const input={zone:{...zone},bot,pose:{p,velocity:vel,heading,yawRate:v.body.angvel().y,wheelbase:wb,lock:steeringLimit(speed,wb,v.tune.steer)},neighbors,obstacle:detectObstacle(e,p,heading,speed),surfaceGrip:track.surface?.(p.x,p.z,Math.hypot(vel.x,vel.z))?.grip};
+  // Fork only plain immutable inputs. Join after two ticks at a fixed point;
+  // on a late result compute the identical job locally and discard the reply.
+  if(aiJobs&&e.id!==0){e.pendingAI={id:aiJobs.submit(input),due:planningTick+2};return e.input;}
+  return applyPlan(e,{bot,input:botCommand({...input,track})});
  }
  function beforeStep(dt,input){
+  planningTick++;
   if(track.fixed&&(phase==='won'||phase==='lost'))return ZERO;
   if(mode==='free'){entries[0].input=input;player.step(dt,input);return input;}
   if(phase==='ready'&&input.gas>.25)start();

@@ -1,0 +1,2 @@
+Grass Medium 01 — Poly Haven, CC0. Source: https://polyhaven.com/a/grass_medium_01
+Derived from supplied diffuse and alpha maps; cropped clumps.

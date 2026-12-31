@@ -3,7 +3,8 @@
 export const VALE_START=4,VALE_END=7684;
 const count=15361,side=65,n=side*side;
 export async function readVale(name){
- const response=await fetch(new URL('./assets/vale/'+name,import.meta.url));
+ const url=new URL('./assets/vale/'+name,import.meta.url);url.searchParams.set('v','repair4');
+ const response=await fetch(url);
  if(!response.ok)throw Error('Missing Vale asset '+name);
  if(name.endsWith('.json'))return response.json();
  return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
@@ -41,6 +42,11 @@ export function valeSurvey({survey,index,scenery}){
   z=z>=VALE_END||z<4?4:z;
   return {x:center(z),z,yaw:Math.atan(slope(z))};
  }
+ function treeMatrices(tx,tz){
+  if(!hasTile(tx,tz)||!scenery)return [];
+  const spec=index.tiles[tx+','+tz];let offset=spec[0]+n*7+1;
+  return Array.from({length:index.trees},(_,type)=>{const matrices=new Float32Array(scenery,offset,spec[type+1]);offset+=matrices.byteLength;return matrices;});
+ }
  function tile(tx,tz,physicsOnly=false){
   if(!hasTile(tx,tz)||!scenery)throw RangeError('Outside stored Vale terrain');
   const spec=index.tiles[tx+','+tz];
@@ -68,7 +74,7 @@ export function valeSurvey({survey,index,scenery}){
    shade:Float32Array.from(ao,v=>v/255),treeLists:lists.slice(0,index.trees),plantLists:lists.slice(index.trees),
    rocks:split(rocks),pebbles:split(pebbles),localLights:[],signs:[],logs:[],fences:[],posts:[],heads:[],barns:[],roofs:[],doors:[],windows:[],hay:[]};
  }
- return {fixed:true,finishZ:VALE_END,length:route.at(-1),distanceAt:z=>sample(z,3),hasTile,tile,center,branch:center,slope,branchSlope:slope,
+ return {fixed:true,finishZ:VALE_END,length:route.at(-1),distanceAt:z=>sample(z,3),hasTile,tile,treeMatrices,center,branch:center,slope,branchSlope:slope,
   edge:(x,z)=>(x-center(z))/Math.hypot(1,slope(z)),height,profile,roadInfo,spawnAt,spawn:spawnAt(4),period:7680,
   outside:(x,z)=>Math.abs(x)>115||z< -65||z>VALE_END+85};
 }

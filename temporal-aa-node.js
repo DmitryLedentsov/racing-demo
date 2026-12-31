@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {MeshBasicNodeMaterial,QuadMesh} from 'three/webgpu';
-import {Fn,If,uniform,texture,uv,vec2,vec4,float,bool,min,max,abs,mix,clamp,smoothstep,length,sign,exp2,log2,sqrt,positionLocal,screenCoordinate,varying} from 'three/tsl';
+import {Fn,If,uniform,texture,uniformTexture,uv,vec2,vec4,float,bool,min,max,abs,mix,clamp,smoothstep,length,sign,exp2,log2,sqrt,positionLocal,screenCoordinate,varying} from 'three/tsl';
 import {jitterPattern} from './temporal-aa.js?v=20261226b';
 
 export function nodeColorDepthTarget(w,h,type,samples=0){
@@ -34,7 +34,7 @@ export class NodeTemporalAA{
     });return result;
    })();
   }
-  const currentColor=texture(this.front.texture),currentDepth=texture(this.front.depthTexture),historyColor=texture(this.front.texture),historyDepth=texture(this.front.depthTexture);
+  const currentColor=uniformTexture(this.front.texture),currentDepth=uniformTexture(this.front.depthTexture),historyColor=uniformTexture(this.front.texture),historyDepth=uniformTexture(this.front.depthTexture);
   const velocity=cars?texture(this.velocity.texture):null;
   const near=uniform(.1),far=uniform(850),weight=uniform(0),reprojection=uniform(new T.Matrix4());
   this.nodes={currentColor,currentDepth,historyColor,historyDepth,near,far,weight,reprojection};

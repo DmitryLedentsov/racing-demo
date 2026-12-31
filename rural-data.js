@@ -1,4 +1,4 @@
-import {valeSurvey} from './vale-stage.js';
+import {valeSurvey} from './vale-stage.js?v=vale2';
 import {normalizeMap} from './map-catalog.js';
 import {createAirflow} from './airflow.js';
 import {surfaces,weatherSurface,createSurfaceWeather,blendSurfaces} from './surface-physics.js?v=physics-audit1';
@@ -20,7 +20,9 @@ function hash(n){return seeded(n*7919+9431)();}
 function noise(x){const i=Math.floor(x),f=x-i;return mix(hash(i)*2-1,hash(i+1)*2-1,f*f*(3-2*f));}
 function field(x,z){return Math.sin(x*.038+z*.017)*.44+Math.sin(z*.049-x*.021)*.33+Math.sin(x*.091+z*.065)*.23;}
 export function makeTrack(map='rural',archive=null){
- const mapId=normalizeMap(map),forest=mapId==='forest'||mapId==='vale';
+ // 'forest' remains a source generator for the offline Vale authoring tool.
+ // The public map catalog resolves every legacy map selection to Pinevale.
+ const mapId=map==='forest'?'forest':normalizeMap(map),forest=mapId==='forest'||mapId==='vale';
  const fixed=mapId==='vale'?valeSurvey(archive):null;
  function center(z){if(forest)return 24*Math.sin(z*.012)+12*Math.sin(z*.028+.5)+13*Math.sin(z*.004)+4*noise(z/150);return 21*Math.sin(z*.008)+11*Math.sin(z*.016+1.4)+7*noise(z/150);}
  function slope(z){return (center(z+.2)-center(z-.2))/.4;}

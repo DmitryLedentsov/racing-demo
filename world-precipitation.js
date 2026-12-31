@@ -21,7 +21,7 @@ function makeAtlas(){
  map.generateMipmaps=false;map.needsUpdate=true;return map;
 }
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
-export function createWorldPrecipitation(scene,air,{random=Math.random,capacity=MAX_PRECIPITATION}={}){
+export function createWorldPrecipitation(scene,air,{random=Math.random,capacity=MAX_PRECIPITATION,nodeMaterials=false}={}){
  const field=createPrecipitationField(air,{random,capacity});
  const position=new Float32Array(capacity*12),color=new Float32Array(capacity*16),uv=new Float32Array(capacity*8);
  const index=new Uint16Array(capacity*6),g=new T.BufferGeometry();
@@ -29,7 +29,7 @@ export function createWorldPrecipitation(scene,air,{random=Math.random,capacity=
   const k=i*4;index.set([k,k+1,k+2,k,k+2,k+3],i*6);
  }
  g.setIndex(new T.BufferAttribute(index,1));
- const pa=new T.BufferAttribute(position,3).setUsage(T.DynamicDrawUsage),ca=new T.BufferAttribute(color,4).setUsage(T.DynamicDrawUsage);
+ const pa=new T.BufferAttribute(position,3).setUsage(nodeMaterials?T.StaticDrawUsage:T.DynamicDrawUsage),ca=new T.BufferAttribute(color,4).setUsage(nodeMaterials?T.StaticDrawUsage:T.DynamicDrawUsage);
  const ua=new T.BufferAttribute(uv,2);g.setAttribute('position',pa);g.setAttribute('color',ca);g.setAttribute('uv',ua);
  const map=makeAtlas(),mat=new T.MeshBasicMaterial({map,vertexColors:true,transparent:true,opacity:1,depthTest:true,depthWrite:false,alphaTest:.008,side:T.DoubleSide});
  const mesh=new T.Mesh(g,mat);mesh.name='World precipitation';mesh.frustumCulled=false;mesh.visible=false;

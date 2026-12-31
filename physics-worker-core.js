@@ -2,20 +2,21 @@ import {rutsFor} from './soft-ground.js';
 import {T,R} from './physics-dependencies.js';
 import {Vehicle,steeringLimit} from './vehicle.js?v=cars2';
 import {makeTrack} from './rural-data.js?v=northwood32';
-import {createPhysicsStream} from './physics-stream.js?v=rain2';
+import {createPhysicsStream} from './physics-stream.js?v=join1';
 import {createRoadPhysics} from './road-physics.js?v=rain2';
 import {createDamagePhysics} from './damage-physics.js?v=physics-audit1';
 import {createImpacts} from './impacts.js?v=physics-audit1';
-import {createRaceSimulation} from './race-simulation.js?v=drive3';
+import {createRaceSimulation} from './race-simulation.js?v=join1';
 import {STRIDE,DEBRIS_STRIDE} from './simulation-snapshot.js?v=mt08';
+import {createPhysicsAIPool} from './physics-ai-pool.js';
 import {Simulation,STEP} from './simulation.js?v=air1';
 const ZERO={gas:0,reverse:0,steer:0,hand:false};
 const NAMES=['YOU','BORIS','NIKITA','SANYA','MISHKA','VASYA'];
 // Headless world. The caller must supply the actual model geometry before use.
-export async function createWorkerSimulation({cars,mode='race',damageMode='full',damageMultiplier=1.75,weather={},air={},treeCount=4,plantCount=11,mapId='rural',survey,tilePort}={},emit=()=>{},trace=()=>{},onFailure=error=>{throw error;}){
+export async function createWorkerSimulation({cars,mode='race',damageMode='full',damageMultiplier=1.75,weather={},air={},treeCount=4,plantCount=11,mapId='rural',survey,tilePort,aiPorts=[]}={},emit=()=>{},trace=()=>{},onFailure=error=>{throw error;}){
  if(!Array.isArray(cars)||cars.length!==6)throw new Error('Six car configurations required');
  if(!tilePort)throw Error('Missing terrain port');
- let terrain;
+ let terrain,aiJobs;
  trace('Rapier init begin');await R.init();trace('Rapier init done');
  trace('World creation begin');const world=new R.World({x:0,y:-9.81,z:0});world.timestep=STEP;
  try{
@@ -30,7 +31,7 @@ export async function createWorkerSimulation({cars,mode='race',damageMode='full'
  const damage=createDamagePhysics(world,entries.map(e=>e.vehicle),{geometry:id=>cars[id].damage,emit});
  const impacts=createImpacts(world,({point,normal,...event})=>emit({type:'impact',point:point.toArray(),normal:normal.toArray(),tick:simulation.tick+1,...event}),{classifyCollider:collider=>physics.isTerrain(collider)?'terrain':'prop'});
  damage.setMultiplier(damageMultiplier);damage.setMode(damageMode);
- terrain=createPhysicsStream(physics,tilePort,{treeCount,plantCount},onFailure);
+ terrain=createPhysicsStream(physics,tilePort,{treeCount,plantCount,hasTile:track.hasTile},onFailure);
  function prepare(reset=false){
   const active=[];
   for(const e of entries)if(e.active)active.push(e.vehicle.current.p);
@@ -44,7 +45,8 @@ export async function createWorkerSimulation({cars,mode='race',damageMode='full'
   sides.sort((a,b)=>b.space-a.space);return {distance:hit.timeOfImpact??hit.toi,side:sides[0].side};
  }
  function repair(){impacts.reset();damage.repair();rutsFor(track).clear();}
- const rules=createRaceSimulation({world,track,player,entries,damage,impacts,repair,stream:()=>{},detectObstacle,steeringLimit});
+ if(aiPorts.length)aiJobs=createPhysicsAIPool(track,aiPorts);
+ const rules=createRaceSimulation({world,track,player,entries,damage,impacts,repair,stream:()=>{},detectObstacle,steeringLimit,aiJobs});
  // Use the actual starting grid, not the centre of a visual chunk window.
  rules.setMode(mode);
  if(mode==='free')player.reset();
@@ -67,7 +69,7 @@ export async function createWorkerSimulation({cars,mode='race',damageMode='full'
  function setMode(mode){rules.setMode(mode);prepare(true);}
  function cameraRay({origin,direction,length}){const hit=world.castRay(new R.Ray(origin,direction),length,true,undefined,undefined,undefined,player.body);return hit?(hit.timeOfImpact??hit.toi):null;}
  return {
-  settings,setMode,cameraRay,prepare,streamStatus:()=>({...terrain.status(),colliders:world.colliders.len(),bodies:world.bodies.len()}),
+  settings,setMode,cameraRay,prepare,plannerFailed:index=>aiJobs?.fail(index),streamStatus:()=>({...terrain.status(),colliders:world.colliders.len(),bodies:world.bodies.len(),planning:aiJobs?.stats()}),
   tick:()=>simulation.tick,
   step(input,samples=null){
    if(terrain.blocked)throw Error('Terrain not ready');
@@ -77,7 +79,7 @@ export async function createWorkerSimulation({cars,mode='race',damageMode='full'
   },
   snapshotBytes:()=> (entries.length*STRIDE+damage.looseCount*DEBRIS_STRIDE)*8,
   snapshot:buffer=>({...simulation.snapshot(buffer),simTime:simulation.time,wetness:track.weather.wetness,air:{...track.air.config,wakes:track.air.wakeCount}}),
-  start:rules.start,reset,dispose(){terrain.close();world.free();}
+  start:rules.start,reset,dispose(){aiJobs?.dispose();terrain.close();world.free();}
  };
- }catch(error){terrain?.close();world.free();throw error;}
+ }catch(error){aiJobs?.dispose();terrain?.close();world.free();throw error;}
 }

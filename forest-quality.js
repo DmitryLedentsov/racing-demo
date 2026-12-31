@@ -17,6 +17,6 @@ export function forestQuality(preset='auto',mobile=false,custom={}){
 }
 export function forestFog(weather,level='high'){
  if(level==='off')return 0;
- const density=weather==='rain'?.0045:weather==='snow'?.0058:.00165;
+ const density=weather==='rain'?.0061:weather==='snow'?.0072:.0027;
  return level==='low'?density*.75:density;
 }

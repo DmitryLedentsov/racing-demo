@@ -12,7 +12,7 @@ export function createTireParticleMesh(source,atlas,count){
  geometry.setAttribute('uv',quad.attributes.uv);
  for(const name of ['position','tint','radius','opacity','angle','spriteIndex']){
   const a=source.attributes[name];
-  geometry.setAttribute(name==='position'?'particleCenter':name,new T.InstancedBufferAttribute(a.array,a.itemSize).setUsage(T.DynamicDrawUsage));
+  geometry.setAttribute(name==='position'?'particleCenter':name,new T.InstancedBufferAttribute(a.array,a.itemSize));
  }
  geometry.instanceCount=count;
  const screen=uniform(650),maxPixels=uniform(96),depthEnabled=uniform(false);

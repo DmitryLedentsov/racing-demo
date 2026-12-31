@@ -89,8 +89,8 @@ export function createGlassController(webgpu,environment){
   const {mode,reflect,rough}=settings,tint=mode==='tinted'?Math.max(.42,settings.tint):settings.tint;
   if(mode==='debug')return new (webgpu?MeshBasicNodeMaterial:T.MeshBasicMaterial)({color:0x00ffb0,side:T.DoubleSide});
   const physical=mode==='physical';
-  const m=new (webgpu?(physical?MeshPhysicalNodeMaterial:RacingGlass):T.MeshPhysicalMaterial)({color:physical?0xffffff:0x9bb7b5,metalness:0,roughness:rough,ior:1.52,side:T.DoubleSide,forceSinglePass:true,envMap:environment(),envMapIntensity:physical?reflect:1,transparent:!physical,opacity:1,depthWrite:physical});
-  if(physical){m.transmission=1;m.thickness=.006;m.attenuationColor.setHex(0x9bb7b5);m.attenuationDistance=.006/Math.max(.01,tint);m.color.setRGB(1-tint*.65,1-tint*.55,1-tint*.5);}
+  const m=new (webgpu?(physical?MeshPhysicalNodeMaterial:RacingGlass):T.MeshPhysicalMaterial)({color:physical?0xffffff:0xd5dfd8,metalness:0,roughness:rough,ior:1.52,side:T.DoubleSide,forceSinglePass:true,envMap:environment(),envMapIntensity:physical?reflect:1,transparent:!physical,opacity:1,depthWrite:physical});
+  if(physical){m.transmission=1;m.thickness=.006;m.attenuationColor.setHex(0xd5dfd8);m.attenuationDistance=.006/Math.max(.01,tint);m.color.setRGB(1-tint*.65,1-tint*.55,1-tint*.5);}
   else if(webgpu){
    m.reflection=uniform(reflect);m.tint=uniform(tint);
    const f=float(.042).add(float(.958).mul(float(1).sub(normalView.dot(positionView.negate().normalize()).abs().clamp(0,1)).pow(5)));

@@ -4,7 +4,7 @@ import * as T from 'three';
 const W=20,H=12;
 const smooth=(a,b,x)=>{const t=T.MathUtils.clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 export function roadPriority(distance){return 1+1.9*smooth(7,38,Math.max(0,distance));}
-export function rankForestView(candidates,camera,roadFocused=true){
+export function rankForestView(candidates,camera,roadFocused=true,adjustLevel=true){
  const grid=new Float32Array(W*H),point=new T.Vector3(),p=camera.projectionMatrix.elements;
  // A depth-ordered, small screen grid identifies foreground canopy instead of
  // treating every tree in the camera frustum as equally visible.
@@ -29,7 +29,7 @@ export function rankForestView(candidates,camera,roadFocused=true){
   const side=roadFocused?(v.e.roadWeight??roadPriority(v.e.roadDistance??0)):1;
   const central=1+.22*Math.min(1,Math.abs(cx));
   v.priority=v.d*central*side*(1+1.65*v.coverage);
-  if(roadFocused&&v.d>22){
+  if(adjustLevel&&roadFocused&&v.d>22){
    if(v.coverage>.78&&(v.e.roadDistance??0)>7)v.level=Math.max(v.level,2);
    if(v.coverage>.65&&(v.e.roadDistance??0)>25)v.level=Math.max(v.level,2);
   }

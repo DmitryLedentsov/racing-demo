@@ -1,7 +1,9 @@
+import {compositeVolumeNode} from './volume-render.js?v=volume-half1';
+import {speedMotionNode} from './speed-motion.js';
 import {WATER_IOR,WATER_F0,LENS_BEND,LENS_REFLECT,LENS_ENV_MIX,LENS_BLUR} from './lens-optics.js';
-import {Vector2,DataTexture} from 'three';
+import {Vector2,Vector3,Matrix4,DataTexture} from 'three';
 import {MeshBasicNodeMaterial} from 'three/webgpu';
-import {texture,uniformTexture,uniform,uv,vec2,vec3,vec4,float,smoothstep,luminance,textureSize,Fn,If,max,abs,mix,clamp,sqrt,dot,refract,reflect,screenCoordinate,screenSize,acesFilmicToneMapping,sRGBTransferOETF} from 'three/tsl';
+import {texture,uniformTexture,uniform,uv,vec2,vec3,vec4,float,ivec2,Loop,Break,smoothstep,luminance,textureSize,Fn,If,max,abs,mix,clamp,sqrt,dot,refract,reflect,screenCoordinate,screenSize,acesFilmicToneMapping,sRGBTransferOETF} from 'three/tsl';
 
 import {fxaa} from 'three/addons/tsl/display/FXAANode.js';
 
@@ -81,14 +83,20 @@ function sceneColor(source,vehicleAO,useAO){
  If(useAO,()=>{color.rgb.mulAssign(vehicleAO.sample(uv()).r);});
  return color;
 }
-export function outputNodeMaterial(source,exposure=1.13,glow=source,ao=source,clean=false,shared=null){
- const tDiffuse=shared?.tDiffuse??texture(source),toneMappingExposure=shared?.toneMappingExposure??uniform(exposure);
+export function outputNodeMaterial(source,exposure=1.13,glow=source,ao=source,clean=false,shared=null,depthMap=null,volume=null){
+ const tDiffuse=shared?.tDiffuse??uniformTexture(source),toneMappingExposure=shared?.toneMappingExposure??uniform(exposure);
  const roadGlow=shared?.roadGlow??uniformTexture(glow),glowAmount=shared?.glowAmount??uniform(0),inlinePalette=shared?.inlinePalette??uniform(0),sharpness=shared?.sharpness??uniform(0),forestGrade=shared?.forestGrade??uniform(0);
  const vehicleAO=shared?.vehicleAO??uniformTexture(ao),useAO=shared?.useAO??uniform(false),forestDebug=shared?.forestDebug??uniform(0);
  const flatLens=new DataTexture(new Uint8Array([128,128,0,0]),1,1);flatLens.needsUpdate=true;
  const lensMap=shared?.lensMap??uniformTexture(flatLens),lensEnabled=shared?.lensEnabled??uniform(false);
+ const ssrEnabled=shared?.ssrEnabled??uniform(false),ssrProjection=shared?.ssrProjection??uniform(new Matrix4()),ssrInvProjection=shared?.ssrInvProjection??uniform(new Matrix4()),ssrNormal=shared?.ssrNormal??uniform(new Vector3());
+ const ssrDepth=depthMap?texture(depthMap):null;
+ const volResult=volume?(shared?.volResult??uniformTexture(volume.result)):null;
+ const volExposure=shared?.volExposure??uniform(1),volNearFar=shared?.volNearFar??uniform(new Vector2()),volStrength=shared?.volStrength??uniform(0);
+ const speedBlur=shared?.speedBlur??uniform(0),blurShutter=shared?.blurShutter??uniform(1),blurPrevious=shared?.blurPrevious??uniform(new Matrix4()),blurInverse=shared?.blurInverse??uniform(new Matrix4()),blurNearFar=shared?.blurNearFar??uniform(new Vector2());
  const fragment=Fn(()=>{
   const c=tDiffuse.sample(uv()).toVar();
+  if(ssrDepth)c.rgb.assign(speedMotionNode(c.rgb,tDiffuse,ssrDepth,speedBlur,blurShutter,blurPrevious,blurInverse,blurNearFar));
   If(sharpness.greaterThan(0),()=>{
    const v=uv(),d=vec2(1).div(vec2(textureSize(tDiffuse,0)));
    const dx=vec2(d.x,0),dy=vec2(0,d.y);
@@ -120,9 +128,34 @@ export function outputNodeMaterial(source,exposure=1.13,glow=source,ao=source,cl
     c.rgb.assign(mix(c.rgb,water,smoothstep(.02,.85,bead.a)));
    });
   });
+  if(ssrDepth)If(ssrEnabled.and(c.a.lessThan(.96)).and(c.a.greaterThan(.08)),()=>{
+   const size=vec2(textureSize(ssrDepth,0));
+   const rawAt=p=>ssrDepth.load(ivec2(p.mul(size).floor().clamp(vec2(0),size.sub(1)))).r;
+   const point=(p,d)=>{const h=ssrInvProjection.mul(vec4(p.flipY().mul(2).sub(1),d,1)).toVar();return h.xyz.div(h.w);};
+   const raw=rawAt(uv()).toVar(),p=point(uv(),raw).toVar();
+   If(p.z.negate().lessThan(45).and(raw.lessThan(.999999)),()=>{
+    const n=ssrNormal.normalize(),ray=reflect(p.normalize(),n).toVar();
+    const fresnel=n.dot(p.normalize().negate()).clamp(0,1).oneMinus().pow(5).mul(.98).add(.02);
+    Loop({start:1,end:13},({i})=>{
+     const t=float(i).pow(2).mul(.145).add(.30),q=p.add(ray.mul(t)).toVar();
+     If(q.z.greaterThan(-.15),()=>{Break();});
+     const clip=ssrProjection.mul(vec4(q,1)).toVar(),sampleUV=clip.xy.div(clip.w).mul(.5).add(.5).flipY().toVar();
+     If(sampleUV.lessThan(vec2(.01)).any().or(sampleUV.greaterThan(vec2(.99)).any()),()=>{Break();});
+     const d=rawAt(sampleUV).toVar(),delta=point(sampleUV,d).z.sub(q.z).toVar();
+     If(delta.greaterThan(0).and(delta.lessThan(t.mul(.07).add(.6))).and(d.lessThan(.999999)),()=>{
+      const edge=sampleUV.min(sampleUV.oneMinus()),weight=smoothstep(.01,.12,edge.x.min(edge.y)).mul(smoothstep(8,21,t).oneMinus());
+      c.rgb.assign(mix(c.rgb,tDiffuse.sample(sampleUV).level(0).rgb,weight.mul(fresnel).mul(c.a.oneMinus()).mul(.82)));
+      Break();
+     });
+    });
+   });
+  });
+  if(volume&&ssrDepth)If(volStrength.greaterThan(0),()=>{
+   c.rgb.assign(compositeVolumeNode(c.rgb,ssrDepth,volResult,volNearFar,volExposure));
+  });
   If(useAO,()=>{c.rgb.mulAssign(vehicleAO.sample(uv()).r);});
   If(glowAmount.greaterThan(0),()=>{c.rgb.addAssign(roadGlow.sample(uv()).rgb.mul(glowAmount));});
-  const result=vec4(sRGBTransferOETF(acesFilmicToneMapping(c.rgb,toneMappingExposure)),c.a).toVar();
+  const result=vec4(sRGBTransferOETF(acesFilmicToneMapping(c.rgb,toneMappingExposure)),1).toVar();
   If(forestGrade.greaterThan(0),()=>{
    const l=luminance(result.rgb),contrast=l.sub(.5).mul(1.05).add(.5).clamp(0,1);
    const graded=result.rgb.mul(contrast.div(max(.035,l)));
@@ -134,13 +167,13 @@ export function outputNodeMaterial(source,exposure=1.13,glow=source,ao=source,cl
   if(!clean)If(inlinePalette.greaterThan(0),()=>{result.assign(applyPalette(result.rgb.toVar(),inlinePalette,uv()));});
   return result;
  })();
- return material(fragment,{tDiffuse,toneMappingExposure,roadGlow,glowAmount,vehicleAO,useAO,inlinePalette,sharpness,forestGrade,forestDebug,lensMap,lensEnabled});
+ return material(fragment,{tDiffuse,toneMappingExposure,roadGlow,glowAmount,vehicleAO,useAO,inlinePalette,sharpness,forestGrade,forestDebug,lensMap,lensEnabled,ssrEnabled,ssrProjection,ssrInvProjection,ssrNormal,speedBlur,blurShutter,blurPrevious,blurInverse,blurNearFar,...(volume?{volResult,volExposure,volNearFar,volStrength}:{})});
 }
 
 // Display-space FXAA and palette, matching NightshiftDisplay. The final
 // target must not apply another sRGB transfer to these encoded values.
 export function displayNodeMaterial(source,coverage,clean=false,shared=null){
- const tDiffuse=shared?.tDiffuse??texture(source),carMask=shared?.carMask??texture(coverage),resolution=shared?.resolution??uniform(new Vector2(1,1));
+ const tDiffuse=shared?.tDiffuse??uniformTexture(source),carMask=shared?.carMask??uniformTexture(coverage),resolution=shared?.resolution??uniform(new Vector2(1,1));
  const amount=shared?.amount??uniform(1),fxaaScope=shared?.fxaaScope??uniform(1,'int'),v=uv();
  const filtered=fxaa(tDiffuse);
  const fragment=Fn(()=>{

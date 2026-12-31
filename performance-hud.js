@@ -114,14 +114,14 @@ export function gpuTimer(renderer){
 export function createPerformanceHUD(renderer,panel,toggle){
  const physics=new PhysicsTimes(),times=new FrameTimes(),find=id=>panel.querySelector('#'+id);
  const label=panel.querySelector('small');
- let timer;
+ let timer,renderMs=0,renderFrames=0;
  renderer.domElement.addEventListener('webglcontextrestored',()=>{
   timer=panel.hidden?null:gpuTimer(renderer);
  });
  function reset(){
   timer?.reset();
   label.textContent='FRAME TIME';
-  times.reset();physics.reset();
+  times.reset();physics.reset();renderMs=renderFrames=0;
   find('perfFPS').textContent='—';
   find('perfTiming').textContent='Measuring…';
   find('perfDraw').textContent='';find('perfPhysics').textContent='';find('perfWorker').textContent='';
@@ -154,7 +154,9 @@ export function createPerformanceHUD(renderer,panel,toggle){
    const info=renderer.info,autoReset=info.autoReset;
    info.autoReset=false;info.reset();
    const measuring=!renderer.renderProbe?.active&&timer?.begin();
+   const renderStart=performance.now();
    try{draw(dt);}finally{
+    renderMs+=performance.now()-renderStart;renderFrames++;
     if(measuring)timer.end();
     info.autoReset=autoReset;
    }
@@ -168,7 +170,8 @@ export function createPerformanceHUD(renderer,panel,toggle){
    const d=diagnostics?.drain();const fmt=v=>v==null?'—':v.toFixed(1);
    find('perfWorker').textContent=d?`MT ${fmt(d.hz)} Hz · gap ${fmt(d.intervalMs?.p99)} ms · skip ${d.skipped}\nAge ${fmt(d.frameAgeMs?.p99)} · net ${fmt(d.deliveryMs?.p99)}\nPump ${fmt(d.pumpMax)} ms · pool ${d.poolMisses}\nClamp ${d.clamped}/${d.frames} · repeat ${d.repeated} · cam ${fmt(d.cameraMs?.p99)} ms`:'';
    find('perfFPS').textContent=fps.toFixed(1);
-   find('perfTiming').textContent=mean.toFixed(1)+' ms  ·  P99 '+p99.toFixed(1)+' ms';
+   find('perfTiming').textContent=mean.toFixed(1)+' ms  ·  P99 '+p99.toFixed(1)+' ms  ·  CPU render '+(renderMs/renderFrames).toFixed(1)+' ms';
+   renderMs=renderFrames=0;
    find('perfDraw').textContent=(info.render.drawCalls??info.render.calls)+' draws  ·  '+(info.render.triangles/1000).toFixed(1)+'k tris';
    plot(find('perfGraph'),times);
   }

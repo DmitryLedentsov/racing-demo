@@ -3,8 +3,8 @@ import {TILE,SEG} from './rural-data.js';
 // One outstanding request. Rebuild the desired set only at cell changes.
 // The 3x3 neighbourhood gives at least 72 m of lead at a cell boundary.
 // A missing tile within 42 m stops integration before the 26 m AI probe.
-export function createPhysicsStream(physics,port,{treeCount,plantCount},onFailure){
- const installed=new Set(),wanted=new Map(),jobs=new MessageChannel();
+export function createPhysicsStream(physics,port,{treeCount,plantCount,hasTile=()=>true},onFailure){
+ const installed=new Set(),wanted=new Map(),jobs=new MessageChannel(),pendingTiles=new Map();
  let signature='',request=null,sequence=0,cleanup=null,scheduled=false,closed=false;
  let lastSafe=[],critical=true,blocked=true,boot=true,resolve,reject;
  const ready=new Promise((yes,no)=>{resolve=yes;reject=no;});
@@ -24,7 +24,7 @@ export function createPhysicsStream(physics,port,{treeCount,plantCount},onFailur
   if(request||closed)return;
   let best=null,priority=Infinity;
   for(const t of wanted.values()){
-   if(installed.has(t.key))continue;
+   if(installed.has(t.key)||pendingTiles.has(t.key))continue;
    if(t.distance<priority){best=t;priority=t.distance;}
   }
   if(!best)return;
@@ -45,7 +45,7 @@ export function createPhysicsStream(physics,port,{treeCount,plantCount},onFailur
   // Coverage is spatial. Eliminating a racer must not invalidate the other
   // cars merely because their array indices have shifted.
   blocked=near||critical||physics.anchors.some(a=>
-   !lastSafe.some(b=>(a.x-b.x)**2+(a.z-b.z)**2<12*12));
+   !lastSafe.some(b=>(a.x-b.x)**2+(a.z-b.z)**2<24*24));
   if(boot&&!missing&&!blocked){boot=false;resolve();}
  }
  function plan(positions,focus,reset=false){
@@ -62,7 +62,7 @@ export function createPhysicsStream(physics,port,{treeCount,plantCount},onFailur
     const u=Math.floor(a.x/TILE),v=Math.floor(a.z/TILE);
     for(let tz=v-1;tz<=v+1;tz++)for(let tx=u-1;tx<=u+1;tx++){
      const k=tx+','+tz;
-     if(!wanted.has(k))wanted.set(k,{key:k,tx,tz});
+     if(hasTile(tx,tz)&&!wanted.has(k))wanted.set(k,{key:k,tx,tz});
     }
    }
   }
@@ -90,7 +90,15 @@ export function createPhysicsStream(physics,port,{treeCount,plantCount},onFailur
   try{
    const start=performance.now();
    for(let n=0;n<48;n++){
-    if(cleanup){if(cleanup.next().done)cleanup=null;}
+    if(pendingTiles.size){
+     const [key,t]=pendingTiles.entries().next().value;pendingTiles.delete(key);
+     if(wanted.has(key)){
+      const collider=physics.createTerrain(t.tx,t.tz,t.grid);physics.registerTerrain(collider);
+      physics.addTile(key,t.tx,t.tz,collider,t.props);installed.add(key);stats.received++;
+     }else stats.discarded++;
+     refill();
+    }
+    else if(cleanup){if(cleanup.next().done)cleanup=null;}
     else if(!physics.pumpProps()){
      let obsolete;
      for(const key of installed)if(!wanted.has(key)){obsolete=key;break;}
@@ -102,7 +110,7 @@ export function createPhysicsStream(physics,port,{treeCount,plantCount},onFailur
     if(performance.now()-start>=.75)break;
    }
    check();record(start);
-   if(cleanup||physics.pending||Array.from(installed).some(k=>!wanted.has(k)))schedule();
+   if(pendingTiles.size||cleanup||physics.pending||Array.from(installed).some(k=>!wanted.has(k)))schedule();
   }catch(error){fail(error);}
  };
  port.onmessageerror=()=>fail(new Error('Invalid terrain message'));
@@ -113,18 +121,14 @@ export function createPhysicsStream(physics,port,{treeCount,plantCount},onFailur
    const {tx,tz,key}=request;request=null;
    // Tiles are deterministic for the lifetime of this port. A late reply
    // may be reused only if that exact coordinate is still wanted.
+   if(data.error)throw Error(data.error);
    if(wanted.has(key)){
-    const start=performance.now();
-    if(!(data.grid instanceof Float32Array)||data.grid.length!==(SEG+1)**2||!Array.isArray(data.props))
-     throw Error('Invalid terrain data');
-    const collider=physics.createTerrain(tx,tz,data.grid);
-    physics.registerTerrain(collider);
-    physics.addTile(key,tx,tz,collider,data.props);
-    installed.add(key);stats.received++;record(start);
+    if(!(data.grid instanceof Float32Array)||data.grid.length!==(SEG+1)**2||!Array.isArray(data.props))throw Error('Invalid terrain data');
+    pendingTiles.set(key,{tx,tz,grid:data.grid,props:data.props});
    }else stats.discarded++;
    check();refill();schedule();
   }catch(error){fail(error);}
  };
  return {plan,ready,close,get blocked(){return blocked;},
-  status:()=>({...stats,blocked,loaded:installed.size,wanted:wanted.size,pending:!!request,props:physics.activeProps})};
+  status:()=>({...stats,blocked,loaded:installed.size,wanted:wanted.size,pending:!!request||pendingTiles.size>0,queuedTiles:pendingTiles.size,props:physics.activeProps})};
 }

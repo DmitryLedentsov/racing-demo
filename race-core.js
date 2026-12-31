@@ -39,14 +39,14 @@ function curvature(fn,z){
  const d=4,a=fn(z-d),b=fn(z),c=fn(z+d),s=(c-a)/(2*d);
  return Math.abs(c-2*b+a)/(d*d*Math.pow(1+s*s,1.5));
 }
-export function botCommand({track,zone,bot,pose,neighbors=[],obstacle=null}){
+export function botCommand({track,zone,bot,pose,neighbors=[],obstacle=null,surfaceGrip=null}){
  const {p,velocity,heading,yawRate}=pose,speed=Math.hypot(velocity.x,velocity.z),forwardX=Math.sin(heading),forwardZ=Math.cos(heading);
  const course=botRoute(track,p,bot,neighbors);bot.route=course;
  const route=course==='branch'?track.branch:track.center;
  const look=clamp(7+speed*.49,9,21),targetZ=p.z+look,base=route(targetZ);
  const aggression=bot.aggression??.6;
  // Plan braking from available traction and upcoming curvature.
- const grip=Math.min(1,(track.surface?.(p.x,p.z,speed)?.grip??.70)/.70);
+ const grip=Math.min(1,(surfaceGrip??track.surface?.(p.x,p.z,speed)?.grip??.70)/.70);
  const horizon=Math.max(36,Math.min(240,speed*speed/(10.4*Math.max(.2,grip))));
  // On a clear straight ask for full throttle at any current speed.
  let targetSpeed=speed+8;

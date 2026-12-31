@@ -37,14 +37,27 @@ export function reorderRockIndices(indices){
  return result;
 }
 
+// Only adopt a reordered stream when a small post-transform LRU cache
+// would actually see fewer vertex misses. Preserve the authored winding.
+function cacheMisses(indices){
+ const cache=new Set();let misses=0;
+ for(const v of indices){
+  if(!cache.delete(v)){misses++;if(cache.size===16)cache.delete(cache.values().next().value);}
+  cache.add(v);
+ }
+ return misses;
+}
+
 // Bake the invariant parts of the leaf shader once per source mesh, shared
 // by every streamed instance. Preserve the vertex phase and time uniforms.
-export function prepareValeGeometry(models,plants){
+export function prepareValeGeometry(models,plants,debris=[]){
  const leaves=[],seen=new Set();
- for(const part of [...models.rocks.flat(),...models.rockProxies.flat()]){
+ for(const part of [...models.trees.flat(2),...models.rocks.flat(),...models.rockProxies.flat(),...plants,...debris]){
   const index=part.g.index;
-  if(seen.has(index))continue;
-  seen.add(index);index.array=reorderRockIndices(index.array);
+  if(!index||index.count<96||seen.has(index))continue;
+  seen.add(index);
+  const ordered=reorderRockIndices(index.array);
+  if(cacheMisses(ordered)<cacheMisses(index.array))index.array=ordered;
  }
  function prepare({g,m},scale){
   const pos=g.attributes.position,source=g.attributes.normal;

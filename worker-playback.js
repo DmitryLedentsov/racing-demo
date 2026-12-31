@@ -1,8 +1,8 @@
 // Render on a monotonic simulation-tick clock, not on message arrival.
 // Own the history: the transport returns superseded ArrayBuffers to the worker.
 export function createWorkerPlayback(step,{delay=4,maxHistory=32,adaptive=false}={}){
- let history=[],tick=null,buffering=true,targetDelay=delay,refills=0;
- function clear(){history=[];tick=null;buffering=true;targetDelay=delay;refills=0;}
+ let history=[],tick=null,buffering=true,targetDelay=delay,refills=0,started=false,stable=0;
+ function clear(){history=[];tick=null;buffering=true;targetDelay=delay;refills=0;started=false;stable=0;}
  function push(snapshot){
   const last=history.at(-1);
   if(last&&(snapshot.epoch!==last.epoch||snapshot.tick<last.tick))clear();
@@ -14,18 +14,19 @@ export function createWorkerPlayback(step,{delay=4,maxHistory=32,adaptive=false}
  function sample(dt){
   if(!history.length)return null;
   const latest=history.at(-1),lead=latest.tick-tick;
-  if(buffering&&lead>=targetDelay)buffering=false;
+  if(buffering&&lead>=(adaptive&&started?1:targetDelay)){buffering=false;started=true;}
   if(!buffering){
    // Slowly recover excess latency without jumping forward or reversing time.
-   const rate=Math.max(.9,Math.min(1.15,1+(lead-targetDelay)*.025));
+   const rate=adaptive?Math.max(.65,Math.min(1.10,1+(lead-targetDelay)*.045)):Math.max(.9,Math.min(1.15,1+(lead-targetDelay)*.025));
    tick=Math.min(latest.tick,tick+Math.max(0,dt)/step*rate);
-   if(tick>=latest.tick){buffering=true;if(adaptive){refills++;targetDelay=Math.min(8,delay+Math.ceil(refills/2));}}
+   if(tick>=latest.tick){buffering=true;if(adaptive){refills++;stable=0;targetDelay=Math.min(9,delay+Math.ceil(refills/2));}}
+   else if(adaptive){stable+=Math.max(0,dt);if(stable>3&&targetDelay>delay){targetDelay--;refills=Math.max(0,refills-2);stable=0;}}
   }
   while(history.length>1&&history[1].tick<=tick)history.shift();
   const a=history[0],b=history[1]??a;
   return {a,b,alpha:a===b?1:Math.max(0,Math.min(1,(tick-a.tick)/(b.tick-a.tick))),tick};
  }
- function rebuffer(){if(history.length){history=[history.at(-1)];tick=history[0].tick;buffering=true;targetDelay=delay;refills=0;}}
+ function rebuffer(){if(history.length){history=[history.at(-1)];tick=history[0].tick;buffering=true;targetDelay=delay;refills=0;started=false;stable=0;}}
  return {push,sample,clear,rebuffer};
 }
 

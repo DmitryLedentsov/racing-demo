@@ -150,8 +150,7 @@ Both renderers batch intact rival bodies for directional shadows. Dented
 bodies use their deformed geometry until repaired. Camera visibility and
 shadow visibility are checked separately for wheel instances.
 
-WebGL 2 remains the default. Open `?renderer=webgpu` on localhost or HTTPS
-to use native WebGPU. Both backends always use indexed rest geometry for all car models and opaque front-to-back sorting; spotlights remain enabled. Vehicle AO is configurable in the Graphics tab.
+WebGL 2 remains the default. Choose WebGPU in Workshop → Graphics → Graphics API or open `?renderer=webgpu` on localhost or HTTPS. The game falls back to WebGL 2 when native WebGPU is unavailable. F3 displays the active API. Both backends always use indexed rest geometry for all car models and opaque front-to-back sorting; spotlights remain enabled. Vehicle AO is configurable in the Graphics tab.
 The F3 panel and `nightshift.renderProbe` collect GPU timings asynchronously
 when the device supports timestamp queries.
 

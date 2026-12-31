@@ -3,7 +3,7 @@ import * as T from 'three';
 // Both beam shaders fade to zero outside |2u - 1| < .14 + .74v.
 // Each side is linear in UV space. Drop a triangle only when all three
 // vertices lie beyond the same edge. Retain the original road samples.
-export function createBeamGrid(){
+export function createBeamGrid(nodeMaterials=false){
  const geometry=new T.PlaneGeometry(1,1,10,14);
  const {uv,position}=geometry.attributes,src=geometry.index.array,indices=[];
  const outside=(i,sign)=>sign*(2*uv.getX(i)-1)>.14001+.74*uv.getY(i);
@@ -13,7 +13,7 @@ export function createBeamGrid(){
   indices.push(...triangle);
  }
  geometry.setIndex(indices);
- position.setUsage(T.DynamicDrawUsage);
+ position.setUsage(nodeMaterials?T.StaticDrawUsage:T.DynamicDrawUsage);
  return {geometry,vertices:[...new Set(indices)]};
 }
 
@@ -30,7 +30,7 @@ function glowTexture(){
 
 // Camera-facing quads share a single texture and draw. Keep the per-lamp
 // alpha independent of RGB so fog and additive blending match SpriteMaterial.
-export function createRivalGlows(scene){
+export function createRivalGlows(scene,nodeMaterials=false){
  const lamps=[],center=new T.Vector3(),corner=new T.Vector3();
  const geometry=new T.BufferGeometry();
  const material=new T.MeshBasicMaterial({map:glowTexture(),vertexColors:true,
@@ -60,7 +60,7 @@ export function createRivalGlows(scene){
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   for(const [name,size] of [['position',3],['color',4]]){
    const data=new Float32Array(lamps.length*4*size);
-   geometry.setAttribute(name,new T.BufferAttribute(data,size).setUsage(T.DynamicDrawUsage));
+   geometry.setAttribute(name,new T.BufferAttribute(data,size).setUsage(nodeMaterials?T.StaticDrawUsage:T.DynamicDrawUsage));
   }
  }
  function update(camera){

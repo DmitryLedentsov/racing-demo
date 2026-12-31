@@ -17,7 +17,7 @@ const models=buildForestModels({manifest,bytes,textures},false);
 function finish(job){let r;do{r=job.next()}while(!r.done);return r.value;}
 const visual=(track,x,z)=>finish(tileData(track,x,z,5,7));
 test('map choice is validated and original remains independent',()=>{
- assert.equal(initialMap('',null),'rural');assert.equal(initialMap('?map=forest','rural'),'forest');assert.equal(initialMap('','forest'),'forest');assert.equal(normalizeMap('invalid'),'rural');
+ assert.equal(initialMap('',null),'rural');assert.equal(initialMap('?map=forest','rural'),'vale');assert.equal(initialMap('','forest'),'vale');assert.equal(normalizeMap('invalid'),'rural');
  const original=makeTrack(),forest=makeTrack('forest');
  assert.equal(original.mapId,'rural');assert.equal(forest.mapId,'forest');
  assert.notEqual(forest.center(4),original.center(4));assert.notEqual(forest.height(50,60),original.height(50,60));

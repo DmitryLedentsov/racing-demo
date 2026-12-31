@@ -4,28 +4,31 @@
 import * as T from 'three';
 const step=1.125, width=65, span=18;
 export function createValeVisibility(){
- const tiles=new Array(684),eye=new T.Vector3();
- let active=false;
+ const tiles=new Array(684),eye=new T.Vector3(),position=new T.Vector3();
+ let active=false,loaded=0,cache=new WeakMap();
  function tile(x,z){
   return x>=-3&&x<3&&z>=-3&&z<111?tiles[(z+3)*6+x+3]:null;
  }
  function begin(camera,chunks){
-  active=false;
-  if(!camera.isPerspectiveCamera||camera.near>.5)return;
+  if(!camera.isPerspectiveCamera||camera.near>.5){active=false;return;}
   const m=camera.projectionMatrix.elements;
-  if(camera.near*Math.hypot(1,(1+Math.abs(m[8]))/m[0],(1+Math.abs(m[9]))/m[5])>.6)return;
-  eye.setFromMatrixPosition(camera.matrixWorld);
-  tiles.fill(null);
-  for(const c of chunks.values())tiles[(c.tz+3)*6+c.tx+3]=c.grid;
+  if(camera.near*Math.hypot(1,(1+Math.abs(m[8]))/m[0],(1+Math.abs(m[9]))/m[5])>.6){active=false;return;}
+  position.setFromMatrixPosition(camera.matrixWorld);
+  position.set(Math.floor(position.x)+.5,Math.floor(position.y*2)*.5+.25,Math.floor(position.z)+.5);
+  let changed=loaded!==chunks.size;
+  if(!changed)for(const c of chunks.values())if(tile(c.tx,c.tz)!==c.grid){changed=true;break;}
+  if(!changed&&eye.equals(position)&&active)return;
+  active=false;eye.copy(position);cache=new WeakMap();
+  if(changed){tiles.fill(null);for(const c of chunks.values())tiles[(c.tz+3)*6+c.tx+3]=c.grid;loaded=chunks.size;}
   // Refuse to cull from underground or with a clipped foreground. The
   // patch at the eye is always full detail (<42 m). Find a
   // complete rectangle around it so a sight line never crosses a tile gap.
   const x=Math.floor(eye.x/72),z=Math.floor(eye.z/72),grid=tile(x,z);
   if(!grid)return;
-  for(let i=Math.floor((eye.x-.6)/step);i<=Math.ceil((eye.x+.6)/step);i++)
-   for(let j=Math.floor((eye.z-.6)/step);j<=Math.ceil((eye.z+.6)/step);j++){
+  for(let i=Math.floor((eye.x-1.1)/step);i<=Math.ceil((eye.x+1.1)/step);i++)
+   for(let j=Math.floor((eye.z-1.1)/step);j<=Math.ceil((eye.z+1.1)/step);j++){
     const a=Math.floor(i/64),b=Math.floor(j/64),g=tile(a,b);
-    if(!g||g[(i-a*64)*width+j-b*64]>=eye.y-.6)return;
+    if(!g||g[(i-a*64)*width+j-b*64]>=eye.y-.85)return;
    }
   let l=x,r=x,b=z,t=z;
   while(tile(l-1,z))l--;
@@ -38,17 +41,19 @@ export function createValeVisibility(){
  }
  let xmin,xmax,zmin,zmax;
  function blocked(axial,origin,lateral,lo,hi,left,right,top){
-  const sign=lo>origin?1:-1;
-  const near=sign>0?lo-origin:origin-hi,far=sign>0?hi-origin:origin-lo;
-  if(near<=1)return false;
-  const low=(left-lateral)/(left<lateral?near:far);
-  const high=(right-lateral)/(right>lateral?near:far);
-  const rise=(top-eye.y)/(top>eye.y?near:far);
-  // Project the whole box onto each intervening seam. A single lower
-  // vertex anywhere in the interval fails the test for that seam.
-  for(let line=Math.floor((origin*sign+1)/span)*span+span;line<origin*sign+near-.05;line+=span){
-   const d=line-origin*sign,h=eye.y+d*rise+.08;
-   const a=Math.floor((lateral+d*low-.02)/step),b=Math.ceil((lateral+d*high+.02)/step);
+  const sign=lo>origin?1:-1,originMin=origin*sign-.5,originMax=origin*sign+.5;
+  const targetNear=sign>0?lo:-hi,targetFar=sign>0?hi:-lo;
+  if(targetNear-originMax<=1)return false;
+  // Prove occlusion for every eye in the 1 x 0.5 x 1 m camera cell.
+  // At each seam, the ray interpolation factor is bounded by the extreme
+  // eye and target axial coordinates. This lets adjacent frames reuse the
+  // result without accidentally hiding a newly exposed object.
+  for(let line=Math.floor((originMax+1)/span)*span+span;line<targetNear-.05;line+=span){
+   const t0=(line-originMax)/(targetFar-originMax),t1=(line-originMin)/(targetNear-originMin);
+   const low=lateral-.5,high=lateral+.5,y=eye.y+.25;
+   const a=Math.floor((Math.min(low+(left-low)*t0,low+(left-low)*t1)-.02)/step);
+   const b=Math.ceil((Math.max(high+(right-high)*t0,high+(right-high)*t1)+.02)/step);
+   const h=Math.max(y+(top-y)*t0,y+(top-y)*t1)+.25;
    const v=sign*line/step,idx=Math.floor(v/64),base=(v-64*idx)*(axial?1:width);
    let pass=true;
    for(let k=a;k<=b;k++){
@@ -61,9 +66,11 @@ export function createValeVisibility(){
  }
  function hidden(box){
   if(!active)return false;
+  if(cache.has(box))return cache.get(box);
   const {min:a,max:b}=box;
   if(a.x<=xmin||b.x>=xmax||a.z<=zmin||b.z>=zmax)return false;
-  return blocked(true,eye.z,eye.x,a.z,b.z,a.x,b.x,b.y)||blocked(false,eye.x,eye.z,a.x,b.x,a.z,b.z,b.y);
+  const result=blocked(true,eye.z,eye.x,a.z,b.z,a.x,b.x,b.y)||blocked(false,eye.x,eye.z,a.x,b.x,a.z,b.z,b.y);
+  cache.set(box,result);return result;
  }
  return {begin,hidden};
 }

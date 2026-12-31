@@ -1,14 +1,16 @@
+import {createVolumeRenderer,volumeCompositeGLSL} from './volume-render.js?v=volume-half1';
+import {createSpeedMotion,speedMotionGLSL} from './speed-motion.js';
 import {createForestAO} from './forest-ao.js';
 import {WATER_IOR,WATER_F0,LENS_BEND,LENS_REFLECT,LENS_ENV_MIX,LENS_BLUR} from './lens-optics.js';
 import {renderSize} from './render-resolution.js';
 import {createVehicleAO} from './vehicle-ao.js?v=wg1';
 import * as T from 'three';
-import {createNodeGraphics} from './graphics-node.js?v=rain2';
+import {createNodeGraphics} from './graphics-node.js?v=volume-half1';
 import {SceneAA,aaOptions} from './scene-aa.js?v=vfx1';
 import {RoadBloom} from './bloom.js?v=wg1';
 import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
-export {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js?v=rain2';
+export {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js?v=volume-half1';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {RoadOptics,LOOKS} from './optics.js?v=wg1';
 export {pixelMaterial} from './world-shaders.js?v=native1';
@@ -138,6 +140,13 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
  }
  #endif
  `;
+ const volume=scene.userData.volumePreview,volumePass=volume?createVolumeRenderer(renderer,volume,supportsHDR):null,motion=createSpeedMotion();
+ Object.assign(output.uniforms,{speedBlur:{value:0},blurShutter:{value:1},blurPrevious:{value:new T.Matrix4()},blurInverse:{value:new T.Matrix4()},blurNearFar:{value:new T.Vector2()},blurDepth:{value:color.depthTexture}});
+ output.material.fragmentShader=output.material.fragmentShader.replace(/void\s+main\s*\(/,speedMotionGLSL+'\nvoid main(').replace('gl_FragColor = texture2D( tDiffuse, vUv );','gl_FragColor = texture2D( tDiffuse, vUv ); gl_FragColor.rgb=applySpeedMotion(gl_FragColor.rgb,vUv);');
+ if(volume){
+  Object.assign(output.uniforms,{volResult:{value:volume.result},volDepth:{value:color.depthTexture},volExposure:{value:1},volNearFar:{value:new T.Vector2()},volStrength:{value:0}});
+  output.material.fragmentShader=output.material.fragmentShader.replace(/void\s+main\s*\(/,volumeCompositeGLSL+'\nvoid main(').replace('gl_FragColor.rgb=applySpeedMotion(gl_FragColor.rgb,vUv);','gl_FragColor.rgb=pvVolume(applySpeedMotion(gl_FragColor.rgb,vUv),vUv);');
+ }
  const outputGLSL=output.material.fragmentShader;
  const mainEnd=outputGLSL.lastIndexOf('}');
  output.material.fragmentShader=outputGLSL.slice(0,mainEnd)+`
@@ -159,6 +168,17 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
  #endif
  `+outputGLSL.slice(mainEnd);
  output.material.fragmentShader=output.material.fragmentShader.replace(/void\s+main\s*\(/,'uniform float inlinePalette; uniform float forestGrade; uniform float forestDebug; uniform sampler2D lensMap; uniform bool lensEnabled;\n'+paletteFunctions+'void main(');
+
+ // RawShaderMaterial does not receive Three's GLSL3 compatibility macros.
+ // Convert both stages after all OutputPass/Bloom/volume shader injections.
+ if(volume){
+  output.material.glslVersion=T.GLSL3;
+  output.material.vertexShader=output.material.vertexShader
+   .replace(/\battribute\b/g,'in').replace(/\bvarying\b/g,'out');
+  output.material.fragmentShader='precision highp float;\nlayout(location=0) out highp vec4 nsOutputColor;\n'+output.material.fragmentShader
+   .replace(/\bvarying\b/g,'in').replace(/\btexture2D\b/g,'texture').replace(/\bgl_FragColor\b/g,'nsOutputColor');
+  output.material.needsUpdate=true;
+ }
 
  // FXAA needs display-space contrast. Run it after OutputPass, before grain
  // and quantization, in the existing final pass to avoid another framebuffer.
@@ -215,7 +235,7 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
   if(renderWidth!==width||renderHeight!==height)renderer.setSize(width,height,false);
   renderWidth=width;renderHeight=height;
   renderer.domElement.style.width=renderer.domElement.style.height='100%';
-  for(const pass of resizePasses)pass.setSize(width,height);
+  for(const pass of resizePasses)pass.setSize(width,height);volumePass?.setSize(width,height);
   palette.uniforms.resolution.value.set(1/width,1/height);
   output.uniforms.sourceStep.value.copy(palette.uniforms.resolution.value);
   camera.aspect=w/h;camera.updateProjectionMatrix();updateScaling();
@@ -282,8 +302,10 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
    // In the depth-aware path AA writes to optics.beauty or to color.
    // In the shared MSAA path it returns its own resolved color texture.
    const pass=(name,fn)=>renderer.renderProbe?renderer.renderProbe.pass(name,fn):fn();
-   const shareDepth=!baked&&(ssrActive||worldAO.enabled||ao.enabled&&!aa.jittered);
+   const shareDepth=!!volume||motion.needsDepth||!baked&&(ssrActive||worldAO.enabled||ao.enabled&&!aa.jittered);
    const beauty=pass('scene/AA',()=>aa.render(renderer,null,color,dt,shareDepth));
+   motion.update(camera,dt,output.uniforms,beauty.depthTexture);output.uniforms.blurDepth.value=beauty.depthTexture;
+   if(volume){output.uniforms.volDepth.value=beauty.depthTexture;pass('volumetric half resolution',()=>volumePass.render(camera,beauty.depthTexture,output.uniforms,dt));}
    let source=beauty;
    const ssr=output.uniforms;ssr.ssrEnabled.value=ssrActive;ssr.ssrDepth.value=ssrActive?beauty.depthTexture:null;
    if(ssrActive){ssr.ssrProjection.value.copy(camera.projectionMatrix);ssr.ssrInvProjection.value.copy(camera.projectionMatrixInverse);ssr.ssrNormal.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);}
@@ -319,11 +341,11 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
   get temporalCars(){return aa.cars.startsWith('taa');},
   get aaOptions(){return aa.options;},
   supportsVehicleAO:true,setVehicleAO(a,s){ao?.setMode(a,s);aa.reset();},
-  setVehicles(roots){aa.classify(roots);ao?.setVehicles(roots);},resetAA(){aa.reset();},
+  setVehicles(roots){aa.classify(roots);ao?.setVehicles(roots);},resetAA(){aa.reset();motion.reset();},setSpeedEffect:(speed,active)=>motion.set(speed,active),
   cycleLook(){if(style!==0)setLook((lookIndex+1)%LOOKS.length);},
   setFocus(p,dt){optics.setFocus(p,dt);},
   get lookIndex(){return lookIndex;},
-  get info(){return {clean:style===0,ssrRequested,ssrActive,worldAOActive,worldAO:worldAO?.level??'off',worldAOAlgorithm:worldAO?.algorithm??'off',worldAODimensions:worldAO?.dimensions??[0,0],look:style===0?'Clean 3D':LOOKS[lookIndex].name,focus:optics.focus,depth:optics.enabled,fallback,hdr,bloom:bloom.enabled,resolutionScale,resolutionMode,renderWidth,renderHeight,sharpness:output.uniforms.sharpness.value,
+  get info(){return {clean:style===0,ssrRequested,ssrActive,worldAOActive,worldAO:worldAO?.level??'off',worldAOAlgorithm:worldAO?.algorithm??'off',worldAODimensions:worldAO?.dimensions??[0,0],look:style===0?'Clean 3D':LOOKS[lookIndex].name,focus:optics.focus,depth:optics.enabled,fallback,hdr,bloom:bloom.enabled,resolutionScale,resolutionMode,renderWidth,renderHeight,sharpness:output.uniforms.sharpness.value,speedBlur:output.uniforms.speedBlur.value,
    directMSAA:aa.directMSAA,aa:aa.cars===aa.world?aa.cars:'mixed',cars:aa.cars,world:aa.world,history:aa.frames};}
  };
  return api;

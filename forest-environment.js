@@ -5,8 +5,8 @@ import {forestFog} from './forest-quality.js';
 // Procedural HDR radiance: broad skylight, warm/cool sun, multi-scale clouds.
 // The solar disc is kept out of the diffuse probe to avoid double-counting the key light.
 const profiles={
- clear:{horizon:[.58,.78,1.04],zenith:[.095,.27,.68],cloud:[.95,1.02,1.11],ground:[.065,.077,.050],sun:0xffebcc,intensity:2.8,ambient:.46,fog:0xaebfc8},
- rain:{horizon:[.55,.65,.71],zenith:[.31,.39,.46],cloud:[.78,.83,.88],ground:[.08,.09,.06],sun:0xd9e4ed,intensity:.85,ambient:.78,fog:0xa0b0b7},
+ clear:{horizon:[.58,.78,1.04],zenith:[.095,.27,.68],cloud:[.95,1.02,1.11],ground:[.065,.077,.050],sun:0xffebcc,intensity:2.15,ambient:.81,fog:0xaebfc8},
+ rain:{horizon:[.55,.65,.71],zenith:[.31,.39,.46],cloud:[.78,.83,.88],ground:[.08,.09,.06],sun:0xd9e4ed,intensity:.70,ambient:.88,fog:0xa0b0b7},
  snow:{horizon:[.79,.86,.92],zenith:[.49,.62,.75],cloud:[1.02,1.04,1.09],ground:[.50,.54,.56],sun:0xe6ecff,intensity:.83,ambient:.78,fog:0xbbcbd5}
 };
 const sunDirection=new T.Vector3(.67,.66,-.34).normalize();
@@ -46,8 +46,8 @@ export function createForestEnvironment(scene,sun,hemi,dome,nodeMaterials){
   quality=settings;weather=mode==='rain'||mode==='snow'?mode:'clear';
   const p=profiles[weather],enabled=settings.sky!=='off';
   sun.color.set(enabled?p.sun:0xd4e3ec);sun.intensity=enabled?p.intensity:1.14;
-  hemi.color.set(enabled?0xcbdde9:0xc2d1d9);hemi.groundColor.set(enabled?0x625746:0x525743);
-  hemi.intensity=enabled?(settings.sky==='high'?p.ambient*.50:p.ambient):1.22;
+  hemi.color.set(enabled?0xcbdde9:0xc2d1d9);hemi.groundColor.set(enabled?0x79715e:0x525743);
+  hemi.intensity=enabled?(settings.sky==='high'?p.ambient*.75:p.ambient):1.22;
   const d=levelFog();scene.fog.color.set(p.fog);scene.fog.density=d;
   scene.userData.forestFogDensity=d;scene.userData.forestHeightFog=settings.atmosphere==='high';
   fogTint.value.copy(scene.fog.color);heightDensity.value=d;fogHeight.value=settings.atmosphere==='high'?1:0;
@@ -55,7 +55,7 @@ export function createForestEnvironment(scene,sun,hemi,dome,nodeMaterials){
    const key=weather+'-'+settings.sky;
    if(!cache.has(key)){const res=settings.sky==='high'?512:128;cache.set(key,{sky:skyTexture(p,true,res),probe:skyTexture(p,false,res)});}
    current=cache.get(key);scene.background=current.sky;scene.environment=settings.sky==='high'?current.probe:null;
-   scene.environmentIntensity=weather==='clear'?.30:.57;scene.backgroundIntensity=.88;dome.visible=false;
+   scene.environmentIntensity=weather==='clear'?.38:.57;scene.backgroundIntensity=.88;dome.visible=false;
   }else{scene.background=null;scene.environment=null;dome.visible=true;current=null;}
   return current?.probe??null;
  }
