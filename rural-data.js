@@ -1,6 +1,7 @@
 import {valeSurvey} from './vale-stage.js?v=vale2';
 import {normalizeMap} from './map-catalog.js';
 import {createAirflow} from './airflow.js';
+import {valeSurfaceAt,valePuddle,valeSnowFraction,valePackedSnow,roadMaskData,sampleValeRoadMask} from './vale-surface-layout.js';
 import {surfaces,weatherSurface,createSurfaceWeather,blendSurfaces} from './surface-physics.js?v=physics-audit1';
 
 // Shared by the module worker and the incremental fallback. Keep this file
@@ -23,7 +24,7 @@ export function makeTrack(map='rural',archive=null){
  // 'forest' remains a source generator for the offline Vale authoring tool.
  // The public map catalog resolves every legacy map selection to Pinevale.
  const mapId=map==='forest'?'forest':normalizeMap(map),forest=mapId==='forest'||mapId==='vale';
- const fixed=mapId==='vale'?valeSurvey(archive):null;
+ const fixed=mapId==='vale'?valeSurvey(archive):null,roadMasks=fixed?roadMaskData(archive?.roadMasks):null;
  function center(z){if(forest)return 24*Math.sin(z*.012)+12*Math.sin(z*.028+.5)+13*Math.sin(z*.004)+4*noise(z/150);return 21*Math.sin(z*.008)+11*Math.sin(z*.016+1.4)+7*noise(z/150);}
  function slope(z){return (center(z+.2)-center(z-.2))/.4;}
  // Branches are a deterministic chain of split/rejoin route pairs. Both paths
@@ -67,13 +68,22 @@ export function makeTrack(map='rural',archive=null){
   const noisy=r.distance+.14*Math.sin(x*2.7+z*1.9)+.12*Math.sin(z*3.1);
   const verge=smooth(-.32,1.12,noisy);
   if(verge===1)return sample(surfaces.grass);
-  if(forest){const road=sample(surfaces.gravel),surface=verge===0?road:blendSurfaces(road,sample(surfaces.grass),verge);if(weather.override==='auto'&&weather.cover>.15&&surface.particle==='dust')surface.particle='mud';return surface;}
+  if(fixed){
+   const types=valeSurfaceAt(z,r.offset),mask=roadMasks?sampleValeRoadMask(roadMasks,r.offset,z):null;
+   const asphalt=(types.from==='asphalt'?1-types.mix:0)+(types.to==='asphalt'?types.mix:0);
+   const local=mask?{pool:valePuddle(mask.puddle,Math.max(0,weather.cover)),snowFraction:valeSnowFraction(weather.cover,mask.wear),packed:valePackedSnow(mask.wear,asphalt)}:null;
+   const roadSample=type=>weatherSurface(surfaces[type],weather,x,z,speed,local);
+   const a=roadSample(types.from),road=types.mix===0?a:blendSurfaces(a,roadSample(types.to),types.mix);
+   const surface=verge===0?road:blendSurfaces(road,sample(surfaces.grass),verge);
+   if(weather.cover>.15&&surface.particle==='dust')surface.particle='mud';return surface;
+  }
+  if(forest){const road=sample(surfaces.gravel),surface=verge===0?road:blendSurfaces(road,sample(surfaces.grass),verge);if(weather.cover>.15&&surface.particle==='dust')surface.particle='mud';return surface;}
   const branchBlend=smooth(-1,1,r.mainDistance-r.branchDistance);
   const road=branchBlend===0?sample(surfaces.dirt):branchBlend===1?sample(surfaces.gravel):blendSurfaces(sample(surfaces.dirt),sample(surfaces.gravel),branchBlend);
   return verge===0?road:blendSurfaces(road,sample(surfaces.grass),verge);
  }
  function spawnAt(z,x){const useBranch=Number.isFinite(x)&&Math.abs(branchEdge(x,z))<Math.abs(edge(x,z));return {x:useBranch?branch(z):center(z),z,yaw:Math.atan2(useBranch?branchSlope(z):slope(z),1)};}
- return {mapId,center,slope,branch,branchSlope,profile,feature,roadInfo,edge,height,surface,weather,air,spawnAt,spawn:spawnAt(4),period:PERIOD,...fixed};
+ return {mapId,center,slope,branch,branchSlope,profile,feature,roadInfo,edge,height,surface,weather,air,roadMasks,spawnAt,spawn:spawnAt(4),period:PERIOD,...fixed};
 }
 
 // One stateless candidate per global 6m cell; physics and render use the

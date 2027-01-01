@@ -1,4 +1,5 @@
 import {loadGroundLayers} from './forest-ground-layers.js?v=gpu2';
+import {loadValeRoadLayers} from './vale-road-material.js';
 import {parseForestETC2,textureMemoryEstimate} from './forest-textures.js';
 import * as T from 'three';
 import {MeshBasicNodeMaterial,MeshLambertNodeMaterial,MeshStandardNodeMaterial} from 'three/webgpu';
@@ -37,7 +38,8 @@ export async function loadForestAssets(mobile=false,renderer=null,compression='a
   textureLoads.push({name,ms:performance.now()-start});
  }));
  const groundStart=performance.now();
- Object.assign(textures,await loadGroundLayers(root,mobile||materialResolution==='1k',mobile&&materialResolution==='auto'));
+ const [groundLayers,roadLayers]=await Promise.all([loadGroundLayers(root,mobile||materialResolution==='1k',mobile&&materialResolution==='auto'),loadValeRoadLayers(mobile||materialResolution==='1k')]);
+ Object.assign(textures,groundLayers,roadLayers);
  textureLoads.push({name:'ground layers',ms:performance.now()-groundStart});
  textureLoads.sort((a,b)=>b.ms-a.ms);
  return {manifest,bytes,treeManifest,treeBytes,textures,mobile,textureLoads,compression:{mode:canETC?'ETC2 / WebP':'WebP',count:Object.values(textures).filter(t=>t.isCompressedTexture).length,estimatedBytes:Object.values(textures).reduce((n,t)=>n+textureMemoryEstimate(t),0)}};

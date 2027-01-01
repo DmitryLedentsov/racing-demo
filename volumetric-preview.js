@@ -27,7 +27,7 @@ export function updateVolume(v,camera,u,dt=1/60){
  if(!v)return;
  camera.getWorldDirection(view);
  let target=1;
- if(v.enabled){
+ if(v.enabled&&v.strength>0){
   const eye=camera.position,horizontal=Math.hypot(view.x,view.z);
   const facing=horizontal>.05?T.MathUtils.smoothstep((view.x*sunAzimuth.x+view.z*sunAzimuth.y)/horizontal,-.18,.92):T.MathUtils.smoothstep(view.dot(sunDirection),.05,.8);
   let lit=0;
@@ -41,6 +41,7 @@ export function updateVolume(v,camera,u,dt=1/60){
  v.exposure=T.MathUtils.lerp(v.exposure,target,1-Math.exp(-Math.min(.1,dt)*(target<v.exposure?4:1.8)));
  u.volStrength.value=v.enabled?v.strength:0;u.volExposure.value=v.exposure;
  u.volWorld.value.copy(camera.matrixWorld);u.volInv.value.copy(camera.projectionMatrixInverse);
+ if(u.volClip)u.volClip.value.set(camera.coordinateSystem===T.WebGLCoordinateSystem?2:1,camera.coordinateSystem===T.WebGLCoordinateSystem?-1:0);
 }
 export const volumeGLSL=(volume)=>{
  const {steps,rendering,layout:l}=volume;
@@ -52,24 +53,25 @@ export const volumeGLSL=(volume)=>{
   return texture2D(volMap,(pixel+.5)/vec2(${l.width}.,${l.height}.));
  }
  float pvHeight(vec2 encoded){return dot(encoded,vec2(65280.,255.))/65535.*256.-128.;}
- vec4 pvIntegrate(vec2 uv){
-  if(volStrength<=0.)return vec4(0.,0.,0.,1.);
-  float raw=texture2D(volDepth,uv).r;
+ vec3 pvViewPoint(vec2 uv,float raw){
   vec4 h=volInv*vec4(uv*2.-1.,raw*2.-1.,1.);
-  vec3 p=h.xyz/h.w;float len=min(length(p),110.);vec3 dir=normalize(mat3(volWorld)*p);
-  vec3 eye=volWorld[3].xyz;float stepLen=len/${steps}.;float tr=1.;vec3 light=vec3(0.);
+  return h.xyz/h.w;
+ }
+ vec4 pvIntegrateRay(vec3 p,int count){
+  float len=min(length(p),110.);vec3 dir=normalize(mat3(volWorld)*p);
+  vec3 eye=volWorld[3].xyz;float stepLen=len/float(count);float tr=1.;vec3 light=vec3(0.);
   float phase=.09+6.2*pow(max(0.,dot(dir,normalize(vec3(67.,66.,-34.)))),3.);
   ${rendering==='baked'?'':'float detailStep=1.-smoothstep(.20,.75,stepLen);'}
-  // Stable per-pixel stratification reduces visible march bands.
-  float jitter=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
-  for(int i=0;i<${steps};i++){
-   float dist=(float(i)+.25+.5*jitter)*stepLen;
+  // Midpoint quadrature has no alternating screen-pixel sampling phase.
+  // Account for the finite integration interval when sampling sun blockers.
+  for(int i=0;i<count;i++){
+   float dist=(float(i)+.5)*stepLen;
    vec3 q=eye+dir*dist;
    float ground=pvHeight(pvField(q.xz).rg);
    float height=max(0.,q.y-ground);
    vec2 projected=q.xz-vec2(67.,-34.)/66.*q.y;
    float blocker=pvHeight(pvField(projected).ba);
-   float softness=.35+min(1.4,dist*.012);
+   float softness=.35+min(1.4,dist*.012)+min(1.15,stepLen*.16);
    float sun=mix(.07,1.,smoothstep(-softness,softness,q.y-blocker));
    ${rendering==='baked'?`float density=exp(-height*.075)*.005;`:`float detail=(1.-smoothstep(18.,65.,dist))*detailStep,noise=.24;
    if(detail>0.){
@@ -79,6 +81,10 @@ export const volumeGLSL=(volume)=>{
    float density=exp(-height*.075)*(.0028+.009*noise);`}
    float a=1.-exp(-density*stepLen*volStrength);light+=tr*a*(vec3(.021,.027,.034)+vec3(1.,.79,.49)*sun*phase*3.8);tr*=1.-a;
   }return vec4(light,tr);
+ }
+ vec4 pvIntegrate(vec2 uv){
+  if(volStrength<=0.)return vec4(0.,0.,0.,1.);
+  return pvIntegrateRay(pvViewPoint(uv,texture2D(volDepth,uv).r),${steps});
  }
  `;
 };

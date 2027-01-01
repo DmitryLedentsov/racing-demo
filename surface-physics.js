@@ -37,7 +37,7 @@ export function poolDepth(x,z,rain){
  const t=clamp((basin-1.82+rain*.93)/.22,0,1);
  return t*t*(3-2*t);
 }
-export function weatherSurface(base,weather,x,z,speed){
+export function weatherSurface(base,weather,x,z,speed,local=null){
  const {cover,wetness,override}=weather;
  // A physics-only override is an explicit test surface, independent of the
  // map and precipitation. Wet/damp profiles still hydroplane by speed.
@@ -45,13 +45,13 @@ export function weatherSurface(base,weather,x,z,speed){
  if(!cover)return resolveSurface(base,wetness,override,speed);
  if(cover<0){
   const packed=base!==surfaces.grass;
-  const snow=packed?surfaces.packedSnow:surfaces.snow;
+  const snow=local&&Number.isFinite(local.packed)?blendSurfaces(resolveSurface(surfaces.snow,0),resolveSurface(surfaces.packedSnow,0),local.packed):packed?surfaces.packedSnow:surfaces.snow;
   const dry=resolveSurface(base,wetness,override,speed);
-  const fraction=Math.sqrt(-cover);
+  const fraction=local?.snowFraction??Math.sqrt(-cover);
   for(const key of ['grip','rolling','softness','angleScale','slipScale'])dry[key]+=(snow[key]-dry[key])*fraction;
-  return {...dry,name:snow.name,particle:'snow',loose:true};
+  return !local||fraction>.08?{...dry,name:snow.name,particle:'snow',loose:true}:dry;
  }
- const pool=base===surfaces.grass?0:poolDepth(x,z,cover);
+ const pool=base===surfaces.grass?0:local?.pool??poolDepth(x,z,cover);
  const damp=resolveSurface(base,Math.max(wetness,cover*.42),override,speed);
  if(pool>0){
   const hydro=pool*clamp((Math.abs(speed)-14)/23,0,1)*.52;

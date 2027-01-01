@@ -101,7 +101,7 @@ export class SceneAA extends Pass{
  classify(roots){
   this.scene.traverse(o=>{
    if(o===this.seed)return;
-   if(o.isLight){o.layers.enable(CARS);return;}
+   if(o.isLight){o.layers.enable(CARS);o.layers.enable(EFFECTS);return;}
    if(o.isSprite||o.isPoints||o.isLine||o.material?.transparent)o.layers.set(EFFECTS);
   });
   for(const root of roots)root.traverse(o=>{if(o.isMesh)o.layers.set(CARS);});
@@ -170,9 +170,29 @@ export class SceneAA extends Pass{
   this.restoreProjection();
   return color;
  }
+ drawOpticalRain(renderer,target,rain){
+  // One half-resolution, linear HDR snapshot, made only while refracting
+  // rain is visible. No read/write feedback against the beauty attachment.
+  const w=Math.max(1,target.width>>1),h=Math.max(1,target.height>>1),type=target.texture.type;
+  if(!this.rainCopy||this.rainCopy.texture.type!==type){
+   this.rainCopy?.dispose();const Target=this.webgpu?T.RenderTarget:T.WebGLRenderTarget;
+   this.rainCopy=new Target(w,h,{type,depthBuffer:false});this.rainCopy.texture.name='Rain refraction scene copy';
+  }else if(this.rainCopy.width!==w||this.rainCopy.height!==h)this.rainCopy.setSize(w,h);
+  if(!this.rainQuad){
+   if(this.webgpu){const mat=new MeshBasicNodeMaterial({depthTest:false,depthWrite:false,toneMapped:false,blending:T.NoBlending});const source=uniformTexture(target.texture);mat.fragmentNode=source.sample(uv());mat.uniforms={source};this.rainQuad=new QuadMesh(mat);}
+   else this.rainQuad=new FullScreenQuad(new T.ShaderMaterial({vertexShader,depthTest:false,depthWrite:false,blending:T.NoBlending,toneMapped:false,uniforms:{source:{value:null}},fragmentShader:'varying vec2 vUv;uniform sampler2D source;void main(){gl_FragColor=texture2D(source,vUv);}'}));
+  }
+  this.rainQuad.material.uniforms.source.value=target.texture;
+  renderer.setRenderTarget(this.rainCopy);renderer.autoClear=true;this.rainQuad.render(renderer);
+  renderer.setRenderTarget(target);renderer.autoClear=false;this.scene.background=null;this.camera.layers.set(3);
+  rain.setSceneColor(this.rainCopy.texture,target.width,target.height);
+  try{renderer.render(this.scene,this.camera);}finally{rain.setSceneColor(null);}
+ }
  render(renderer,_write,read,dt,needDepth=false){
   const camera=this.camera,mask=camera.layers.mask,auto=renderer.autoClear,alpha=renderer.getClearAlpha();
   const output=this.optics.enabled?this.optics.beauty:read;
+  const optics=this.scene.userData.precipitationOptics,rain=optics?.active?optics:null;
+  if(rain)rain.mesh.layers.set(3);
   this.depthPrepass?.begin();
   if(this.webgpu&&camera.coordinateSystem!==renderer.coordinateSystem){camera.coordinateSystem=renderer.coordinateSystem;camera.updateProjectionMatrix();}
   const background=this.scene.background,jittered=this.jittered,clearColor=renderer.getClearColor(new T.Color()).clone();
@@ -182,7 +202,7 @@ export class SceneAA extends Pass{
   }
   try{
    renderer.autoClear=true;
-   if(this.directMSAA){
+   if(this.directMSAA&&!rain){
     const optical=this.optics.enabled,depth=optical||needDepth;
     if(this.environment?.optical!==optical||this.environment?.depth!==depth){
      this.release();
@@ -204,6 +224,7 @@ export class SceneAA extends Pass{
     camera.layers.mask=ALL;
     renderer.setRenderTarget(output);
     if(this.depthPrepass)this.depthPrepass.draw(renderer,this.scene,camera);else renderer.render(this.scene,camera);
+    if(rain)this.drawOpticalRain(renderer,output,rain);
     return output;
    }
    if(jittered){
@@ -249,10 +270,16 @@ export class SceneAA extends Pass{
     const depthTarget=(this.vehicle||this.environment).target;
     const readable=depthTarget.depthTexture&&(!this.webgpu||!depthTarget.samples);
     softDepth?.(readable?depthTarget.depthTexture:null,camera);
-    try{renderer.render(this.scene,camera);}finally{softDepth?.(null,camera);}
+    // The world/car passes already refreshed the shadow maps; small debris
+    // can receive the existing light without another shadow-map update.
+    const shadows=renderer.shadowMap,updates=shadows?.autoUpdate;
+    if(typeof updates==='boolean')shadows.autoUpdate=false;
+    try{renderer.render(this.scene,camera);}finally{softDepth?.(null,camera);if(typeof updates==='boolean')shadows.autoUpdate=updates;}
    }
+   if(rain)this.drawOpticalRain(renderer,output,rain);
    return output;
   }finally{
+   if(rain)rain.mesh.layers.set(EFFECTS);
    this.scene.background=background;
    this.seed.visible=false;
    camera.layers.mask=mask;
@@ -263,6 +290,7 @@ export class SceneAA extends Pass{
  }
  dispose(){
   this.depthPrepass?.dispose();
+  this.rainCopy?.dispose();this.rainQuad?.material?.dispose();this.rainQuad?.dispose?.();
   this.canvas.removeEventListener('webglcontextrestored',this.restored);
   this.release();this.scene.remove(this.seed);
   this.seed.geometry.dispose();

@@ -94,7 +94,7 @@ test('WebGL triple buffering and HDR pixel-pack reads reproduce the same pixels'
   const gl=r.getContext(),info=gl.getExtension('WEBGL_debug_renderer_info'),camera=new T.PerspectiveCamera(60,160/96,.1,80);
   camera.layers.enable(2);camera.position.set(0,2,6);camera.lookAt(0,0,-12);
   const random=()=>{let seed=1234567;return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);};
-  const scenes=[new T.Scene(),new T.Scene()],systems=scenes.map((scene,i)=>{scene.background=new T.Color(0x263244);return createWorldPrecipitation(scene,null,{random:random(),nodeMaterials:i===1});});
+  const scenes=[new T.Scene(),new T.Scene()],systems=scenes.map((scene,i)=>{scene.background=new T.Color(0x263244);return createWorldPrecipitation(scene,null,{random:random(),nodeMaterials:i===1,renderer:r});});
   const pixels=new Uint8Array(160*96*4),comparison=new Uint8Array(pixels.length),slots=new Set();let mismatch=0,drawn=0;
   for(const mode of ['rain','snow','off']){
    for(const system of systems)system.set(mode,1,1,mode!=='off');

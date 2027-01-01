@@ -1,11 +1,12 @@
-import {reference,positionWorld,cameraPosition,smoothstep,attribute,uv,texture,textureMatrix,vec3,vec4,mix,sin,If,Fn} from 'three/tsl';
+import {uniform,uniformTexture,atan,asin,clamp,vec2,reference,positionWorld,cameraPosition,smoothstep,attribute,uv,texture,textureMatrix,vec3,vec4,mix,sin,If,Fn} from 'three/tsl';
 import {RetroLambertNodeMaterial} from './retro-node-materials.js?v=wg1';
 
 // Match the original map_fragment, including explicit gradients outside
 // the non-uniform branches and the shared meadow texture UV transform.
 export function terrainNodeMaterial(tex,weather){
  const m=new RetroLambertNodeMaterial({color:0xffffff,map:tex.ShortForestGrass});
- const meadowMap=texture(tex.ShortForestGrass);
+ const meadowMap=texture(tex.ShortForestGrass),skyMap=uniformTexture(tex.ShortForestGrass),skyEnabled=uniform(false);
+ m.userData.setSkyReflection=map=>{skyMap.value=map??tex.ShortForestGrass;skyEnabled.value=!!map;};
  m.colorNode=Fn(()=>{
   const blend=attribute('surfaceBlend','vec3');
   const p=textureMatrix(meadowMap).mul(vec3(uv(),1)).xy.toVar();
@@ -37,7 +38,12 @@ export function terrainNodeMaterial(tex,weather){
    const pool=smoothstep(0,.22,basin.sub(1.82).add(cover.mul(.93))).mul(blend.r);
    const grazing=cameraPosition.sub(positionWorld).normalize().y.abs().oneMinus();
    const ripple=sin(z.mul(47).add(sin(x.mul(7))).add(sin(z.mul(8)).mul(.6))).mul(.09).add(.91);
-   const sky=vec3(.027,.031,.047).add(vec3(.25,.18,.23).mul(grazing.pow(4))).mul(ripple);
+   const sky=vec3(.027,.031,.047).add(vec3(.25,.18,.23).mul(grazing.pow(4))).mul(ripple).toVar();
+   If(skyEnabled.and(pool.greaterThan(.001)),()=>{
+    const ray=positionWorld.sub(cameraPosition).normalize().reflect(vec3(0,1,0));
+    const skyUV=vec2(atan(ray.z,ray.x).div(2*Math.PI).add(.5),asin(clamp(ray.y,-1,1)).div(Math.PI).add(.5));
+    sky.assign(skyMap.sample(skyUV).level(0).rgb.mul(ripple).mul(grazing.pow(4).mul(.65).add(.15)));
+   });
    result.rgb.assign(mix(result.rgb.mul(cover.mul(.33).oneMinus()),sky,pool.mul(.74)));
   });
   return result;

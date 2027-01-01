@@ -1,4 +1,4 @@
-import {createVolumeRenderer} from './volume-render.js?v=gpu2';
+import {createVolumeRenderer} from './volume-render.js?v=volume-edge2';
 import {createSpeedMotion} from './speed-motion.js?v=gpu2';
 import {createForestAO} from './forest-ao.js?v=gpu2';
 import {renderSize} from './render-resolution.js';
@@ -8,7 +8,7 @@ import {QuadMesh} from 'three/webgpu';
 import {SceneAA} from './scene-aa.js?v=gpu2';
 import {RoadBloom} from './bloom.js?v=gpu2';
 import {RoadOptics,LOOKS} from './optics.js?v=gpu2';
-import {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js?v=gpu2';
+import {outputNodeMaterial,displayNodeMaterial} from './postprocess-materials.js?v=volume-edge2';
 
 export function createNodeGraphics(renderer,scene,camera,setWorldStyle){
  // The final graph already encodes ACES and sRGB; disable automatic output conversion.

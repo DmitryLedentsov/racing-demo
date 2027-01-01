@@ -15,7 +15,7 @@ export function installValeRoad(g,{fixed,live,stride,patches,vertices,first,widt
  }
  bind(immutable,'uv',2,0);bind(immutable,'surfaceBlend',3,2);
  bind(immutable,'forestShade',1,5);bind(immutable,'valeTrackOffset',1,6);
- if(stride===8)bind(immutable,'valeCross',1,7);
+ bind(immutable,'valeRoadWidth',1,7);if(stride===9)bind(immutable,'valeCross',1,8);
  bind(dynamic,'position',3,0);bind(dynamic,'normal',3,3);
  bind(dynamic,'valeDeformation',1,6);bind(dynamic,'valeRutInfo',4,7);
  // Bound the full tile, including the maximum live rut. Avoid re-scanning

@@ -42,9 +42,10 @@ export function createForestEnvironment(scene,sun,hemi,dome,nodeMaterials){
    const ground=positionWorld.sub(cameraPosition).length().mul(heightDensity).mul(.48).mul(h.mul(-.17).exp()).negate().exp().oneMinus().mul(fogHeight);
    scene.fogNode=fog(fogTint,factor.oneMinus().mul(ground.oneMinus()).oneMinus());
   }
- function set(settings,mode){
+ function set(settings,mode,external=false){
   quality=settings;weather=mode==='rain'||mode==='snow'?mode:'clear';
   const p=profiles[weather],enabled=settings.sky!=='off';
+  if(external){dome.visible=false;return null;}
   sun.color.set(enabled?p.sun:0xd4e3ec);sun.intensity=enabled?p.intensity:1.14;
   hemi.color.set(enabled?0xcbdde9:0xc2d1d9);hemi.groundColor.set(enabled?0x79715e:0x525743);
   hemi.intensity=enabled?(settings.sky==='high'?p.ambient*.75:p.ambient):1.22;
@@ -59,7 +60,13 @@ export function createForestEnvironment(scene,sun,hemi,dome,nodeMaterials){
   }else{scene.background=null;scene.environment=null;dome.visible=true;current=null;}
   return current?.probe??null;
  }
- return {set,levelFog,get probe(){return current?.probe??null;},direction:sunDirection.clone()};
+ function setAtmosphere(profile){
+  const d=quality.atmosphere==='off'?0:profile.fogDensity*(quality.atmosphere==='low'?.75:1);
+  scene.fog.color.copy(profile.fogColor);scene.fog.density=d;
+  scene.userData.forestFogDensity=d;scene.userData.forestHeightFog=quality.atmosphere==='high';
+  fogTint.value.copy(profile.fogColor);heightDensity.value=d;fogHeight.value=quality.atmosphere==='high'?1:0;
+ }
+ return {set,setAtmosphere,levelFog,get probe(){return current?.probe??null;},direction:sunDirection.clone()};
 }
 // The stock fog shaders are still used by Backroads. Opt in per material,
 // preserve the authored fog/depth pipeline, no extra fullscreen draw.

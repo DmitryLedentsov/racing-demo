@@ -9,11 +9,13 @@ import {setForestHeightFog} from './forest-environment.js';
 import {MAPS,initialMap} from './map-catalog.js';
 import {loadValeDebris} from './vale-debris.js?v=gpu2';
 import {loadForestAssets} from './forest-assets.js?v=cross1';
+import {valeRoadMaskTexture} from './vale-road-material.js';
 import {graphicsPreset,isMobileDevice,supportedAA} from './graphics-presets.js';
 import {resetBodyWeather,stepBodyWeather} from './body-weather.js';
 import {createWorldPrecipitation} from './world-precipitation.js?v=gpu2';
 import {createRaceResetGate} from './race-reset-gate.js';
 import {createWeatherEffects} from './weather-effects.js?v=air1';
+import {createWeatherSky,precipitationMode} from './weather-sky.js';
 import {createRenderOptions} from './render-options.js?v=wg1';
 import {createRenderProbe} from './render-probe.js?v=profiler1';
 import {createRivalWheelBatches} from './rival-wheel-batches.js?v=wgperf1';
@@ -53,6 +55,12 @@ const mobileDevice=isMobileDevice({userAgent:navigator.userAgent,maxTouchPoints:
 let savedMap=null;try{savedMap=localStorage.getItem('nightshift-map-v1');}catch{}
 const mapId=initialMap(location.search,savedMap),isVale=mapId==='vale',isForest=isVale;
 const params=new URLSearchParams(location.search);
+const skyWeatherKey='nightshift-sky-weather-v1-'+mapId;
+let savedSkyWeather={};try{savedSkyWeather=JSON.parse(localStorage.getItem(skyWeatherKey)||'{}')||{};}catch{}
+const skyTime=el('skyTime'),defaultSkyTime=isForest?'day':'night';
+if([...skyTime.options].some(o=>o.value===savedSkyWeather.time))skyTime.value=savedSkyWeather.time;else skyTime.value=defaultSkyTime;
+function saveSkyWeather(){try{localStorage.setItem(skyWeatherKey,JSON.stringify({time:skyTime.value,weather:el('weather').value,intensity:+el('weatherIntensity').value}));}catch{}}
+
 if(params.get('map')==='forest'){const url=new URL(location.href);url.searchParams.set('map','vale');history.replaceState(null,'',url.href);params.set('map','vale');}
 let preferred='standard';
 try{preferred=localStorage.getItem('pinevale-light')||preferred;}catch{}
@@ -93,6 +101,8 @@ if(isVale){el('treeStyleLabel').hidden=false;el('treeStyle').value=treeStyle;el(
 el('grassStyle').value=grassStyleValue;
 let stageMode=!isVale?'dynamic':['standard','high','ultra','dynamic'].includes(chosen)?chosen:'standard';
 const baked=stageMode!=='dynamic';
+if(baked)skyTime.value='day';
+el('skyTimeHint').hidden=!baked;
 function stageDescription(){return stageMode==='ultra'?'4096 × 2048 per sector · 150 m radius · filtered shadows':stageMode==='high'?'2048 samples / 96 m · 256² offline probes':stageMode==='standard'?'1024 samples / 96 m · 128² offline probes':'Live world shadows and AO follow the forest preset.';}
 function showStageMode(message=''){if(!isVale)return;el('stageLight').value=stageMode;el('perfStage').textContent='PINEVALE  /  '+(baked?'BAKED '+stageMode.toUpperCase():'DYNAMIC');el('stageInfo').textContent='Switching restarts the stage. '+stageDescription()+(message?' · '+message:'');}
 if(isVale){
@@ -101,6 +111,7 @@ if(isVale){
  el('stageLight').value=stageMode;
  el('stageLight').onchange=e=>{
   const mode=e.target.value,url=new URL(location.href);
+  if(mode!=='dynamic'){skyTime.value='day';saveSkyWeather();}
   try{localStorage.setItem('pinevale-light',mode);}catch{}
   url.searchParams.set('lighting',mode);url.searchParams.set('mode',el('raceMode').value);
   location.assign(url.href);
@@ -125,6 +136,8 @@ function mapPreset(name,mobile){
 }
 const deviceDefaults=mapPreset('auto',mobileDevice);
 if(isForest){el('weather').value='off';el('weatherIntensity').value='.60';el('rain').value='0';el('lensDrops').checked=false;}
+if([...el('weather').options].some(o=>o.value===savedSkyWeather.weather))el('weather').value=savedSkyWeather.weather;
+if(Number.isFinite(savedSkyWeather.intensity))el('weatherIntensity').value=String(T.MathUtils.clamp(savedSkyWeather.intensity,0,1));
 const northKey='nightshift-northwood-quality-v3-'+(mobileDevice?'mobile':'pc'),textureKey=northKey+'-textures';
 let materialResolution='auto';try{materialResolution=localStorage.getItem(northKey+'-ground-resolution')==='1k'?'1k':'auto';}catch{}
 let textureCompression='auto';try{const saved=localStorage.getItem(textureKey);if(['off','etc2'].includes(saved))textureCompression=saved;}catch{}
@@ -151,6 +164,7 @@ await R.init();
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(63,innerWidth/innerHeight,.1,850),renderer=await createGameRenderer(preferredRenderer());
 const nodeMaterials=renderer.isWebGPURenderer===true;
 crossBillboards.maxTextureSize=nodeMaterials?renderer.backend.device.limits.maxTextureDimension2D:renderer.capabilities.maxTextureSize;
+el('skyResolution').querySelector('[value="4k"]').disabled=crossBillboards.maxTextureSize<4096;
 const apiName=rendererAPI(renderer);
 el('rendererAPI').value=preferredRenderer();
 el('rendererStatus').textContent=(renderer.webgpuFallback||params.has('rendererFallback'))?'WebGPU unavailable · using WebGL 2.':'Active: '+apiName+'. Switching restarts the stage.';
@@ -169,7 +183,7 @@ el('loadText').textContent=isForest?'Loading Pinevale forest…':'Loading rural 
 if(isVale)el('loadText').textContent='Loading Pinevale · 8.22 km…';
 const assetStart=performance.now();
 const [archive,ruralAssets,forestAssets]=await Promise.all([isVale?prepareValeAsset({kind:'stage'}):null,isForest?Promise.resolve({}):loadRuralAssets(),isForest?loadForestAssets(mobileDevice,renderer,textureCompression,materialResolution,treeStyle,crossBillboards):null]);
-if(forestAssets){Object.assign(ruralAssets,forestAssets.textures);const c=forestAssets.compression;el('northTextureStatus').textContent=c.count+' GPU-compressed maps · '+(c.estimatedBytes/1048576).toFixed(1)+' MiB estimated textures incl. mipmaps';}
+if(forestAssets){if(archive?.roadMasks){forestAssets.textures.valeRoadMasks=valeRoadMaskTexture(new Uint8Array(archive.roadMasks));forestAssets.compression.estimatedBytes+=archive.roadMasks.byteLength;}Object.assign(ruralAssets,forestAssets.textures);const c=forestAssets.compression;el('northTextureStatus').textContent=c.count+' GPU-compressed maps · '+(c.estimatedBytes/1048576).toFixed(1)+' MiB estimated textures incl. mipmaps';}
 const grassLoader=new T.TextureLoader();
 await Promise.all([isVale?loadValeDebris(nodeMaterials).then(parts=>{forestAssets.debris=parts;}):null,grassStyleValue!=='original'?Promise.all(Array.from({length:3},async(_,i)=>{const path=grassStyleValue==='natural'?'./assets/vale/pines/grass-v2-'+i: './assets/grass/clump'+i;const t=await grassLoader.loadAsync(new URL(path+'.webp?v=repair4',import.meta.url).href);t.name=isVale?'forest/naturalGrass'+i:'photoGrass'+i;t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;ruralAssets['photoGrass'+i]=t;})):null]);
 const startup={assetsMs:performance.now()-assetStart,textureLoads:forestAssets?.textureLoads};
@@ -222,7 +236,7 @@ startup.terrainMs=performance.now()-terrainStart;
 const grassStyle=el('grassStyle');
 grassStyle.onchange=()=>reloadChoice('grass',grassStyle.value);
 if(isVale)district.setMarkers(addValeMarkers(scene,track));
-let sceneHDR=null,localProbe=null,lastProbe=null,carProbe=null;
+let sceneHDR=null,localProbe=null,lastProbe=null,carProbe=null,weatherSky=null;
 const initialNorthProbe=isForest?district.setForestQuality(northQuality,el('weather').value):null;
 el('loadText').textContent='Capturing scene HDR reflections (6 faces)…';
 await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -241,12 +255,13 @@ try{
 }catch(error){console.warn('Scene HDR capture failed; using procedural reflection fallback',error);}
 // Baked stages already have three prefiltered environments. Reserve live
 // captures and PMREM filtering for explicit high reflections.
-function useCarProbe(){return isVale&&district.reflectionTrees&&northQuality.reflections!=='off'&&(!localProbe||northQuality.reflections==='high');}
+function useCarProbe(){return isVale&&district.reflectionTrees&&northQuality.reflections!=='off'&&(!localProbe||northQuality.reflections==='high')&&(!weatherSky?.active||weatherSky.stats.quality!=='low');}
 if(useCarProbe()){
  carProbe=createValeCarReflections(renderer,track,district.reflectionTrees,ruralAssets);
  carProbe?.update(V(track.spawn.x,track.height(track.spawn.x,track.spawn.z),track.spawn.z),scene.background,true);
 }
 function showReflectionStatus(){
+ if(weatherSky?.active){el('reflectionStatus').textContent=useCarProbe()&&carProbe?'Sky HDR + local forest probe · amortized updates':'Sky HDR · cached cloud and atmosphere reflection';return;}
  el('reflectionStatus').textContent=useCarProbe()&&carProbe?'Local HDR forest probe · amortized updates':localProbe?'Pinevale · 3 prefiltered forest probes ('+track.bake.stats.reflections+')':initialNorthProbe?'Pinevale · shared procedural HDR probe':sceneHDR?'Scene HDR · 512² × 6 · startup probe':'Procedural reflection fallback';
 }
 showReflectionStatus();
@@ -257,6 +272,30 @@ const perf=createPerformanceHUD(renderer,el('perfHUD'),el('showPerf'),scene,()=>
 }));
 perf.setGraphSink(history=>gpuUI.updatePerfGraph(history));
 const lighting=createVehicleLighting(renderer,scene,district.keyLight,carProbe?.texture??sceneHDR?.texture);
+const originalSunDirection=district.keyLight.position.clone().normalize();let skyReady=false,skyWasActive=false;
+weatherSky=createWeatherSky(renderer,scene,track.air,{
+ keyLight:district.keyLight,
+ onStatus:text=>{el('skyStatus').textContent=text;},
+ onActive:active=>{
+  district.setSkyActive(active);
+  if(!active&&skyWasActive){
+   lighting.setSunDirection(originalSunDirection);if(isForest){const env=district.setForestQuality(effectiveForestQuality(),precipitationMode(el('weather').value));if(env)lighting.setEnvironment(env);lastProbe=null;updateValeProbe(car.root.position.z);}else if(sceneHDR)lighting.setEnvironment(sceneHDR.texture);
+   if(scene.userData.volumePreview)scene.userData.volumePreview.strength=1;
+  }
+  skyWasActive=active;showReflectionStatus();graphics.resetAA();
+ },
+ onAtmosphere:(profile,flash=0)=>{
+  district.setSkyAtmosphere(profile,flash);lighting.setSunDirection(profile.direction);
+  if(scene.userData.volumePreview)scene.userData.volumePreview.strength=skyTime.value==='day'?Math.min(1,profile.sunIntensity/2.15):0;
+ },
+ onEnvironment:(environment,source)=>{district.setSkyEnvironment(environment,source);if(!useCarProbe()||!carProbe?.texture||carProbe.stats.skyVersion<0)lighting.setEnvironment(environment);showReflectionStatus();}
+});
+function syncSky(){
+ const original=el('skyQuality').value==='original';skyTime.disabled=original;el('skyResolution').disabled=original;
+ if(!skyReady)return Promise.resolve();
+ return weatherSky.set({quality:el('skyQuality').value,resolution:el('skyResolution').value,time:skyTime.value,weather:el('weather').value,intensity:+el('weatherIntensity').value});
+}
+
 const shadowResolution=el('dynamicShadowResolution'),maxShadowSize=nodeMaterials?renderer.backend.device.limits.maxTextureDimension2D:renderer.capabilities.maxTextureSize;
 if(mobileDevice)shadowResolution.value='512';
 for(const option of shadowResolution.options)if(Number(option.value)>maxShadowSize)option.disabled=true;
@@ -270,6 +309,10 @@ shadowResolution.onchange=()=>{
  if(isForest)applyNorthQuality();showDynamicShadow();graphics.resetAA();
 };
 function updateValeProbe(z){
+ if(weatherSky.active){
+  const env=useCarProbe()&&carProbe?.texture&&carProbe.stats.skyVersion>=0?carProbe.texture:weatherSky.environment;
+  if(env)lighting.setEnvironment(env);return;
+ }
  if(!localProbe&&!carProbe)return;
  const env=localProbe&&el('weather').value==='off'?localProbe(z):district.forestEnvironment.probe;
  if(localProbe&&env&&env!==lastProbe){lastProbe=env;district.setValeProbe(env,northQuality.reflections!=='off');}
@@ -278,11 +321,12 @@ function updateValeProbe(z){
 }
 function applyNorthQuality(save=false){
  if(!isForest)return;
- const q=northQuality,mode=el('weather').value;
+ const q=northQuality,mode=precipitationMode(el('weather').value);
  if(useCarProbe()&&!carProbe)carProbe=createValeCarReflections(renderer,track,district.reflectionTrees,ruralAssets);
  showReflectionStatus();
  const effective=effectiveForestQuality(),probe=district.setForestQuality(effective,mode);lighting.setWorldShadow(baked?'off':effective.shadows);showDynamicShadow();
- if(probe)lighting.setEnvironment(probe);
+ if(probe&&!weatherSky.active)lighting.setEnvironment(probe);
+ if(weatherSky.active&&weatherSky.environment)district.setSkyEnvironment(weatherSky.environment);
  graphics.setForestQuality(baked?{...q,ao:'off',ssr:'off'}:q);graphics.resetAA();
  if(localProbe){lastProbe=null;updateValeProbe(car.root.position.z);}
  scene.traverse(o=>{if(o.isMesh&&o.layers.isEnabled(1))for(const m of [o.material].flat())setForestHeightFog(m,q.atmosphere==='high');});
@@ -384,6 +428,7 @@ function renderScene(dt){
  let sceneRendered=false;
  try{
   car.updateGlows(camera);
+  if(weatherSky.active)run('weather sky cache',()=>weatherSky.update(camera.position,dt),true);
   if(debug?.stage==='raw'){
    run('raw scene to canvas',()=>{
     renderer.setRenderTarget(null);renderer.autoClear=true;
@@ -393,12 +438,12 @@ function renderScene(dt){
    sceneRendered=true;
    return;
   }
-  run('prepareSky',()=>district.prepareSky(renderer),true);
+  if(!weatherSky.active)run('prepareSky',()=>district.prepareSky(renderer),true);
   run('vehicle LOD',()=>{for(const e of race.entries)if(e.view?.root.visible)e.view.updateLOD?.(camera.position);});
   const rivals=race.entries.slice(1).map(e=>e.view);
   if(isForest)run('forest / shadows',()=>district.updateForestFrame(car.root.position,dt,camera));
   if(track.bake)run('light streaming',()=>track.bake.update(camera.position.z,dt));
-  if(carProbe&&useCarProbe())run('local car reflections',()=>carProbe.update(car.root.position,scene.background),true);
+  if(carProbe&&useCarProbe())run('local car reflections',()=>carProbe.update(car.root.position,scene.background,false,weatherSky.reflection,dt),true);
   run('lighting',()=>{updateValeProbe(car.root.position.z);lighting.update(dt);});
   const draw=()=>graphics.render(dt);
   const passes=()=>renderOptions.passes(()=>{
@@ -618,17 +663,18 @@ const weatherFX=createWeatherEffects(el('stage'),track.weather,(canvas,enabled)=
  }
  graphics.setLensMap(lensMap,enabled);
 });
-const worldPrecipitation=createWorldPrecipitation(scene,track.air,{nodeMaterials});
+const worldPrecipitation=createWorldPrecipitation(scene,track.air,{nodeMaterials,renderer,track,keyLight:district.keyLight,getSkyProfile:()=>weatherSky?.reflection?.profile,getVehicle:()=>car});
 const lensFlow=V(),lensRight=V();
 function syncWeather(){
- const mode=el('weather').value,amount=+el('weatherIntensity').value,show=el('precipitation').checked;
+ const mode=precipitationMode(el('weather').value),amount=+el('weatherIntensity').value,show=el('precipitation').checked;
  const density=+el('precipitationDensity').value,beads=+el('lensDensity').value;
  el('precipitationDensityValue').textContent=density.toFixed(1)+'×';
  el('lensDensityValue').textContent=beads.toFixed(2).replace(/0$/,'')+'×';
  weatherFX.set(mode,amount,show,el('weatherGround').checked,el('lensDrops').checked,el('lensRefraction').checked,beads);
- worldPrecipitation.set(mode,amount,isForest?density*.80:density,show);
- if(isForest&&district.forestEnvironment){car.setRivalLights(mode==='rain'||mode==='snow');const probe=district.setForestQuality(effectiveForestQuality(),mode);if(probe)lighting.setEnvironment(probe);lastProbe=null;updateValeProbe(car.root.position.z);}
- graphics.resetAA();
+ worldPrecipitation.set(mode,amount,isForest?density*.80:density,show,el('weatherGround').checked);
+ car.setRivalLights(mode!=='off'||skyTime.value!=='day');
+ if(isForest&&district.forestEnvironment){const probe=district.setForestQuality(effectiveForestQuality(),mode);if(probe&&!weatherSky.active)lighting.setEnvironment(probe);lastProbe=null;updateValeProbe(car.root.position.z);}
+ void syncSky();graphics.resetAA();
 }
 function syncWind(){
  const direction=+el('windDirection').value,speed=+el('windSpeed').value,gust=+el('windGust').value;
@@ -641,6 +687,16 @@ function syncWind(){
 for(const id of ['weather','weatherIntensity','precipitation','precipitationDensity','weatherGround','lensDrops','lensRefraction','lensDensity'])el(id).oninput=syncWeather;
 for(const id of ['airEnabled','windSpeed','windDirection','windGust','slipstream'])el(id).oninput=syncWind;
 syncWeather();syncWind();
+for(const id of ['weather','weatherIntensity'])el(id).addEventListener('change',saveSkyWeather);
+skyTime.onchange=()=>{
+ saveSkyWeather();
+ if(baked&&skyTime.value!=='day'){
+  const url=new URL(location.href);url.searchParams.set('lighting','dynamic');url.searchParams.set('mode',el('raceMode').value);
+  try{localStorage.setItem('pinevale-light','dynamic');}catch{}location.assign(url.href);return;
+ }
+ syncWeather();
+};
+for(const id of ['skyQuality','skyResolution'])el(id).onchange=()=>{void syncSky();graphics.resetAA();};
 function prepareAir(frame){
  track.air.prepare(physicsClient?(workerSnapshot?.simTime??0):simulation.time,frame.entries);
 }
@@ -651,8 +707,8 @@ function updatePrecipitation(dt,state){
  lensRight.set(1,0,0).applyQuaternion(camera.quaternion);
  weatherFX.update(dt,state.speed,lensFlow.dot(lensRight));
 }
-const tireFX=createTireEffects(scene,track,vehicle,renderer);
-function syncParticles(){tireFX.setQuality(el('particleQuality').value);el('particleStatus').textContent=tireFX.capacity+' active particles max · '+(isVale?'road ruts':'skid marks retained');}
+const tireFX=createTireEffects(scene,track,vehicle,renderer,nodeMaterials,{textures:ruralAssets,keyLight:district.keyLight});
+function syncParticles(){const quality=el('particleQuality').value;tireFX.setQuality(quality);worldPrecipitation.setQuality(quality);el('particleStatus').textContent=tireFX.capacity+' wheel VFX max · '+tireFX.solidCapacity+' solid pieces · '+(['high','ultra'].includes(quality)?'rain refraction':'lightweight weather');}
 el('particleQuality').onchange=syncParticles;syncParticles();
 function syncBodyWeather(){
  const enabled=el('bodyWeather').checked;
@@ -660,7 +716,7 @@ function syncBodyWeather(){
 }
 el('bodyWeather').onchange=syncBodyWeather;
 function updateBodyWeather(dt,entries){
- const rain=el('weather').value==='rain'?+el('weatherIntensity').value:0,enabled=el('bodyWeather').checked;
+ const rain=precipitationMode(el('weather').value)==='rain'?+el('weatherIntensity').value:0,enabled=el('bodyWeather').checked;
  for(const e of entries){if(e.id&&(!e.active||race.mode!=='race'))continue;
   const view=e.id?race.entries[e.id].view:car;
   stepBodyWeather(view.parts?.surfaceWeather,dt,e.vehicle,track,rain,enabled);
@@ -868,7 +924,7 @@ function setPreset(name,custom=null){
  if(name==='custom'&&!custom)return;
  settingPreset=true;
  try{
-  const values=custom??mapPreset(name,mobileDevice);
+  const values=custom?{skyQuality:deviceDefaults.skyQuality,skyResolution:deviceDefaults.skyResolution,...custom}:mapPreset(name,mobileDevice);
   const order=['hdrMode',...Object.keys(values).filter(id=>id!=='hdrMode'&&id!=='aaCars'&&id!=='aaWorld'),'aaCars','aaWorld'];
   for(const id of order){
    const input=el(id);if(!input||!Object.hasOwn(values,id))continue;
@@ -896,6 +952,7 @@ function saveProfile(){
 presetSelect.onchange=()=>{setPreset(presetSelect.value);saveProfile();presetSelect.blur();};
 for(const id of managed)el(id).addEventListener('change',()=>{if(!settingPreset){presetSelect.value='custom';saveProfile();}});
 try{const saved=JSON.parse(localStorage.getItem(profileKey)||'null');if(saved&&['auto','ultralow','medium','high','ultra','custom'].includes(saved.name))setPreset(saved.name,saved.name==='custom'?saved.values:null);else setPreset('auto');}catch{setPreset('auto');}
+skyReady=true;el('loadText').textContent='Loading sky HDR textures…';await syncSky();
 race.damage.setMode(el('vehicleDamage').value);
 scale.disabled=race.damage.mode==='off';
 scale.oninput();
@@ -919,7 +976,7 @@ scanCars=setupGarage(bundled,async (files,modelId)=>{
   finally{setTransition(false);}
  }
 });
-district.updateLights(vehicle.current.p);window.nightshift={mapId,vehicle,track,world,renderer,car,district,tireFX,weatherFX,worldPrecipitation,air:track.air,audio,camera,graphics,gpuUI,chaseRig,race,readInput,steeringLimit,lighting,sceneHDR,renderOptions,mobileDevice,build:'pinevale-geometry1',northwoodDiagnostics,get northQuality(){return {...northQuality};}};// Deterministic browser-only review harness, enabled by ?review=1.
+district.updateLights(vehicle.current.p);window.nightshift={mapId,vehicle,track,world,renderer,car,district,tireFX,weatherFX,worldPrecipitation,air:track.air,audio,camera,graphics,gpuUI,chaseRig,race,readInput,steeringLimit,lighting,sceneHDR,weatherSky,renderOptions,mobileDevice,build:'pinevale-geometry1',northwoodDiagnostics,get northQuality(){return {...northQuality};}};// Deterministic browser-only review harness, enabled by ?review=1.
 if(new URLSearchParams(location.search).has('review'))window.nightshift.review={
  readValeProbe(index){return localProbe?.read?.(index);},
  snapshot(){return simulation.snapshot();},
@@ -964,7 +1021,7 @@ async function startWorker(){
   const tilePort=district.connectPhysics(error=>{
    if(physicsClient===client)client?.fail(error);
   });
-  client=createPhysicsWorker({tilePort,cars,survey:archive?.survey,clockMode:'autonomous',mode:race.mode,damageMode:settings.damageMode,damageMultiplier:settings.damageMultiplier,air:settings.air,weather:{...settings.weather,wetness:track.weather.wetness},mapId,treeCount:district.assetInfo.trees,plantCount:district.assetInfo.plants},{
+  client=createPhysicsWorker({tilePort,cars,survey:archive?.survey,roadMasks:archive?.roadMasks,clockMode:'autonomous',mode:race.mode,damageMode:settings.damageMode,damageMultiplier:settings.damageMultiplier,air:settings.air,weather:{...settings.weather,wetness:track.weather.wetness},mapId,treeCount:district.assetInfo.trees,plantCount:district.assetInfo.plants},{
    onBlocked:blocked=>{terrainBlocked=blocked;raceResetGate.blocked(blocked);},
    onTrace:sample=>{
     if(physicsClient!==client)return;
@@ -1026,7 +1083,7 @@ window.nightshift.resources=()=>({
  localPhysics:{bodies:world.bodies.len(),colliders:world.colliders.len()},
  workerPhysics:workerSnapshot?.diagnostic?.terrain??null,
  air:{settings:track.air.config,wakes:track.air.wakeCount,worker:workerSnapshot?.air??null},
- bodyWeather:car.parts.surfaceWeather.amount.toArray(),particleQuality:{level:tireFX.quality,active:tireFX.activeCount,capacity:tireFX.capacity},weatherVFX:{lensDrops:weatherFX.count,simulated:worldPrecipitation.field.count,rendered:worldPrecipitation.visibleCount},
+ bodyWeather:car.parts.surfaceWeather.amount.toArray(),particleQuality:{level:tireFX.quality,active:tireFX.activeCount,capacity:tireFX.capacity},weatherVFX:{lensDrops:weatherFX.count,simulated:worldPrecipitation.field.count,rendered:worldPrecipitation.visibleCount,splashes:worldPrecipitation.splashCount,refraction:worldPrecipitation.opticsActive,solidDebris:tireFX.solidCount},
  streaming:district.streaming,scene:district.sceneInfo,
  renderObjects:renderer._objects?._renderObjects?.size??null,
  gpuMemory:{...renderer.info.memory},webgpu:renderer.webgpuDiagnostics??null

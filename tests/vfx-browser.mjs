@@ -11,11 +11,11 @@ try{
   page.on('pageerror',e=>{errors.push(e.message);console.error(mode,e.message);});
   page.on('console',m=>{if(m.type()==='error'||/validation|invalid shader|shader error/i.test(m.text())){errors.push(m.text());console.error(m.text());}});
   await page.goto(base+'/tests/vfx-browser.html?backend='+mode);await page.waitForFunction(()=>!!window.vfx,null,{timeout:60000});
-  for(const [kind,row] of [['dust',0],['mud',1],['snow',2],['water',3]]){
+  for(const kind of ['dust','mud','snow','water']){
    const data=await page.evaluate(kind=>{const x=window.vfx.spawn(kind);window.vfx.render();return x;},kind);
    console.log(mode,kind,data);
    assert.ok(data.count>0);
-   assert.ok(data.frames.length>1&&data.frames.every(i=>i>=row*4&&i<row*4+4));
+   assert.ok(data.frames.length>1&&data.frames.every(i=>kind==='mud'||kind==='water'?i>=16&&i<32:i>=0&&i<16||i>=48&&i<64));
    if(process.env.VFX_CAPTURE)await page.screenshot({path:process.env.VFX_CAPTURE+'/'+mode+'-'+kind+'.png'});
   }
   await page.evaluate(()=>window.vfx.split());
@@ -35,7 +35,7 @@ try{
    assert.ok(changed>25&&changed<plain.w*plain.h*.15,'refraction changes only a small portion of the scene');
   }
   await page.evaluate(()=>window.vfx.showWeather(false,false));
-  for(const [kind,density,expected] of [['rain',1,3600],['rain',2,7200],['snow',1,2000]]){
+  for(const [kind,density,expected] of [['rain',1,3600],['rain',2,7200],['snow',1,2700]]){
    const data=await page.evaluate(([kind,density])=>window.vfx.showPrecipitation(kind,density,true),[kind,density]);
    console.log(mode,kind,'3D precipitation',data);
    assert.equal(data.count,expected);assert.ok(data.visible>20&&data.visible<data.count);

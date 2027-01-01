@@ -13,14 +13,14 @@ import {Simulation,STEP} from './simulation.js?v=air1';
 const ZERO={gas:0,reverse:0,steer:0,hand:false};
 const NAMES=['YOU','BORIS','NIKITA','SANYA','MISHKA','VASYA'];
 // Headless world. The caller must supply the actual model geometry before use.
-export async function createWorkerSimulation({cars,mode='race',damageMode='full',damageMultiplier=1.75,weather={},air={},treeCount=4,plantCount=11,mapId='rural',survey,tilePort,aiPorts=[]}={},emit=()=>{},trace=()=>{},onFailure=error=>{throw error;}){
+export async function createWorkerSimulation({cars,mode='race',damageMode='full',damageMultiplier=1.75,weather={},air={},treeCount=4,plantCount=11,mapId='rural',survey,roadMasks,tilePort,aiPorts=[]}={},emit=()=>{},trace=()=>{},onFailure=error=>{throw error;}){
  if(!Array.isArray(cars)||cars.length!==6)throw new Error('Six car configurations required');
  if(!tilePort)throw Error('Missing terrain port');
  let terrain,aiJobs;
  trace('Rapier init begin');await R.init();trace('Rapier init done');
  trace('World creation begin');const world=new R.World({x:0,y:-9.81,z:0});world.timestep=STEP;
  try{
- const track=makeTrack(mapId,{survey}),physics=createRoadPhysics(world);
+ const track=makeTrack(mapId,{survey,roadMasks}),physics=createRoadPhysics(world);
  track.isTerrain=physics.isTerrain;track.air.configure(air);
  for(const k of ['cover','wetness','target','override'])if(weather[k]!==undefined)track.weather[k]=weather[k];
  trace('Track ready; cars begin');const entries=cars.map((config,id)=>{

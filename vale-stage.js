@@ -3,15 +3,15 @@
 export const VALE_START=4,VALE_END=7684;
 const count=15361,side=65,n=side*side;
 export async function readVale(name){
- const url=new URL('./assets/vale/'+name,import.meta.url);url.searchParams.set('v','repair4');
+ const url=new URL('./assets/vale/'+name,import.meta.url);url.searchParams.set('v',name.startsWith('road/')?'road-photo1':'repair4');
  const response=await fetch(url);
  if(!response.ok)throw Error('Missing Vale asset '+name);
  if(name.endsWith('.json'))return response.json();
  return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
-export async function loadVale(){
- const [survey,index,scenery]=await Promise.all(['survey.bin','stage.json','scenery.bin'].map(readVale));
- return {survey,index,scenery};
+export async function loadVale(includeRoadMasks=false){
+ const [survey,index,scenery,roadMasks]=await Promise.all([readVale('survey.bin'),readVale('stage.json'),readVale('scenery.bin'),includeRoadMasks?readVale('road/road-masks.bin'):null]);
+ return {survey,index,scenery,...(roadMasks?{roadMasks}:{})};
 }
 export function valeSurvey({survey,index,scenery}){
  if(survey.byteLength!==count*16+684*n*2||index&&index.version!==1)throw Error('Incorrect Vale data revision');

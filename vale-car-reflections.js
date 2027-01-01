@@ -17,13 +17,19 @@ export function createValeCarReflections(renderer,track,trees,textures){
  }));
  const groundGeo=new T.PlaneGeometry(radius*2,radius*2,24,24).rotateX(-Math.PI/2);
  const ground=new T.Mesh(groundGeo,new Lambert({map:textures.ground,color:0xada18d}));ground.frustumCulled=false;proxy.add(ground);
+ const skyDome=new T.Mesh(new T.SphereGeometry(radius*1.8,40,24),new T.MeshBasicMaterial());const emptySkyMaterial=skyDome.material;skyDome.visible=false;skyDome.frustumCulled=false;skyDome.renderOrder=100;proxy.add(skyDome);
  const cube=new Target(128,{type:T.HalfFloatType,format:T.RGBAFormat,colorSpace:T.LinearSRGBColorSpace,generateMipmaps:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:true});
  const camera=new T.CubeCamera(.12,radius*2,cube),generator=new (webgpu?NodePMREMGenerator:T.PMREMGenerator)(renderer);
- const anchor=new T.Vector3(),oldAnchor=new T.Vector3(Infinity,0,Infinity);let filtered=null;
- let face=6,result=null,lastSky=null,frame=0,failed=false;
- const stats={captures:0,faces:0,span:radius*2,resolution:128,pending:false,trees:0};
- function prepare(x,z,background){
-  anchor.set(x,track.height(x,z)+1.5,z);proxy.background=background??new T.Color(0xa6b8ce);proxy.backgroundIntensity=1;
+ const anchor=new T.Vector3(),oldAnchor=new T.Vector3(Infinity,0,Infinity);const filteredTargets=[];let filteredSlot=-1;
+ let face=6,result=null,lastSky=null,skyVersion=-1,frame=0,failed=false,captureAge=Infinity;
+ const stats={captures:0,faces:0,span:radius*2,resolution:128,pending:false,trees:0,skyVersion:-1};
+ function prepare(x,z,background,weatherSky){
+  anchor.set(x,track.height(x,z)+1.5,z);proxy.background=weatherSky?null:background??new T.Color(0xa6b8ce);proxy.backgroundIntensity=1;
+  skyDome.visible=!!weatherSky;skyDome.position.copy(anchor);if(weatherSky)skyDome.material=weatherSky.material;
+  const atmosphere=weatherSky?.profile;
+  if(atmosphere){sun.position.copy(atmosphere.direction).multiplyScalar(100);sun.color.copy(atmosphere.sunColor);sun.intensity=atmosphere.sunIntensity;sky.color.copy(atmosphere.ambientColor);sky.groundColor.copy(atmosphere.groundColor);sky.intensity=atmosphere.hemiIntensity;}
+  else{sun.position.set(67,66,-34);sun.color.set(0xffeddb);sun.intensity=2.1;sky.color.set(0xdceaff);sky.groundColor.set(0x79715e);sky.intensity=1.25;}
+  skyVersion=weatherSky?.version??-1;
   const choices=[];
   for(let tz=Math.floor((z-radius)/72);tz<=Math.floor((z+radius)/72);tz++)for(let tx=Math.floor((x-radius)/72);tx<=Math.floor((x+radius)/72);tx++){
    for(const [type,matrices] of track.treeMatrices(tx,tz).entries())for(let i=0;i<matrices.length;i+=16){
@@ -52,20 +58,21 @@ export function createValeCarReflections(renderer,track,trees,textures){
    renderer.toneMapping=T.NoToneMapping;renderer.toneMappingExposure=1;renderer.autoClear=true;
    renderer.setRenderTarget(cube,face,0);renderer.render(proxy,camera.children[face]);face++;stats.faces++;
    if(face===6){
-    filtered=generator.fromCubemap(cube.texture,filtered);result=filtered.texture;
-    result.name='Pinevale local HDR reflection';oldAnchor.copy(anchor);stats.captures++;stats.pending=false;
+    filteredSlot=(filteredSlot+1)%3;const filtered=generator.fromCubemap(cube.texture,filteredTargets[filteredSlot]);filteredTargets[filteredSlot]=filtered;result=filtered.texture;
+    result.name='Pinevale local HDR reflection';oldAnchor.copy(anchor);captureAge=0;stats.captures++;stats.pending=false;stats.skyVersion=skyVersion;
    }
   }finally{renderer.toneMapping=tone;renderer.toneMappingExposure=exp;renderer.autoClear=auto;renderer.setRenderTarget(target,layer,mip);}
  }
- function update(p,background,initial=false){
+ function update(p,background,initial=false,weatherSky=null,dt=0){
   if(failed)return result;
+  captureAge+=dt;
   try{
    const dx=p.x-oldAnchor.x,dz=p.z-oldAnchor.z,teleport=face<6&&Math.hypot(p.x-anchor.x,p.z-anchor.z)>radius;
-   if(teleport||face===6&&(dx*dx+dz*dz>75*75||lastSky!==background))prepare(p.x,p.z,background);
+   if(teleport||face===6&&(initial||captureAge>=1.35)&&(dx*dx+dz*dz>75*75||lastSky!==background||skyVersion!==(weatherSky?.version??-1)))prepare(p.x,p.z,background,weatherSky);
    if(initial){while(face<6)captureFace();}
    else if(face<6&&++frame%3===0)captureFace();
   }catch(error){failed=true;stats.pending=false;console.warn('Local car reflection probe unavailable:',error.message);}
   return result;
  }
- return {update,stats,get texture(){return result;},dispose(){generator.dispose();cube.dispose();filtered?.dispose();groundGeo.dispose();ground.material.dispose();for(const list of treeMeshes)for(const mesh of list){mesh.dispose();mesh.material.dispose();}}};
+ return {update,stats,get texture(){return result;},dispose(){generator.dispose();cube.dispose();for(const target of filteredTargets)target.dispose();groundGeo.dispose();ground.material.dispose();skyDome.geometry.dispose();emptySkyMaterial.dispose();for(const list of treeMeshes)for(const mesh of list){mesh.dispose();mesh.material.dispose();}}};
 }

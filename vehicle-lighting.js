@@ -2,6 +2,7 @@ import {SHADOW_LEVELS} from './forest-quality.js';
 import {restoreBodyWeatherNodeFinish} from './body-weather.js';
 import {localLighting,vehiclePCF,forestPCF} from './lighting-nodes.js';
 import {createGlassController} from './racing-glass.js?v=finish2';
+import {createVehicleEnvironment} from './vehicle-environment.js';
 import * as T from 'three';
 import {MeshPhysicalNodeMaterial} from 'three/webgpu';
 import {attribute,materialReference,positionLocal,uv,vec2,vec3,select,smoothstep,mix} from 'three/tsl';
@@ -196,7 +197,13 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
  let shadowRate=0,shadowElapsed=0,shadowUpdates=0;
  const shadowPoses=new Map();
  const variants=new WeakMap();
- const glass=createGlassController(webgpu,()=>environment??=duskReflections());
+ let transition=null;transition=createVehicleEnvironment(renderer,sceneEnvironment,next=>{environment=next;if(transition)bindEnvironmentMaterials();});
+ environment=transition.texture??environment;
+ const getEnvironment=()=>{if(!environment){transition.set(duskReflections());environment=transition.texture;}return environment;};
+ const glass=createGlassController(webgpu,getEnvironment);
+ function bindEnvironmentMaterials(){
+  const live=new Set();for(const root of roots)root.traverse(o=>{if(!o.isMesh)return;const pair=variants.get(o);for(const mat of [o.material,pair?.enhanced].flat(2)){if(mat?.envMap){live.add(mat);transition.bind(mat);}}});transition.retain(live);
+ }
  scene.add(keyLight.target);
  if(webgpu)shadow.filterNode=scene.userData.forestMap?forestPCF:vehiclePCF;
  shadow.autoUpdate=false;
@@ -207,7 +214,7 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
  cam.layers.set(1); // Same car-only layer used by SceneAA.
  const wheelFinishes=new WeakMap();
  function apply(){
-  if(mode!=='original')environment??=duskReflections();
+  if(mode!=='original')getEnvironment();
   for(const root of roots)root.traverse(o=>{
    if(!o.isMesh||!o.castShadow)return;
    let pair=variants.get(o);
@@ -242,7 +249,7 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
   if(!['original','pbr','shadows'].includes(next))throw new RangeError('Unknown lighting mode');
   // Legacy PBR selection now enables the complete lighting package.
   mode=next==='pbr'?'shadows':next;
-  apply();
+  apply();bindEnvironmentMaterials();
   configureShadow();
  }
  function configureShadow(){
@@ -283,12 +290,18 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
   shadowRate=next;shadowElapsed=0;shadowPoses.clear();shadow.needsUpdate=true;
  }
  function setWorldShadow(next){if(!SHADOW_LEVELS[next]||next===worldShadow)return;worldShadow=next;configureShadow();}
+ function setSunDirection(next){
+  if(basis.distanceToSquared(next)<1e-8)return;
+  direction.copy(next).multiplyScalar(100);basis.copy(next).normalize();right.crossVectors(new T.Vector3(0,1,0),basis).normalize();up.crossVectors(basis,right).normalize();
+  shadowPoses.clear();shadow.needsUpdate=true;
+  if(!keyLight.castShadow){keyLight.position.copy(direction);keyLight.target.position.set(0,0,0);}
+ }
  function setEnvironment(next){
-  if(!next||environment===next)return;environment=next;
-  for(const root of roots)root.traverse(o=>{if(!o.isMesh)return;const pair=variants.get(o);for(const mat of [o.material,pair?.enhanced].flat(2))if(mat?.envMap&&mat.envMap!==next){const changed=mat.envMap.mapping!==next.mapping;mat.envMap=next;if(changed)mat.needsUpdate=true;}});
+  if(!next)return;transition.set(next);
  }
 
  function update(dt=0){
+  transition.update(dt);
   if(!keyLight.castShadow||!roots.length)return;
   if(renderer.renderProbe?.noShadows)return;
   if(shadowRate){
@@ -325,7 +338,7 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
    for(const material of [pair?.original||mesh.material,pair?.enhanced].flat()){
     if(!material)continue;
     for(const slot of ['map','normalMap','bumpMap','roughnessMap','metalnessMap','emissiveMap','alphaMap','aoMap'])textures.add(material[slot]);
-    material.dispose();
+    transition.release(material);material.dispose();
    }
    variants.delete(mesh);
    if(!parts.shared)mesh.geometry.dispose();
@@ -333,5 +346,5 @@ export function createVehicleLighting(renderer,scene,keyLight,sceneEnvironment=n
   // The starting Impala's geometry and atlas are still used by the rivals.
   if(!parts.shared)for(const texture of textures)texture?.dispose();
  }
- return {setMode,setWorldShadow,setShadowResolution,setShadowRate,get shadowResolution(){return shadowResolution;},get shadowRate(){return shadowRate;},get shadowUpdates(){return shadowUpdates;},setEnvironment,update,releaseModel,setGlass(settings){glass.set(settings);},setVehicles(list){roots=list;shadowPoses.clear();shadow.needsUpdate=true;apply();glass.setRoots(list);},get mode(){return mode;}};
+ return {setMode,setWorldShadow,setShadowResolution,setShadowRate,setSunDirection,get shadowResolution(){return shadowResolution;},get shadowRate(){return shadowRate;},get shadowUpdates(){return shadowUpdates;},setEnvironment,update,releaseModel,setGlass(settings){glass.set(settings);bindEnvironmentMaterials();},setVehicles(list){roots=list;shadowPoses.clear();shadow.needsUpdate=true;apply();glass.setRoots(list);bindEnvironmentMaterials();},get reflectionTransition(){return transition.stats;},get mode(){return mode;}};
 }

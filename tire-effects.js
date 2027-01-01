@@ -1,24 +1,18 @@
 import * as T from 'three';
 import {createTireParticleMesh} from './tire-particle-node.js?v=wgperf1';
-import {tireSprite,tireSpriteScale,tireSpriteOpacity} from './particle-vfx-layout.js';
+import {particlePhotoAtlas,PHOTO} from './particle-photo-atlas.js';
+import {createParticleSurfaceColor} from './particle-surface-color.js';
+import {createWheelDebris} from './wheel-debris.js';
 import {PARTICLE_QUALITY} from './particle-quality.js';
 import {updateSpan} from './upload-ranges.js?v=gpu2';
 const N=760,MARKS=1200,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
-// The file is already baked. Start with an empty texture while it loads so
-// slow networks never show white particle squares.
-function particleAtlas(){
- const blank=document.createElement('canvas');blank.width=blank.height=1;
- const map=new T.CanvasTexture(blank);map.flipY=false;map.colorSpace=T.NoColorSpace;
- map.minFilter=map.magFilter=T.LinearFilter;map.generateMipmaps=false;
- new T.TextureLoader().load(new URL('./assets/vfx/tire-atlas.png',import.meta.url).href,
-  loaded=>{map.image=loaded.image;map.needsUpdate=true;map.userData.ready=true;loaded.dispose();},
-  undefined,error=>console.warn('Tire VFX atlas failed to load',error));
- return map;
-}
-export function createTireEffects(scene,track,vehicle,renderer,nodeMaterials=renderer.isWebGPURenderer===true){
+const DUST=0,SMOKE=1,WATER=2,SNOW=3,MUD=4,GRASS=5,SNOW_COLOR=new T.Color(0xe3e9ef),GRASS_COLOR=new T.Color(0x79834b);
+export function createTireEffects(scene,track,vehicle,renderer,nodeMaterials=renderer.isWebGPURenderer===true,options={}){
+ const sampleColor=createParticleSurfaceColor(track,options.textures),debris=createWheelDebris(scene,track,nodeMaterials),surfaceColor=new T.Color();
+ const kindAt=new Uint8Array(N),sequence=new Uint8Array(N);
  const p=new Float32Array(N*3),color=new Float32Array(N*3),baseColor=new Float32Array(N*3),spriteIndex=nodeMaterials?new Float32Array(N):new Uint8Array(N),size=new Float32Array(N),opacity=new Float32Array(N),angle=new Float32Array(N),ballistic=new Uint8Array(N),life=new Float32Array(N),total=new Float32Array(N),base=new Float32Array(N),vel=Array.from({length:N},()=>V()),g=new T.BufferGeometry();
  for(const [name,arr,k] of [['position',p,3],['tint',color,3],['radius',size,1],['opacity',opacity,1],['angle',angle,1],['spriteIndex',spriteIndex,1]])g.setAttribute(name,new T.BufferAttribute(arr,k).setUsage(nodeMaterials?T.StaticDrawUsage:T.DynamicDrawUsage));
- p.fill(1e5);const tex=particleAtlas();let spriteFirst=N,spriteEnd=0;
+ p.fill(1e5);const tex=particlePhotoAtlas();let spriteFirst=N,spriteEnd=0;
  function dirtySprite(i){spriteFirst=Math.min(spriteFirst,i);spriteEnd=Math.max(spriteEnd,i+1);}
  const fallbackDepth=nodeMaterials?null:new T.DepthTexture(1,1,T.UnsignedIntType);
  const material=nodeMaterials?null:new T.ShaderMaterial({transparent:true,depthWrite:false,toneMapped:false,
@@ -28,14 +22,15 @@ export function createTireEffects(scene,track,vehicle,renderer,nodeMaterials=ren
   fragmentShader:`uniform sampler2D atlas,softDepth;uniform bool depthEnabled;uniform vec2 depthSize,nearFar;
   varying float alpha,rot,frame,viewZ,softRange;varying vec3 col;
   void main(){vec2 q=gl_PointCoord-.5;float c=cos(rot),s=sin(rot);vec2 uv=mat2(c,-s,s,c)*q+.5;
-   vec2 tile=vec2(mod(floor(frame),4.),floor(frame/4.));
-   vec2 atlasUV=(tile+clamp(uv,0.,1.)*(511./512.)+.5/512.)*.25;
-   float a=texture2D(atlas,atlasUV).a*alpha;
+   vec2 tile=vec2(mod(floor(frame),8.),floor(frame/8.));
+   vec2 atlasUV=(tile+clamp(uv,0.,1.)*(127./128.)+.5/128.)*.125;
+   vec4 photo=texture2D(atlas,atlasUV);float a=photo.a*alpha;
    if(depthEnabled){float d=texture2D(softDepth,gl_FragCoord.xy/depthSize).r;
     float z=nearFar.x*nearFar.y/max(.00001,nearFar.y-d*(nearFar.y-nearFar.x));
     a*=clamp((z-viewZ)/softRange,0.,1.);}
-   if(a<.006)discard;gl_FragColor=vec4(col,a);}`});
- const particles=nodeMaterials?createTireParticleMesh(g,tex,N):new T.Points(g,material);particles.name='Textured tire VFX';particles.visible=false;particles.frustumCulled=false;particles.layers.set(2);scene.add(particles);let next=0,clock=0,active=0,quality='high',budget=PARTICLE_QUALITY.high;
+   if(a<.006)discard;gl_FragColor=vec4(col*photo.r,a);}`});
+ const particles=nodeMaterials?createTireParticleMesh(g,tex,N):new T.Points(g,material);particles.name='Textured tire VFX';particles.visible=false;particles.frustumCulled=false;particles.layers.set(2);scene.add(particles);let next=0,clock=0,active=0,quality='high',budget=PARTICLE_QUALITY.high;debris.setQuality(budget);
+ const spriteCapacity=()=>budget.capacity-budget.solids;
  function drawCount(){
   particles.visible=active>0;
   if(nodeMaterials)particles.geometry.instanceCount=active;
@@ -46,13 +41,13 @@ export function createTireEffects(scene,track,vehicle,renderer,nodeMaterials=ren
   const tail=--active;
   if(i===tail)return;
   for(const a of [p,color,baseColor])a.copyWithin(i*3,tail*3,tail*3+3);
-  for(const a of [spriteIndex,size,opacity,angle,ballistic,life,total,base,ground])a[i]=a[tail];
+  for(const a of [spriteIndex,size,opacity,angle,ballistic,life,total,base,ground,kindAt,sequence])a[i]=a[tail];
   if(!nodeMaterials)dirtySprite(i);
   vel[i].copy(vel[tail]);
  }
  function setQuality(name){
   if(!Object.hasOwn(PARTICLE_QUALITY,name))return;
-  quality=name;budget=PARTICLE_QUALITY[name];active=Math.min(active,budget.capacity);clock=0;
+  quality=name;budget=PARTICLE_QUALITY[name];debris.setQuality(budget);active=Math.min(active,spriteCapacity());clock=0;
   particles.material.uniforms.maxPixels.value=budget.maxPixels;drawCount();
  }
  // SceneAA provides a separate resolved depth attachment only in split mode.
@@ -84,21 +79,48 @@ export function createTireEffects(scene,track,vehicle,renderer,nodeMaterials=ren
    if(forward<.74)continue;light+=l.power*Math.min(1,(forward-.74)*7)*Math.max(0,1-d2/400)*Math.max(0,1-Math.abs(dy)*.4)/(1+d2*.031);
   }
   light=Math.min(1.3,light);
-  let sun=1,ambient=1;
+  let sun=T.MathUtils.clamp(.30+Math.sqrt(Math.max(0,options.keyLight?.intensity??1.5))*.62,.22,1.15),ambient=1;
   const volume=scene.userData.volumePreview;
-  if(volume?.enabled&&volume.particles){
-   sun=.40+.85*volume.sunAt(x,y,z);ambient=.85;
+  if(volume?.enabled&&volume.particles&&volume.strength>0){
+   sun*=.40+.85*volume.sunAt(x,y,z);ambient=.85;
   }
-  color[k]=baseColor[k]*(sun*ambient+light*1.35);color[k+1]=baseColor[k]*(sun*ambient+light*1.13);color[k+2]=baseColor[k]*(sun*ambient+light*.83);
+  color[k]=baseColor[k]*(sun*ambient+light*1.35);color[k+1]=baseColor[k+1]*(sun*ambient+light*1.13);color[k+2]=baseColor[k+2]*(sun*ambient+light*.83);
  }
  const marks=track.fixed?null:new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0x17141b,transparent:true,opacity:.38,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),MARKS);
  if(marks){marks.count=0;marks.frustumCulled=false;marks.instanceMatrix.setUsage(nodeMaterials?T.StaticDrawUsage:T.DynamicDrawUsage);scene.add(marks);}const dummy=new T.Object3D(),last=Array.from({length:4},()=>null);let mark=0;
- function emit(w,v,dust,burnout=false,force=false){if(!budget.capacity||(!force&&budget.emit<1&&Math.random()>budget.emit))return -1;particles.visible=true;const i=active<budget.capacity?active++:next%budget.capacity;next++;const lifetime=burnout?1.15+Math.random()*.95:dust?1.1+Math.random()*1.35:.75+Math.random()*1.15;life[i]=total[i]=lifetime;base[i]=burnout?.25+Math.random()*.21:dust?.31+Math.random()*.25:.16+Math.random()*.13;size[i]=base[i];angle[i]=Math.random()*6.28;p.set([w.point.x+(Math.random()-.5)*.11,w.point.y+.17,w.point.z+(Math.random()-.5)*.11],i*3);vel[i].set(-v.x*.035+(Math.random()-.5)*.65,.18+Math.random()*.28,-v.z*.035+(Math.random()-.5)*.65);if(burnout){vel[i].x+=(Math.random()-.5)*.8;vel[i].z+=(Math.random()-.5)*.8;vel[i].y+=.18;}const kind=w.contact?(w.groundSurface||track.surface(w.point.x,w.point.z)).particle:null;ballistic[i]=0;spriteIndex[i]=tireSprite(kind,dust,burnout);ground[i]=w.point.y;
- if(kind==='water'||kind==='mud'||kind==='snow'){color.set(kind==='water'?[.62,.70,.76]:kind==='mud'?[.29,.19,.12]:[.86,.90,.96],i*3);ballistic[i]=1;life[i]=total[i]=.35+Math.random()*.65;
- const speed=Math.hypot(v.x,v.z),kick=Math.min(9,1.5+speed*.25+4*(w.slip||0)),sign=Math.sign(w.mount?.x||1);
- const dx=speed>.1?v.x/speed:0,dz=speed>.1?v.z/speed:1;
- vel[i].set(-dx*kick+dz*sign*kick*.35+(Math.random()-.5)*2,1.4+Math.random()*kick*.55,-dz*kick-dx*sign*kick*.35+(Math.random()-.5)*2);
- base[i]=kind==='water'?.045+Math.random()*.055:.07+Math.random()*.12;}else color.set(burnout?[.56,.57,.60]:dust?[.39,.31,.23]:[.30,.31,.36],i*3);baseColor.set(color.subarray(i*3,i*3+3),i*3);opacity[i]=0;if(!nodeMaterials)dirtySprite(i);return i;}
+ function emit(w,v,dust,burnout=false,force=false,playerPosition=null){
+  const capacity=spriteCapacity();if(!capacity||(!force&&budget.emit<1&&Math.random()>budget.emit))return -1;
+  const surface=w.contact?(w.groundSurface||track.surface(w.point.x,w.point.z)):track.surface(w.point.x,w.point.z);
+  const particle=surface?.particle,name=surface?.name??'',speed=Math.hypot(v.x,v.z),slip=Math.min(1,Math.abs(w.slip??0));
+  sampleColor(w.point.x,w.point.z,surface,surfaceColor);
+  const solid=particle==='water'?null:particle==='snow'?'snow':particle==='mud'?'mud':name==='GRAVEL'?'gravel':name==='MEADOW'?'grass':particle==='smoke'?'rubber':'dirt';
+  if(w.contact&&solid&&speed>1.5){
+   const chance=solid==='gravel'?.95:solid==='rubber'?(slip>.45?.23:0):solid==='mud'?.61:solid==='snow'?.63:.5;
+   if(Math.random()<chance){const col=surfaceColor;if(solid==='rubber')col.multiplyScalar(.32);debris.emit(w,v,solid,col,playerPosition);if(solid==='rubber')sampleColor(w.point.x,w.point.z,surface,surfaceColor);}
+  }
+  // Dry dust is a fine, short plume behind solid debris. Water, snow powder
+  // and wet clods have distinct motion and photographic frames.
+  const kind=force?(dust?DUST:SMOKE):particle==='water'?WATER:particle==='snow'?SNOW:particle==='mud'?MUD:name==='MEADOW'&&Math.random()<.3?GRASS:particle==='smoke'?SMOKE:DUST;
+  if(!force&&kind===SMOKE&&!burnout&&slip<.48)return -1;
+  if(!force&&kind===DUST&&Math.random()>(name==='GRAVEL'?.46:.76))return -1;
+  const i=active<capacity?active++:next%capacity;next++;particles.visible=true;kindAt[i]=kind;
+  const seq=kind===WATER?PHOTO.water:kind===GRASS?PHOTO.grass+Math.floor(Math.random()*3):kind===SMOKE?PHOTO.smoke+Math.floor(Math.random()*4):kind===MUD?PHOTO.water:PHOTO.dust[Math.floor(Math.random()*PHOTO.dust.length)];
+  sequence[i]=spriteIndex[i]=seq;if(!nodeMaterials)dirtySprite(i);
+  const ballisticKind=kind===WATER||kind===MUD||kind===GRASS;ballistic[i]=ballisticKind?1:0;
+  life[i]=total[i]=ballisticKind?.30+Math.random()*.28:kind===SMOKE?.63+Math.random()*.80:kind===SNOW?.70+Math.random()*.95:.54+Math.random()*.82;
+  base[i]=kind===WATER?.085+Math.random()*.09:kind===MUD?.065+Math.random()*.06:kind===GRASS?.025+Math.random()*.035:kind===SMOKE?.12+Math.random()*.12:.15+Math.random()*.14;
+  size[i]=base[i];angle[i]=(Math.random()-.5)*(kind===GRASS?6.28:.48);opacity[i]=0;ground[i]=w.point.y;
+  const side=Math.sign(w.mount?.x||1),dx=speed>.1?v.x/speed:0,dz=speed>.1?v.z/speed:1;
+  const kick=ballisticKind?Math.min(9,.9+speed*.15+slip*2.2):.65+speed*.035+slip*.8;
+  p.set([w.point.x+dz*side*.07+(Math.random()-.5)*.15,w.point.y+(ballisticKind?.055:.12),w.point.z-dx*side*.07+(Math.random()-.5)*.15],i*3);
+  vel[i].set(-dx*kick+dz*side*kick*.35+(Math.random()-.5)*.8,ballisticKind?.7+Math.random()*kick*.38:.20+Math.random()*.40,-dz*kick-dx*side*kick*.35+(Math.random()-.5)*.8);
+  if(kind===WATER)surfaceColor.setRGB(.38,.47,.53);
+  else if(kind===SMOKE)surfaceColor.setRGB(.31,.32,.34);
+  else if(kind===SNOW)surfaceColor.lerp(SNOW_COLOR,.65);
+  else if(kind===DUST)surfaceColor.multiplyScalar(1.38);
+  else if(kind===GRASS)surfaceColor.lerp(GRASS_COLOR,.65);
+  baseColor.set([surfaceColor.r,surfaceColor.g,surfaceColor.b],i*3);color.set(baseColor.subarray(i*3,i*3+3),i*3);return i;
+ }
  let rutTrails=new WeakMap();
  function recordRuts(state,player){
   if(!track.fixed)return;
@@ -106,7 +128,7 @@ export function createTireEffects(scene,track,vehicle,renderer,nodeMaterials=ren
   if(p&&q&&(p.x-q.x)**2+(p.z-q.z)**2>110**2){rutTrails.delete(state);return;}
   let trails=rutTrails.get(state);if(!trails){trails=Array(4).fill(null);rutTrails.set(state,trails);}
   state.wheels.forEach((w,i)=>{
-   if(!w.contact||w.detached||w.rutDepth<.006||state.speed<1){trails[i]=null;return;}
+   if(!w.contact||w.detached||!(w.rutDepth>=.006)||state.speed<1){trails[i]=null;return;}
    const cur=w.point,prev=trails[i];
    let phase=0;
    if(prev){const distance=Math.hypot(cur.x-prev.x,cur.z-prev.z);if(distance<.065)return;if(distance<8){track.stampVisualRut?.(prev.x,prev.z,cur.x,cur.z,w.rutDepth,prev.phase);phase=prev.phase+distance;}}
@@ -137,35 +159,54 @@ export function createTireEffects(scene,track,vehicle,renderer,nodeMaterials=ren
  function reset(){
   // Retain GPU buffers and materials. Clear also the invisible slots, otherwise
   // stale marks or sparks reappear when the next particle wakes the pool.
-  if(marks)marks.count=0;rutTrails=new WeakMap();track.clearVisualRuts?.();mark=next=clock=sparkNext=impactCount=active=0;drawCount();last.fill(null);
+  debris.clear();if(marks)marks.count=0;rutTrails=new WeakMap();track.clearVisualRuts?.();mark=next=clock=sparkNext=impactCount=active=0;drawCount();last.fill(null);
   life.fill(0);opacity.fill(0);p.fill(1e5);sparkLife.fill(0);sp.fill(0);sc.fill(0);spriteFirst=N;spriteEnd=0;
   particles.visible=sparks.visible=false;
   for(const attr of [g.attributes.position,g.attributes.opacity,sg.attributes.position,sg.attributes.color])attr.needsUpdate=true;
  }
- return {reset,impact,setQuality,get quality(){return quality;},get activeCount(){return active;},get capacity(){return budget.capacity;},get impactCount(){return impactCount;},get emittedCount(){return next;},get atlasReady(){return tex.userData.ready===true;},setLightSources(fn){getLightSources=fn;},update(dt,rivals=[],state=vehicle){updateSparks(dt);
+ return {reset,impact,setQuality,get quality(){return quality;},get activeCount(){return active+debris.count;},get solidCount(){return debris.count;},get solidReady(){return debris.ready;},get solidCapacity(){return debris.capacity;},get capacity(){return budget.capacity;},get impactCount(){return impactCount;},get emittedCount(){return next;},get atlasReady(){return tex.userData.ready===true;},setLightSources(fn){getLightSources=fn;},update(dt,rivals=[],state=vehicle){updateSparks(dt);
   if(track.fixed){const record=()=>{recordRuts(state,state);for(const rival of rivals)recordRuts(rival,state);};if(track.batchVisualRuts)track.batchVisualRuts(record);else record();}
   clock+=dt;const v=state.velocity??vehicle.body.linvel(),speed=state.speed||0;renderer.getDrawingBufferSize(screen);particles.material.uniforms.screen.value=renderer.sceneRenderHeight??screen.y;
   const interval=1/(budget.rate||100/3);
-  while(clock>=interval){clock-=interval;state.wheels.forEach((w,i)=>{const surface=w.contact?(w.groundSurface||track.surface(w.point.x,w.point.z)):null,dust=surface?.loose===true||['water','mud','snow'].includes(surface?.particle);const launch=w.contact&&!w.front?(w.launchSmoke||0):0;if(w.contact&&["water","mud","snow"].includes(surface?.particle)&&(speed>1.5||launch>.12)){const count=Math.min(5,Math.ceil(speed*.16+launch*3));for(let j=0;j<count;j++)emit(w,v,true); }else if(launch>.12){const count=Math.min(4,Math.ceil(launch*4));for(let j=0;j<count;j++)emit(w,v,dust,launch>.45&&surface.name==='COUNTRY ROAD');}else if(w.contact&&speed>7&&(dust||w.slip>.28)){if(Math.random()<Math.min(1,(dust?.65:w.slip)*1.2)){emit(w,v,dust);if(w.slip>.6)emit(w,v,dust);}}if(w.contact&&dust&&(w.bump||0)>.32&&speed>9){emit(w,v,true);if(w.bump>.65)emit(w,v,true);}if(!track.fixed&&w.contact&&((w.rutDepth>.015&&speed>1)||(!dust&&speed>7&&w.slip>.38)||(speed>2&&launch>.55)||(dust&&speed>9&&w.slip>.48)))markWheel(w,i);else last[i]=null;});
-   // One shared pool; rivals emit fewer particles than the player. No per-bot GPU buffers.
-   for(const rival of rivals){if(!budget.rival)break;
-    const rp=rival.position??rival.current?.p,pp=state.position??state.current?.p;
-    if(rp&&pp&&((rp.x-pp.x)**2+(rp.z-pp.z)**2)>budget.distance**2)continue;
-    const rv=rival.velocity??rival.body.linvel(),rs=rival.speed||0;if(rs<3&&!rival.wheels.some(w=>w.launchSmoke>.2))continue;for(const w of rival.wheels){if(!w.contact||budget.rival<1&&Math.random()>budget.rival)continue;const launch=w.launchSmoke||0;if(launch>.25||rs>3&&["water","mud","snow"].includes(w.groundSurface?.particle)&&Math.random()<.55||rs>9&&Math.random()<.30)emit(w,rv,true,launch>.6);}}
+  const playerPosition=state.position??state.current?.p;
+  function wheel(w,velocity,speed,rival=false){
+   if(!w.contact||w.detached)return;const surface=w.groundSurface||track.surface(w.point.x,w.point.z),dust=surface.loose||['water','mud','snow'].includes(surface.particle),launch=w.launchSmoke||0;
+   const slipping=Math.abs(w.slip||0),wet=['water','mud','snow'].includes(surface.particle);
+   if(rival&&Math.random()>budget.rival)return;
+   let n=0;
+   if(wet&&(speed>1.5||launch>.12))n=Math.min(rival?2:4,Math.ceil(speed*.09+launch*2));
+   else if(dust&&speed>4)n=Math.random()<Math.min(1,.25+speed*.024+slipping*.42)?1+(slipping>.65?1:0):0;
+   else if(surface.particle==='smoke'&&(launch>.16||speed>6&&slipping>.34))n=1+(launch>.48?1:0);
+   if(dust&&speed>9&&(w.bump||0)>.35)n++;
+   if(rival)n=Math.min(n,1);
+   for(let j=0;j<n;j++)emit(w,velocity,dust,surface.particle==='smoke'&&launch>.16,false,playerPosition);
   }
+  while(clock>=interval){clock-=interval;
+   state.wheels.forEach((w,i)=>{wheel(w,v,speed);const surface=w.contact?(w.groundSurface||track.surface(w.point.x,w.point.z)):null,dust=surface?.loose===true||['water','mud','snow'].includes(surface?.particle),launch=w.launchSmoke||0;
+    if(!track.fixed&&w.contact&&((w.rutDepth>.015&&speed>1)||(!dust&&speed>7&&w.slip>.38)||(speed>2&&launch>.55)||(dust&&speed>9&&w.slip>.48)))markWheel(w,i);else last[i]=null;});
+   for(const rival of rivals){if(!budget.rival)break;const rp=rival.position??rival.current?.p;
+    if(rp&&playerPosition&&((rp.x-playerPosition.x)**2+(rp.z-playerPosition.z)**2)>budget.distance**2)continue;
+    const rv=rival.velocity??rival.body.linvel(),rs=rival.speed||0;for(const w of rival.wheels)wheel(w,rv,rs,true);
+   }
+  }
+  debris.update(dt);
   if(!active){drawCount();return;}
-  refreshLights();
-  const drag=Math.exp(-dt*.4),air=track.air;
-  for(let i=0;i<active;i++){life[i]-=dt;if(life[i]<=0){remove(i--);continue;}const age=1-life[i]/total[i],fade=Math.min(1,age*9)*(1-age)**1.7;size[i]=base[i]*tireSpriteScale(spriteIndex[i])*(1+age*(ballistic[i]?.35:3.1));opacity[i]=fade*(ballistic[i]?.9:.57)*tireSpriteOpacity(spriteIndex[i]);const fine=spriteIndex[i]===8||spriteIndex[i]===9||spriteIndex[i]===12||spriteIndex[i]===13;if(ballistic[i])vel[i].y-=(air?.enabled&&fine?3.2:9.81)*dt;angle[i]+=dt*.12;for(let j=0;j<3;j++)p[i*3+j]+=vel[i].getComponent(j)*dt;if(air?.enabled){
-   air.sample(p[i*3],p[i*3+1],p[i*3+2],localAir);
-   const rate=!ballistic[i]?1.7:fine?3.4:spriteIndex[i]>=12?1.2:spriteIndex[i]>=8?1.05:.65;
-   vel[i].lerp(localAir,1-Math.exp(-rate*dt));
-   }else vel[i].multiplyScalar(drag);const floor=ballistic[i]?track.height(p[i*3],p[i*3+2]):ground[i];
-   if(ballistic[i]&&p[i*3+1]<floor){remove(i--);continue;}
-   // Cheap contact softening in every AA mode, even without a readable depth buffer.
-   const separation=p[i*3+1]-floor;
-   opacity[i]*=Math.max(0,Math.min(1,separation/Math.max(.09,size[i]*.32)));
-   illuminate(i);}
+  refreshLights();const air=track.air;
+  for(let i=0;i<active;i++){
+   life[i]-=dt;if(life[i]<=0){remove(i--);continue;}
+   const age=1-life[i]/total[i],kind=kindAt[i],solid=ballistic[i],water=kind===WATER||kind===MUD;
+   const fade=Math.min(1,age*12)*(1-age)**1.25;
+   size[i]=base[i]*(1+age*(solid?.22:kind===SMOKE?1.55:1.35));opacity[i]=fade*(water?.85:kind===GRASS?.93:kind===SNOW?.42:kind===SMOKE?.27:.32);
+   const frame=sequence[i]+(water?Math.min(15,Math.floor(age*16)):kind===DUST||kind===SNOW?Math.min(7,Math.floor(age*8)):0);
+   if(spriteIndex[i]!==frame){spriteIndex[i]=frame;if(!nodeMaterials)dirtySprite(i);}
+   if(solid)vel[i].y-=(water?7.1:9.81)*dt;angle[i]+=dt*(kind===GRASS?4:.12);
+   for(let j=0;j<3;j++)p[i*3+j]+=vel[i].getComponent(j)*dt;
+   if(air?.enabled){air.sample(p[i*3],p[i*3+1],p[i*3+2],localAir);const rate=kind===DUST||kind===SNOW?1.75:kind===SMOKE?1.2:water?.65:1.5;vel[i].lerp(localAir,1-Math.exp(-rate*dt));}
+   else vel[i].multiplyScalar(Math.exp(-dt*(solid?.32:.85)));
+   const floor=solid?track.height(p[i*3],p[i*3+2]):ground[i];
+   if(solid&&p[i*3+1]<floor){remove(i--);continue;}
+   opacity[i]*=Math.max(0,Math.min(1,(p[i*3+1]-floor)/Math.max(.035,size[i]*.20)));illuminate(i);
+  }
   drawCount();
   if(!active)return;
   for(const name of ['position','tint','radius','opacity','angle']){const attr=particles.geometry.attributes[nodeMaterials&&name==='position'?'particleCenter':name];attr.clearUpdateRanges();attr.addUpdateRange(0,active*attr.itemSize);attr.needsUpdate=true;}

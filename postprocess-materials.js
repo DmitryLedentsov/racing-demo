@@ -1,4 +1,4 @@
-import {compositeVolumeNode} from './volume-render.js?v=gpu2';
+import {compositeVolumeNode} from './volume-render.js?v=volume-edge2';
 import {speedMotionNode} from './speed-motion.js?v=gpu2';
 import {WATER_IOR,WATER_F0,LENS_BEND,LENS_REFLECT,LENS_ENV_MIX,LENS_BLUR} from './lens-optics.js';
 import {Vector2,Vector3,Matrix4,DataTexture} from 'three';
@@ -151,7 +151,7 @@ export function outputNodeMaterial(source,exposure=1.13,glow=source,ao=source,cl
    });
   });
   if(volume&&ssrDepth)If(volStrength.greaterThan(0),()=>{
-   c.rgb.assign(compositeVolumeNode(c.rgb,ssrDepth,volResult,volNearFar,volExposure));
+   c.rgb.assign(compositeVolumeNode(c.rgb,ssrDepth,volResult,volNearFar,volExposure,volume,volStrength));
   });
   If(useAO,()=>{c.rgb.mulAssign(vehicleAO.sample(uv()).r);});
   If(glowAmount.greaterThan(0),()=>{c.rgb.addAssign(roadGlow.sample(uv()).rgb.mul(glowAmount));});

@@ -1,0 +1,25 @@
+Pinevale photographic road material assets
+
+Baked by tools/bake-vale-road.py from the supplied files in почва/дорога.
+The runtime .bin files are gzip-compressed color, packed GL normal/roughness/height,
+and a road-aligned layout of 100 vehicle passages and photographic decals.
+
+Material layers, in order:
+Ground110_2K-PNG.zip
+ gravel_road_2k.blend.zip
+ dirt_aerial_02_2k.blend.zip
+Ground109_2K-PNG.zip
+Asphalt027C_2K-PNG.zip
+Road015B_2K-PNG.zip
+Ground023_2K-PNG.zip
+Ground071_2K-PNG.zip
+snow_01_2k.blend.zip
+snow_02_2k.blend.zip
+snow_05_2k.blend.zip (single photographed tread crop)
+tire_tracks_on_mud_seymxkg_2k.zip (photographed tread crop)
+decals_0006_2k_3VUpnY.zip (photo color/normal/roughness and 54 puddle opacity crops)
+
+Additional authored decal layout:
+AsphaltDamageSet001_2K-PNG.zip (photographic repair opacity)
+
+All source-specific licensing remains as supplied with the downloaded assets.

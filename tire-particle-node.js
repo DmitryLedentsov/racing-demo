@@ -37,18 +37,19 @@ export function createTireParticleMesh(source,atlas,count){
   const c=cos(rot),s=sin(rot);
   const coord=vec2(c.mul(q.x).add(s.mul(q.y)),c.mul(q.y).sub(s.mul(q.x))).add(.5);
   const index=varying(attribute('spriteIndex','float')).floor();
-  const tile=vec2(index.mod(4),index.div(4).floor());
+  const tile=vec2(index.mod(8),index.div(8).floor());
   // Clamp locally, before indexing, so rotated quads cannot sample a neighbour.
-  // The atlas has transparent 16px gutters, and the half-texel inset protects filtering.
-  const atlasUV=tile.add(coord.clamp(0,1).mul(511/512).add(.5/512)).mul(.25);
-  const alpha=texture(atlas,atlasUV).a.mul(varying(attribute('opacity','float'))).toVar();
+  // The atlas has transparent gutters, and the half-texel inset protects filtering.
+  const atlasUV=tile.add(coord.clamp(0,1).mul(127/128).add(.5/128)).mul(.125);
+  const photo=texture(atlas,atlasUV).toVar();
+  const alpha=photo.a.mul(varying(attribute('opacity','float'))).toVar();
   If(depthEnabled,()=>{
    const sceneZ=perspectiveDepthToViewZ(softDepth.sample(screenUV).r,cameraNear,cameraFar).negate();
    const range=varying(attribute('radius','float')).mul(.55).clamp(.08,.7);
    alpha.mulAssign(sceneZ.sub(viewDepth).div(range).clamp(0,1));
   });
   Discard(alpha.lessThan(.006));
-  return vec4(varying(attribute('tint','vec3')),alpha);
+  return vec4(varying(attribute('tint','vec3')).mul(photo.r),alpha);
  })();
  material.uniforms={screen,maxPixels,depthEnabled,softDepth};
  material.userData.fallbackDepth=fallbackDepth;

@@ -36,7 +36,8 @@ async function groundLayers({root,depth,small,compact}){
 
 export async function readAsset(job){
  const {kind,prefix,high}=job;
- if(kind==='stage')return loadVale();
+ if(kind==='stage')return loadVale(true);
+ if(kind==='road'){const size=job.small?512:1024;const [color,data]=await Promise.all([readVale('road/color-'+size+'.bin'),readVale('road/data-'+size/2+'.bin')]);return {color,data};}
  if(kind==='ground')return groundLayers(job);
  if(kind==='probes')return readVale(prefix+(high?'probes-high.bin':'probes-standard.bin'));
  if(kind==='light'){

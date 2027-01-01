@@ -1,4 +1,4 @@
-import {createVolumeRenderer,volumeCompositeGLSL} from './volume-render.js?v=gpu2';
+import {createVolumeRenderer,volumeCompositeGLSL} from './volume-render.js?v=volume-edge2';
 import {createSpeedMotion,speedMotionGLSL} from './speed-motion.js?v=gpu2';
 import {createForestAO} from './forest-ao.js?v=gpu2';
 import {WATER_IOR,WATER_F0,LENS_BEND,LENS_REFLECT,LENS_ENV_MIX,LENS_BLUR} from './lens-optics.js';
@@ -128,8 +128,8 @@ export function createGraphics(renderer,scene,camera,setWorldStyle){
  Object.assign(output.uniforms,{speedBlur:{value:0},blurShutter:{value:1},blurReprojection:{value:new T.Matrix4()},blurNearFar:{value:new T.Vector2()},blurDepth:{value:color.depthTexture}});
  output.material.fragmentShader=output.material.fragmentShader.replace(/void\s+main\s*\(/,speedMotionGLSL(scene.userData.mobileDevice?2:4)+'\nvoid main(').replace('gl_FragColor = texture2D( tDiffuse, vUv );','gl_FragColor = texture2D( tDiffuse, vUv ); gl_FragColor.rgb=applySpeedMotion(gl_FragColor.rgb,vUv);');
  if(volume){
-  Object.assign(output.uniforms,{volResult:{value:volume.result},volDepth:{value:color.depthTexture},volExposure:{value:1},volNearFar:{value:new T.Vector2()},volStrength:{value:0}});
-  output.material.fragmentShader=output.material.fragmentShader.replace(/void\s+main\s*\(/,volumeCompositeGLSL+'\nvoid main(').replace('gl_FragColor.rgb=applySpeedMotion(gl_FragColor.rgb,vUv);','gl_FragColor.rgb=pvVolume(applySpeedMotion(gl_FragColor.rgb,vUv),vUv);');
+  Object.assign(output.uniforms,{volResult:{value:volume.result},volDepth:{value:color.depthTexture},volExposure:{value:1},volNearFar:{value:new T.Vector2()},volStrength:{value:0},volMap:volume.integrationUniforms.volMap,volWorld:volume.integrationUniforms.volWorld,volInv:volume.integrationUniforms.volInv});
+  output.material.fragmentShader=output.material.fragmentShader.replace(/void\s+main\s*\(/,volumeCompositeGLSL(volume)+'\nvoid main(').replace('gl_FragColor.rgb=applySpeedMotion(gl_FragColor.rgb,vUv);','gl_FragColor.rgb=pvVolume(applySpeedMotion(gl_FragColor.rgb,vUv),vUv);');
  }
  const outputGLSL=output.material.fragmentShader;
  const mainEnd=outputGLSL.lastIndexOf('}');

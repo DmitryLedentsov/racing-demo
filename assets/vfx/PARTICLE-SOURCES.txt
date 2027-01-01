@@ -1,0 +1,20 @@
+New photo-based tire and precipitation atlases / scans
+
+Dust: ActionVFX Free Dust Waves, DustWave_0241, 0243, 0246 and 0248 2K MP4 clips.
+Reduced, keyed and cropped into small animated masks for the in-game effect.
+https://www.actionvfx.com/collections/free-dust-wave-stock-footage
+
+Water: FX Elements Water Splash 001, uploaded EXR sequence; cropped to 16 frames.
+https://www.fxelements.com/products/clips/water-splash-001
+
+Snow: Wilson Bentley, Snow Crystals photographs (public domain), Wikimedia Commons.
+https://commons.wikimedia.org/wiki/Category:Wilson_Bentley_Snow_Crystals
+
+Rocks: Loïc Norgeot, Lowpoly Rocks - Free Download, 150 and 400 triangle editions,
+Creative Commons Attribution. Four scans resized, centred, grayscale albedo normalized,
+normal maps retained, packed in one geometry binary and two shared PBR atlases for instanced rendering.
+https://sketchfab.com/3d-models/lowpoly-rocks-free-download-c5da5675001f4bec9ecfbc8343453417
+https://sketchfab.com/3d-models/lowpoly-rocks-free-download-76a820b39ae44a44981facde1ce2947d
+
+Grass fragments: existing project photo grass assets. Smoke/clod silhouettes:
+existing Kenney and Brackeys atlas, licenses accompanying the project.

@@ -32,10 +32,12 @@ export async function loadRuralAssets(){const entries=await Promise.all(Object.k
 function terrainMaterial(tex,material,weather){
  const m=material(0xffffff,{map:tex.ShortForestGrass});
  const prev=m.onBeforeCompile,key=m.customProgramCacheKey?.();
+ const skyWetMap={value:tex.ShortForestGrass},skyWetEnabled={value:0};
+ m.userData.setSkyReflection=map=>{skyWetMap.value=map??tex.ShortForestGrass;skyWetEnabled.value=map?1:0;};
  m.onBeforeCompile=function(s,r){prev.call(this,s,r);
-  Object.assign(s.uniforms,{nsCover:{get value(){return weather.cover;}},nsEarth:{value:tex.DryGround},nsGravel:{value:tex.Gravel},nsWild:{value:tex.WildForestGrass},nsSoil:{value:tex.WildGround}});
+  Object.assign(s.uniforms,{nsCover:{get value(){return weather.cover;}},nsEarth:{value:tex.DryGround},nsGravel:{value:tex.Gravel},nsWild:{value:tex.WildForestGrass},nsSoil:{value:tex.WildGround},nsSkyWet:skyWetMap,nsSkyWetEnabled:skyWetEnabled});
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 surfaceBlend;varying vec3 vSurfaceBlend;varying vec3 nsGround;').replace('#include <begin_vertex>','#include <begin_vertex>\nvSurfaceBlend=surfaceBlend;nsGround=(modelMatrix*vec4(position,1.)).xyz;');
-  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vSurfaceBlend;varying vec3 nsGround;uniform float nsCover;uniform sampler2D nsEarth,nsGravel,nsWild,nsSoil;').replace('#include <map_fragment>',`
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vSurfaceBlend;varying vec3 nsGround;uniform float nsCover;uniform sampler2D nsEarth,nsGravel,nsWild,nsSoil,nsSkyWet;uniform float nsSkyWetEnabled;').replace('#include <map_fragment>',`
    // Derivatives must be taken before the non-uniform surface branches.
    vec2 dx=dFdx(vMapUv),dy=dFdy(vMapUv);
    vec4 ground=vec4(0.),road=vec4(0.);
@@ -69,6 +71,11 @@ function terrainMaterial(tex,material,weather){
     diffuseColor.rgb*=1.-.33*nsCover;
     float ripple=.91+.09*sin(47.*z+sin(7.*x)+.6*sin(8.*z));
     vec3 sky=(vec3(.027,.031,.047)+vec3(.25,.18,.23)*pow(grazing,4.))*ripple;
+    if(nsSkyWetEnabled>.5&&pool>.001){
+     vec3 ray=reflect(normalize(nsGround-cameraPosition),vec3(0.,1.,0.));
+     vec2 skyUv=vec2(atan(ray.z,ray.x)/6.2831853+.5,asin(clamp(ray.y,-1.,1.))/3.14159265+.5);
+     sky=textureLod(nsSkyWet,skyUv,0.).rgb*ripple*(.15+.65*pow(grazing,4.));
+    }
     diffuseColor.rgb=mix(diffuseColor.rgb,sky,.74*pool);
    }
   `);
@@ -310,6 +317,8 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
  const {mesh:dome,prepareSky,probeSky}=forest?createForestSky(scene):sky(scene,nodeMaterials);
  const distant=new T.Group();distant.visible=!forest||!cross.trees;scene.add(distant);
  const environment=forest?createForestEnvironment(scene,sun,hemi,dome,nodeMaterials):null;
+ let externalSky=false,externalProbe=null,lampScale=1;
+ const defaultSun={color:sun.color.clone(),intensity:sun.intensity,hemi:hemi.color.clone(),ground:hemi.groundColor.clone(),ambient:hemi.intensity,fog:scene.fog.color.clone(),density:scene.fog.density};
  // Inexpensive permanent distant silhouettes, independent of streamed collision
  // tiles. Geometry spans whole rings so the horizon doesn't become a void.
  if(forest){
@@ -344,12 +353,47 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
   forestTrees.setQuality(bake?'off':q.shadows,q.distanceFade==='on');
   distant.visible=!cross.trees&&q.distanceFade==='on'&&forestTrees.treeSettings.distance>0&&forestTrees.treeSettings.mode!=='noTrees';
   state.billboardDistance=state.treeDistance+(state.treeDistance&&state.fade?40:0);
-  const env=environment.set(q,weather);
+  const env=environment.set(q,weather,externalSky);
+  if(externalSky){setSkyEnvironment(externalProbe);}
+  else {
   if(!bake&&q.reflections!=='off'&&env&&!scene.environment){if(groundMat.envMap!==env){groundMat.envMap=env;groundMat.needsUpdate=true;}groundMat.envMapIntensity=.32;}
   else if(!bake&&groundMat.envMap){groundMat.envMap=null;groundMat.needsUpdate=true;}
+  }
   scenery.setForestShadows(!bake&&q.shadows!=='off',false,q.shadows==='high'?32:q.shadows==='medium'?24:16);
   for(const m of [groundMat,...models.materials,...debris.map(p=>p.m),...allPlants.map(p=>p.m),...distant.children.map(o=>o.material)])setForestHeightFog(m,q.atmosphere==='high');
   return env;
+ }
+ function setSkyEnvironment(texture,skySource=null){
+  externalProbe=texture;
+  if(!forest&&skySource)groundMat.userData.setSkyReflection?.(skySource);
+  if(!externalSky||!texture)return;
+  scene.environment=!forest||northQuality?.sky==='high'?texture:null;
+  scene.environmentIntensity=forest?.45:.65;
+  if(forest){
+   const next=northQuality?.reflections==='off'?null:texture;
+   if(groundMat.envMap!==next){const changed=!!groundMat.envMap!==!!next||groundMat.envMap?.mapping!==next?.mapping;groundMat.envMap=next;if(changed)groundMat.needsUpdate=true;}
+   groundMat.envMapIntensity=next?(northQuality?.reflections==='high'?.64:.42):0;
+  }
+ }
+ function setSkyActive(enabled){
+  if(externalSky===enabled)return;externalSky=enabled;
+  if(enabled){dome.visible=false;scene.background=null;}
+  else{
+   externalProbe=null;scene.environment=null;dome.visible=true;groundMat.userData.setSkyReflection?.(null);lampScale=1;lampMat.emissiveIntensity=2.1;windowMat.emissiveIntensity=1;
+   if(forest&&groundMat.envMap){groundMat.envMap=null;groundMat.needsUpdate=true;}
+   if(!forest)distant.children.forEach((hill,i)=>hill.material.color.set([0x1d2b2c,0x293449,0x35384b][i]));
+   sun.color.copy(defaultSun.color);sun.intensity=defaultSun.intensity;hemi.color.copy(defaultSun.hemi);hemi.groundColor.copy(defaultSun.ground);hemi.intensity=defaultSun.ambient;
+   scene.fog.color.copy(defaultSun.fog);scene.fog.density=defaultSun.density;
+  }
+ }
+ function setSkyAtmosphere(profile,flash=0){
+  sun.color.copy(profile.sunColor);sun.intensity=profile.sunIntensity+flash*.45;hemi.color.copy(profile.ambientColor);hemi.groundColor.copy(profile.groundColor);hemi.intensity=profile.hemiIntensity+flash*.85;
+  lampScale=1-T.MathUtils.smoothstep(profile.sunIntensity,.10,.65)*T.MathUtils.smoothstep(profile.direction.y,.15,.35);lampMat.emissiveIntensity=2.1*lampScale;windowMat.emissiveIntensity=lampScale;
+  if(forest){environment.setAtmosphere(profile);models.state.sun=Math.min(1,profile.sunIntensity/2.15);}
+  else{
+   scene.fog.color.copy(profile.fogColor);scene.fog.density=profile.fogDensity;
+   distant.children.forEach((hill,i)=>hill.material.color.copy(profile.groundColor).lerp(profile.fogColor,.43+i*.20).multiplyScalar(.64+i*.12));
+  }
  }
  // Draw opaque hills after the terrain and cars, just before the sky.
  // Foreground depth rejects covered fragments in all three layers.
@@ -713,9 +757,9 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
   if(vel){focusX=target.x+vel.x*1.8;focusZ=target.z+vel.z*1.8;}
   pump();
  }
- function updateLights(p,replan=true){if(replan)plan(p.z,p.x,true);refreshDetail(p.x,p.z);dome.position.copy(p);distant.position.set(p.x,forest?p.y:0,p.z);if(!lights.length)return;const a=[...chunks.values()].flatMap(c=>c.lights).sort((a,b)=>(a.x-p.x)**2+(a.z-p.z)**2-((b.x-p.x)**2+(b.z-p.z)**2));lights.forEach((l,i)=>{if(!a[i]){l.intensity=0;return;}l.position.set(a[i].x,a[i].y,a[i].z);l.intensity=83;});}
+ function updateLights(p,replan=true){if(replan)plan(p.z,p.x,true);refreshDetail(p.x,p.z);dome.position.copy(p);distant.position.set(p.x,forest?p.y:0,p.z);if(!lights.length)return;const a=[...chunks.values()].flatMap(c=>c.lights).sort((a,b)=>(a.x-p.x)**2+(a.z-p.z)**2-((b.x-p.x)**2+(b.z-p.z)**2));lights.forEach((l,i)=>{if(!a[i]){l.intensity=0;return;}l.position.set(a[i].x,a[i].y,a[i].z);l.intensity=83*lampScale;});}
  const readyAtSpawn=asyncStartup?warmup():stream(track.spawn.z,track.spawn.x);
- return {readyAtSpawn,mapId:track.mapId,reflectionTrees:models?.trees,beginRenderFrame,setMarkers(value){markers=value;for(const {group} of markers)for(const o of group.children)if(o.userData.staticMultiDraw)multiDraw.add(o);},multiDraw,keyLight:sun,setForestQuality,setForestDebug(mode){if(forest)terrainQuality.debug=mode==='shadow'?2:0;},
+ return {readyAtSpawn,mapId:track.mapId,reflectionTrees:models?.trees,beginRenderFrame,setMarkers(value){markers=value;for(const {group} of markers)for(const o of group.children)if(o.userData.staticMultiDraw)multiDraw.add(o);},multiDraw,keyLight:sun,setForestQuality,setSkyActive,setSkyEnvironment,setSkyAtmosphere,setForestDebug(mode){if(forest)terrainQuality.debug=mode==='shadow'?2:0;},
   setValeProbe(texture,reflections=true){
    if(!bake)return;
    // Use the prefiltered sector environment for all static PBR materials,

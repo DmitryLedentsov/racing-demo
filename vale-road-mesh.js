@@ -1,6 +1,7 @@
 // Pure numeric preparation shared by the tile worker and synchronous resets.
 import {SEG,TILE,PATCH} from './rural-data.js';
 import {roadWearRow,wornRoadRelief} from './vale-wear.js';
+import {valeAsphaltWeight} from './vale-surface-layout.js';
 export const SUB=8;
 const ROW=SEG+1,STEP=TILE/SEG;
 function smooth(x,lo,hi){const t=Math.max(0,Math.min(1,(x-lo)/(hi-lo)));return t*t*(3-2*t);}
@@ -13,7 +14,7 @@ export function valeRoadRelief(track,x,z,profile=track.profile(z),wearRow=profil
  const edge=1-smooth(distance,-.5,.65);
  const rough=.006*Math.sin(x*8.7+z*4.1)*Math.sin(z*9.4-x*3.3)+.004*Math.sin(x*7.2-z*8.6);
  const wash=.008*Math.sin(z*2.7+x*.63)*Math.sin(x*4.2-z*.9);
- return edge*(wornRoadRelief(offset,z,wearRow)+rough+wash);
+ return edge*(wornRoadRelief(offset,z,wearRow)+rough+wash)*(1-.78*(profile.asphalt??valeAsphaltWeight(z)));
 }
 
 // Keep patch boundaries linear so adjacent LODs share their edge vertices.
@@ -33,9 +34,9 @@ export function* buildValeRoad({p:pos,norm,uv,bl,shade},track,baked){
  }
  const cells=refined.reduce((n,x)=>n+x,0);
  const profiles=new Map();
- function profile(z){let p=profiles.get(z);if(!p){p=track.profile(z);p.wearRow=roadWearRow(z);profiles.set(z,p);}return p;}
+ function profile(z){let p=profiles.get(z);if(!p){p=track.profile(z);p.wearRow=roadWearRow(z);p.asphalt=valeAsphaltWeight(z);profiles.set(z,p);}return p;}
  function relief(x,z){return valeRoadRelief(track,x,z,profile(z));}
- const stride=baked?8:7,base=ROW*ROW,capacity=base+cells*((SUB+1)**2-4);
+ const stride=baked?9:8,base=ROW*ROW,capacity=base+cells*((SUB+1)**2-4);
  const fixed=new Float32Array(capacity*stride),live=new Float32Array(capacity*11);
  let count=0,low=Infinity,high=-Infinity;
  function write(x,y,z,nx,ny,nz,adjust){
@@ -50,8 +51,8 @@ export function* buildValeRoad({p:pos,norm,uv,bl,shade},track,baked){
    nx*=inv;ny*=inv;nz*=inv;
   }
   live[k+3]=nx;live[k+4]=ny;live[k+5]=nz;
-  fixed[f+6]=(x-p.center)*p.invMain;
-  if(baked)fixed[f+7]=x-p.center;
+  fixed[f+6]=(x-p.center)*p.invMain;fixed[f+7]=p.width;
+  if(baked)fixed[f+8]=x-p.center;
   return id;
  }
  for(let i=0;i<base;i++){

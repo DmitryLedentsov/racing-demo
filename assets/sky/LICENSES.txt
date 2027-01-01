@@ -1,0 +1,42 @@
+Photographic sky and cloud assets
+
+HDR panoramas: Poly Haven (Greg Zaal, Sergej Majboroda, Jarod Guest).
+CC0 1.0 Universal. https://polyhaven.com/license
+https://polyhaven.com/a/kloofendal_43d_clear_puresky
+https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+https://polyhaven.com/a/overcast_soil_puresky
+https://polyhaven.com/a/wasteland_clouds_puresky
+https://polyhaven.com/a/kloppenheim_02_puresky
+https://polyhaven.com/a/kloppenheim_07_puresky
+The included RGBE files are exposure-normalized, rotated and compressed copies of the supplied EXR files.
+
+Cirrus atlas: OlegVegan, Realistic transparent clouds (41), CC0.
+https://olegvegan.itch.io/realistic-transparent-clouds
+Four photographic alpha masks from the pack are cropped and packed in cirrus.webp.
+
+Cloud fields: Takram Three Geospatial, packages/clouds/assets.
+https://github.com/takram-design-engineering/three-geospatial/tree/main/packages/clouds/assets
+https://github.com/takram-design-engineering/three-geospatial/blob/main/packages/clouds/LICENSE
+shape_far.bin is a box-filtered copy of the downloaded shape volume.
+
+MIT License
+Copyright (c) 2024 Shota Matsuda
+Copyright (c) 2017 Sébastien Hillaire (cloud shape/noise shader implementation)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

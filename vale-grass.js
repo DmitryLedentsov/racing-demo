@@ -45,7 +45,8 @@ export function* grassPlacementRows(track,tx,tz,style,spacing,forest,typeCount,h
    if(random()>density)continue;
    const y=heightAt(x,zz),scale=style==='natural'?.79+random()*.56:.85+random()*.42,height=(.72+random()*.55)*(d<1.4?.68:1)*(style==='natural'?.85+.37*habitat:1);
    const choice=random(),type=forest&&style==='natural'?(choice<.34+.13*(1-habitat)?0:choice<.81-.09*habitat?1:2):Math.floor(choice*typeCount);
-   row.push([type,x,y-.025,zz,scale,height,scale,random()*Math.PI*2]);
+   const verge=forest?.52+.48*smooth(.3,1.65,d):1;
+   row.push([type,x,y-.025,zz,scale*verge,height*verge,scale*verge,random()*Math.PI*2]);
   }
   yield {row,pause:hi>lo&&iz%4===0};
  }

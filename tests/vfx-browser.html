@@ -43,12 +43,12 @@ function spawn(kind){
  effects.reset();
  state.wheels=Array.from({length:4},(_,i)=>({point:new T.Vector3((i-1.5)*.5,.1,0),mount:{x:i%2?1:-1},groundSurface:{particle:kind,loose:true,name:'COUNTRY ROAD'},contact:true,slip:.8,bump:.8,front:i<2}));
  for(let i=0;i<10;i++)effects.update(.03,[],state);
- return {count:effects.emittedCount,frames:[...new Set(Array.from(particleMesh.geometry.attributes.spriteIndex.array.slice(0,Math.min(effects.emittedCount,560))))]};
+ return {count:effects.emittedCount,frames:[...new Set(Array.from(particleMesh.geometry.attributes.spriteIndex.array.slice(0,gpu?particleMesh.geometry.instanceCount:particleMesh.geometry.drawRange.count)))]};
 }
 function render(){graphics.render(.016);}
 function showWeather(on,refract){seed=1;weather.set(on?'rain':'off',1,false,false,true,refract);weather.update(.18,30);render();}
 const wind=createAirflow({enabled:true,speed:8,direction:90,gust:2});
-const precipitation=createWorldPrecipitation(scene,wind,{random});
+const precipitation=createWorldPrecipitation(scene,wind,{random,renderer,nodeMaterials:gpu});
 function showPrecipitation(kind,density=1,moving=false){
  weather.set('off',0,false,false,false,false);effects.reset();precipitation.reset();seed=777;
  camera.position.set(0,2.4,8);camera.lookAt(0,.8,0);
