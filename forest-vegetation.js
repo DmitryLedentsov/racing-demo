@@ -4,9 +4,9 @@ import {attribute,diffuseColor,materialOpacity,normalWorld,positionGeometry,posi
 export function vegetationState(){return {foliage:1,wind:0,fade:1,treeDistance:170,billboardDistance:210,grassDistance:65,fernDistance:50,clock:0,sun:1,roadActive:0};}
 // Store the settings in uniforms rather than recreating the materials on sliders.
 // Wind uses local vertex height; the trunk/root stays fixed.
-export function decorateVegetation(m,state,nodeMaterials,{leaf=false,grass=false,fern=false,billboard=false,tree=false}={}){
+export function decorateVegetation(m,state,nodeMaterials,{leaf=false,grass=false,fern=false,billboard=false,tree=false,distanceFade=grass||tree||billboard}={}){
  const lodBlend=tree||billboard;
- const limit=fern?'fernDistance':grass?'grassDistance':'billboardDistance',fade=grass||tree||billboard;
+ const limit=fern?'fernDistance':grass?'grassDistance':'billboardDistance',fade=distanceFade;
  if(nodeMaterials&&m.isNodeMaterial){
   const instanceMatrix=referenceAttribute('instanceMatrix','mat4');
   if(leaf&&!billboard){
@@ -61,7 +61,7 @@ export function decorateVegetation(m,state,nodeMaterials,{leaf=false,grass=false
    }`:''}
    return nwKeep;
   }`;
- m.customProgramCacheKey=()=>key()+'|nw-vegetation-v6-'+[leaf,grass,fern,billboard,tree].join(':');
+ m.customProgramCacheKey=()=>key()+'|nw-vegetation-v6-'+[leaf,grass,fern,billboard,tree,fade].join(':');
  m.onBeforeCompile=function(s,r){
   previous.call(this,s,r);
   for(const name of ['foliage','wind','fade','clock','sun','roadActive',limit])s.uniforms['nw_'+name]={get value(){return state[name];}};

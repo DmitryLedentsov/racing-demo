@@ -3,6 +3,7 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {gzipSync} from 'node:zlib';
 import path from 'node:path';
+import {billboardMipmaps} from '../billboard-texture.js';
 
 // Serve the checked-in browser game directly; no development server required.
 const root=path.resolve('.');
@@ -41,6 +42,98 @@ async function open(page,query){
  await page.evaluate(()=>{nightshift.review.pause();nightshift.review.advance(10);});
  return errors;
 }
+
+test('Billboard mipmaps preserve edge colour without filling transparent gaps',()=>{
+ const data=new Uint8Array([255,128,32,255,0,0,0,0,0,0,0,0,0,0,0,0]);
+ const [base,mip]=billboardMipmaps(data,2,2,.3);
+ expect(Array.from(base.data.subarray(4,8))).toEqual([255,128,32,0]);
+ expect(Array.from(mip.data.subarray(0,3))).toEqual([255,128,32]);
+ expect(mip.data[3]).toBeGreaterThan(0);expect(mip.data[3]).toBeLessThan(255);
+});
+
+test('Cross Billboards keep four triangles per object and preserve cutout gaps',async({page})=>{
+ const errors=await open(page,'lighting=standard&volumeQuality=off&trees=ponderosa&grass=natural&crossTrees=on&crossRocks=on&crossGrass=on&crossAlpha=on');
+ await page.locator('#settings').click();
+ await expect(page.getByRole('heading',{name:'Cross Billboard rendering'})).toBeInViewport();
+ for(const id of ['crossTrees','crossRocks','crossGrass','crossAlpha','applyCrossBillboards'])await expect(page.locator('#'+id)).toBeVisible();
+ await page.keyboard.press('Escape');
+ const snapshot=await page.evaluate(()=>{
+  const {district,car}=nightshift,meshes=[];
+  car.root.parent.traverseVisible(o=>{
+   if(o.isInstancedMesh&&o.material.userData.crossBillboard&&o.count>0)meshes.push({name:o.material.name,triangles:o.geometry.index.count/3,alpha:o.material.alphaTest});
+  });
+  const cards=district.reflectionTrees.map(levels=>levels[3][0]);
+  const atlas=cards[0].m.map.image,{data}=atlas;
+  let gaps=false;
+  for(let y=0;y<atlas.height&&!gaps;y++){
+   let state=0;
+   for(let x=0;x<atlas.width/2;x++){
+    const opaque=data[(y*atlas.width+x)*4+3]>192;
+    if(opaque&&state===0)state=1;else if(!opaque&&state===1)state=2;else if(opaque&&state===2){gaps=true;break;}
+   }
+  }
+  return {meshes,gaps,trees:district.treeStats,scenery:district.sceneryStats,cards:cards.map(p=>p.g.index.count/3),photos:cards.map(p=>p.m.map.userData.crossPhoto),mips:cards[0].m.map.mipmaps.length};
+ });
+ expect(snapshot.gaps).toBe(true);expect(snapshot.cards).toEqual([4,4,4,4,4]);
+ expect(snapshot.photos.every(p=>p.resolution>=4096&&p.views===2)).toBe(true);expect(snapshot.mips).toBeGreaterThan(10);
+ console.log('High quality Cross Billboard photos:',snapshot.photos);
+ expect(snapshot.trees.lod3).toBeGreaterThan(0);expect(snapshot.trees.lod0+snapshot.trees.lod1+snapshot.trees.lod2).toBe(0);
+ expect(snapshot.scenery.grassInstances).toBeGreaterThan(0);expect(snapshot.scenery.grassTriangles).toBe(snapshot.scenery.grassInstances*4);
+ expect(snapshot.scenery.rockNearInstances).toBeGreaterThan(0);expect(snapshot.scenery.rockFarInstances).toBe(0);
+ expect(snapshot.meshes.length).toBeGreaterThan(0);expect(snapshot.meshes.every(m=>m.triangles===4&&m.alpha>0)).toBe(true);
+ expect(errors).toEqual([]);
+});
+
+test('Cross Billboard controls work independently with opaque cards and original grass',async({page})=>{
+ const origin='http://localhost',errors=await setup(page,origin);
+ await page.goto(origin+'/index.html?review=1&mode=free&physics=single&renderer=webgpu&map=vale&lighting=standard&volumeQuality=off&trees=original&grass=original&crossTrees=on&crossRocks=off&crossGrass=on&crossAlpha=off&crossPhotoResolution=2048');
+ await page.waitForFunction(()=>window.nightshift?.review&&document.getElementById('loading').hidden,null,{timeout:180000});
+ await page.evaluate(()=>{nightshift.review.pause();nightshift.review.advance(3);});
+ const snapshot=await page.evaluate(()=>{
+  const {district,car}=nightshift,meshes=[];
+  car.root.parent.traverseVisible(o=>{
+   if(o.isInstancedMesh&&o.material.userData.crossBillboard&&o.count>0)meshes.push({name:o.material.name,triangles:o.geometry.index.count/3,alpha:o.material.alphaTest});
+  });
+  return {api:nightshift.renderer.isWebGPURenderer?'webgpu':'webgl',meshes,trees:district.treeStats,scenery:district.sceneryStats};
+ });
+ expect(snapshot.trees.lod3).toBeGreaterThan(0);expect(snapshot.trees.lod0+snapshot.trees.lod1+snapshot.trees.lod2).toBe(0);
+ expect(snapshot.scenery.grassInstances).toBeGreaterThan(0);expect(snapshot.scenery.grassTriangles).toBe(snapshot.scenery.grassInstances*4);
+ expect(snapshot.meshes.some(m=>m.name.includes('tree-'))).toBe(true);expect(snapshot.meshes.some(m=>m.name.includes('grass-'))).toBe(true);
+ expect(snapshot.meshes.every(m=>!m.name.includes('rock-')&&m.triangles===4&&m.alpha===0)).toBe(true);
+ expect(snapshot.scenery.rockFarInstances+snapshot.scenery.rockNearInstances).toBeGreaterThan(0);
+ console.log('Cross Billboard active renderer:',snapshot.api);
+ await expect(page.locator('#crossRocks')).not.toBeChecked();await expect(page.locator('#crossAlpha')).not.toBeChecked();
+ expect(errors).toEqual([]);
+});
+
+test('Cross Billboard alpha-aware mipmaps render on native WebGPU',async({page})=>{
+ const origin='http://localhost',errors=await setup(page,origin);
+ await page.goto(origin+'/index.html?review=1&mode=free&physics=single&renderer=webgpu&map=vale&lighting=standard&volumeQuality=off&trees=ponderosa&grass=natural&crossTrees=on&crossRocks=off&crossGrass=on&crossAlpha=on&crossPhotoResolution=2048');
+ await page.waitForFunction(()=>window.nightshift?.review&&document.getElementById('loading').hidden,null,{timeout:180000});
+ test.skip(await page.evaluate(()=>!nightshift.renderer.isWebGPURenderer),'Native WebGPU unavailable');
+ await page.evaluate(()=>{nightshift.review.pause();nightshift.review.advance(3);});
+ const result=await page.evaluate(()=>({trees:nightshift.district.treeStats,grass:nightshift.district.sceneryStats,cards:nightshift.district.reflectionTrees.map(levels=>({mips:levels[3][0].m.map.mipmaps.length,resolution:levels[3][0].m.map.userData.crossPhoto.resolution}))}));
+ expect(result.trees.lod3).toBeGreaterThan(0);expect(result.cards.every(p=>p.resolution===2048&&p.mips>10)).toBe(true);
+ expect(result.grass.grassInstances).toBeGreaterThan(0);expect(result.grass.grassTriangles).toBe(result.grass.grassInstances*4);
+ expect(errors).toEqual([]);
+});
+
+test('Cross Billboard mode also renders Backroads foliage and rocks',async({page})=>{
+ const errors=await setup(page);
+ await page.goto('http://game.test/index.html?review=1&mode=free&physics=single&renderer=webgl&map=rural&grass=photo&crossTrees=on&crossRocks=on&crossGrass=on&crossAlpha=on');
+ await page.waitForFunction(()=>window.nightshift?.review&&document.getElementById('loading').hidden,null,{timeout:180000});
+ await page.evaluate(()=>{nightshift.review.pause();nightshift.review.advance(3);});
+ const meshes=await page.evaluate(()=>{
+  const result=[];nightshift.car.root.parent.traverseVisible(o=>{
+   if(o.isInstancedMesh&&o.count>0&&o.material.userData.crossBillboard)result.push({name:o.material.name,triangles:o.geometry.index.count/3});
+  });return result;
+ });
+ expect(meshes.some(m=>m.name.includes('tree-'))).toBe(true);
+ expect(meshes.some(m=>m.name.includes('rock-'))).toBe(true);
+ expect(meshes.some(m=>m.name.includes('grass'))).toBe(true);
+ expect(meshes.every(m=>m.triangles===4)).toBe(true);
+ expect(errors).toEqual([]);
+});
 
 test('Ponderosa, natural grass, road relief and baked world render together',async({page})=>{
  const errors=await open(page,'lighting=standard&trees=ponderosa&grass=natural');

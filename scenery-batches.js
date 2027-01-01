@@ -79,7 +79,7 @@ export function createSceneryBatches(scene,track=null,nodeMaterials=false){
  const batches=new Map(),frustum=new T.Frustum(),viewProjection=new T.Matrix4(),lastProjection=new T.Matrix4(),lastEye=new T.Vector3();
  let frame=0,viewFrame=0,sortX=Infinity,sortZ=Infinity,lastCoordinateSystem,lastReversedDepth;const paddedProjection=new T.Matrix4();
  const eye=new T.Vector3(), treeSettings={mode:'adaptive',distance:250,lod:65};
- const stats={near:0,far:0,crowns:0,trunks:0,triangles:0,rockShadowTriangles:0,grassInstances:0,grassCandidates:0,grassTriangles:0,terrainCulledCandidates:0,grassUploadBytes:0,rockNearInstances:0,rockFarInstances:0,grassNearInstances:0,grassFarInstances:0};
+ const stats={near:0,far:0,crowns:0,trunks:0,triangles:0,rockShadowTriangles:0,rockTriangles:0,grassInstances:0,grassCandidates:0,grassTriangles:0,terrainCulledCandidates:0,grassUploadBytes:0,rockNearInstances:0,rockFarInstances:0,grassNearInstances:0,grassFarInstances:0};
  function setTrees(options={}){
   const next={...treeSettings,...options};
   if(!['adaptive','original','noTrees','unlitTrees','noCrowns','noTrunks'].includes(next.mode)||!Number.isFinite(next.distance)||next.distance<0||!Number.isFinite(next.lod)||next.lod<0)throw Error('Invalid tree settings');
@@ -272,7 +272,7 @@ export function createSceneryBatches(scene,track=null,nodeMaterials=false){
       const hidden=mode==='noTrees'||treeSettings.distance===0||d>=treeSettings.distance||(mode==='noCrowns'&&tree.crown)||(mode==='noTrunks'&&!tree.crown);
       // Only the explicit collision-trunk mode overrides the draw distance.
       const safetyTrunk=mode==='noTrees'&&!tree.crown&&collisionAnchors.some(p=>cell.box.distanceToPoint(p)<80);
-      const far=safetyTrunk||mode==='unlitTrees'||(mode==='adaptive'&&d>treeSettings.lod);
+      const far=!tree.fixed&&(safetyTrunk||mode==='unlitTrees'||(mode==='adaptive'&&d>treeSettings.lod));
       visible=(!hidden||safetyTrunk)&&tree.far===far;
      }
      if(visible!==range.visible){range.visible=visible;batch.dirty=true;if(!visible)range.uploadedOffset=-1;}
@@ -310,6 +310,7 @@ export function createSceneryBatches(scene,track=null,nodeMaterials=false){
     }
    }
    if(part.forestRock){if(part.lowDetail)stats.rockFarInstances+=count;else stats.rockNearInstances+=count;}
+   if(part.forestRock||part.forestPebble)stats.rockTriangles+=count*(part.g.index?.count??part.g.attributes.position.count)/3;
    if(tree&&count){
     stats[tree.far?'far':'near']+=count;
     stats[tree.crown?'crowns':'trunks']+=count;

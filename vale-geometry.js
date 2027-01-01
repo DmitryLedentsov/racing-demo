@@ -102,8 +102,8 @@ export function prepareValeGeometry(models,plants,debris=[]){
   m.userData.valeLeaves=true;
   leaves.push({source,normal});
  }
- for(const p of models.trees.flat(2))if(p.crown&&!p.m.isMeshBasicMaterial)prepare(p,.045);
- for(const p of plants)prepare(p,.065);
+ for(const p of models.trees.flat(2))if(p.crown&&!p.crossBillboard&&!p.m.isMeshBasicMaterial)prepare(p,.045);
+ for(const p of plants)if(!p.crossBillboard)prepare(p,.065);
  let current;
  function apply(amount){
   if(current===amount)return;

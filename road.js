@@ -1,7 +1,7 @@
 import {createForestEnvironment,setForestHeightFog} from './forest-environment.js';
-import {decorateVegetation} from './forest-vegetation.js?v=gpu2';
-import {buildForestModels} from './forest-assets.js?v=gpu2';
-import {createForestTreeBatches} from './forest-lod.js?v=gpu2';
+import {decorateVegetation} from './forest-vegetation.js?v=cross2';
+import {buildForestModels} from './forest-assets.js?v=cross1';
+import {createForestTreeBatches} from './forest-lod.js?v=cross1';
 import {createForestTerrain,createForestSky,terrainQualityState} from './forest-material.js?v=gpu2';
 import {retireRenderObject} from './render-retirement.js';
 import {terrainNodeMaterial} from './terrain-node-material.js?v=drive3';
@@ -19,10 +19,11 @@ import {grassCardSize,grassCards,grassBlades,grassPlacementRows} from './vale-gr
 import {valeDebrisLists} from './vale-debris.js?v=gpu2';
 import {buildValeRoad} from './vale-road-mesh.js';
 import {installValeRoad,valeRoadRelief,createValeRutField,applyValeRut,restoreValeRuts,flushValeRuts,VALE_RUT_TILE} from './vale-road-relief.js?v=gpu2';
-import {prepareValeGeometry} from './vale-geometry.js?v=gpu2';
+import {prepareValeGeometry} from './vale-geometry.js?v=cross1';
 import {createStaticMultiDraw} from './static-multidraw.js?v=gpu2';
 import {createValeVisibility} from './vale-visibility.js?v=gpu2';
-import {createSceneryBatches} from './scenery-batches.js?v=gpu2';
+import {createSceneryBatches} from './scenery-batches.js?v=cross1';
+import {createCrossBillboardBaker} from './cross-billboards.js?v=cross2';
 import {meshData,images} from './assets/rural-environment-v1.js';
 
 const TAU=Math.PI*2;
@@ -134,11 +135,20 @@ function sky(scene,nodeMaterials=false){
 
 export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAsset=null,{asyncStartup=false}={}){
  const forest=track.fixed||track.mapId==='forest';
+ const cross=track.crossBillboards??{},baker=createCrossBillboardBaker(tex,nodeMaterials,cross);
  const debris=forestAsset?.debris??[];
  scene.userData.forestMap=forest;
  if(forest)scene.userData.forestSurface={get wet(){return track.weather.cover>.035;},mask(v){terrainQuality.ssrMask=v?1:0;}};
  if(forest&&!forestAsset)throw Error('Missing Pinevale assets');
- const models=forest?buildForestModels(forestAsset,nodeMaterials):null;
+ const models=forest?buildForestModels(forestAsset,nodeMaterials,cross.rocks):null;
+ if(forest&&cross.trees)for(const [i,levels] of models.trees.entries()){
+  const part=baker.capture(levels[0],'tree-'+i,{crown:true,background:0x53634f});
+  levels[3]=[part];models.materials.push(part.m);
+ }
+ if(forest&&cross.rocks){
+  models.rocks=models.rocks.map((parts,i)=>[baker.capture(parts,'rock-'+i,{background:0x777771})]);
+  models.rockProxies=models.rocks;models.materials.push(...models.rocks.flat().map(p=>p.m));
+ }
  const forestTrees=forest?createForestTreeBatches(scene,models.trees,forestAsset.mobile,track,nodeMaterials):null;
  const grassStyle=track.grassStyle??(tex.photoGrass0?'photo':'original');
  let grassDistance=forest?Number(track.initialGraphics?.grassDistance??(forestAsset.mobile?95:145)):175;
@@ -197,21 +207,27 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
   }
   stats.terrainUploadBytes=(stats.terrainUploadBytes??0)+terrainBytes;stats.rutUploadBytes=(stats.rutUploadBytes??0)+rutBytes;stats.cullMs=(stats.cullMs??0)+performance.now()-cullStart;
  };
- const trees=forest?models.trees:['PSX_Tree1','PSX_Tree2','PSX_Tree3','PSX_Tree4'].map(k=>makeMeshParts(meshData[k],tex,sceneryMaterial));
+ const trees=forest?models.trees:['PSX_Tree1','PSX_Tree2','PSX_Tree3','PSX_Tree4'].map((k,i)=>{
+  const parts=makeMeshParts(meshData[k],tex,sceneryMaterial);
+  return cross.trees?[baker.capture(parts,'tree-'+i,{crown:true,background:0x53634f})]:parts;
+ });
  // Keep the original close-up material; distant cutouts retain alpha, UVs and fog.
  if(!forest)for(const parts of trees)for(const part of parts){
+  if(cross.trees){part.tree={crown:true,far:false,fixed:true};continue;}
   const m=part.m,crown=m.alphaTest>0;
   part.tree={crown,far:false};
   const cheap=new T.MeshBasicMaterial({map:m.map,color:new T.Color().setRGB(.60,.65,.76),side:m.side,alphaTest:m.alphaTest,fog:true});
   part.far={g:part.g,m:cheap,tree:{crown,far:true}};
  }
- const rock=forest?models.rocks:makeMeshParts(meshData.PSX_Rock,tex,sceneryMaterial),log=forest?[]:makeMeshParts(meshData.PSX_Treetrunk,tex,sceneryMaterial);
+ let rock=forest?models.rocks:makeMeshParts(meshData.PSX_Rock,tex,sceneryMaterial);
+ if(!forest&&cross.rocks)rock=[baker.capture(rock,'rock-0',{background:0x777771})];
+ const log=forest?[]:makeMeshParts(meshData.PSX_Treetrunk,tex,sceneryMaterial);
  if(forest)for(const [i,parts] of rock.entries())for(const [j,p] of parts.entries()){
   p.maxDistance=forestAsset.mobile?95:145;p.forestRock=true;p.shadowPart=models.rockProxies[i][j]??p;
   if(p.shadowPart!==p){p.lodRange=[34,44];p.farPart={...p,g:p.shadowPart.g,lowDetail:true};}
  }
  const pebblesParts=forest?models.rockProxies.map(l=>l.map(p=>({...p,forestRock:false,forestPebble:true,maxDistance:forestAsset.mobile?15:24,shadowPart:null}))):[];
- const oldPlants=forest?[]:[['GrassMeadow',1.45,.64],['GrassShort',1.7,.30],['GrassTall',.85,.94],['GrassDry',1.3,.76],['meadowAtlas',1.15,.84],['flowerAtlas',1.1,.69],['longAtlas',1.05,.95],['Daisy',.65,.62],['Hazel',1.6,1.05],['Fern',.9,.55],['Buttercup',.68,.64]].map(([k,w,h])=>({g:plantGeometry(w,h),m:sceneryMaterial(0xffffff,{map:tex[k],alphaTest:.36,side:T.DoubleSide,emissive:0xffffff,emissiveMap:tex[k],emissiveIntensity:.13})}));
+ const oldPlants=forest?[]:[['GrassMeadow',1.45,.64],['GrassShort',1.7,.30],['GrassTall',.85,.94],['GrassDry',1.3,.76],['meadowAtlas',1.15,.84],['flowerAtlas',1.1,.69],['longAtlas',1.05,.95],['Daisy',.65,.62],['Hazel',1.6,1.05],['Fern',.9,.55],['Buttercup',.68,.64]].map(([k,w,h])=>({g:plantGeometry(w,h,cross.grass?2:3),m:sceneryMaterial(0xffffff,{map:tex[k],alphaTest:cross.grass&&cross.alpha===false?0:.36,side:T.DoubleSide,emissive:0xffffff,emissiveMap:tex[k],emissiveIntensity:.13})}));
  const plants=forest?[...models.ferns.map(parts=>parts[0]),...Array.from({length:3},(_,i)=>{
   const {positions,colors,indices,uv}=grassBlades(i);
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.setAttribute('forestRoadDistance',new T.BufferAttribute(new Float32Array(positions.length/3),1));g.setAttribute('forestGrassRank',new T.BufferAttribute(new Float32Array(positions.length/3).fill(-1),1));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();
@@ -223,7 +239,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
  for(let i=0;grassStyle!=='original'&&i<plants.length;i++){
   if(forest?i<models.ferns.length:i>3&&i!==4&&i!==6)continue;
   const j=(forest?i-models.ferns.length:i)%3;
-  const {width,height:h}=grassCardSize(grassStyle,j),g=plantGeometry(width,h);g.computeBoundingSphere();
+  const {width,height:h}=grassCardSize(grassStyle,j),g=plantGeometry(width,h,cross.grass?2:3);g.computeBoundingSphere();
   function prepareGrassGeometry(geo){
    const colors=[];for(let k=0;k<geo.attributes.position.count;k++){const a=geo.attributes.position.getY(k)/h,s=.72+.28*a;colors.push(s,s,s);}
    geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
@@ -232,18 +248,44 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
    geo.computeBoundingSphere();
   }
   const M=forest?(nodeMaterials?MeshLambertNodeMaterial:T.MeshLambertMaterial):(nodeMaterials?MeshStandardNodeMaterial:T.MeshStandardMaterial);
-  const m=new M({map:tex['photoGrass'+j],color:forest&&grassStyle==='natural'?[0xf4f2e4,0xf0f4e8,0xf1f0dc][j]:0xffffff,side:T.DoubleSide,alphaTest:.32,...(forest?{vertexColors:true,alphaToCoverage:true}:{roughness:.92,metalness:0})});
+  const map=cross.grass?baker.photo(tex['photoGrass'+j],'grass-photo-'+j):tex['photoGrass'+j];
+  const m=new M({map,color:forest&&grassStyle==='natural'?[0xf4f2e4,0xf0f4e8,0xf1f0dc][j]:0xffffff,side:T.DoubleSide,alphaTest:cross.grass&&cross.alpha===false?0:.32,...(forest?{vertexColors:true,alphaToCoverage:!cross.grass||cross.alpha!==false}:{roughness:.92,metalness:0})});
   m.name='Natural grass '+j;
-  const part={...plants[i],g,m,thinDistance:forest};
+  const part={...plants[i],g,m,thinDistance:forest,crossBillboard:!!cross.grass};
+  if(cross.grass)m.userData.crossBillboard=true;
   if(forest){
-   prepareGrassGeometry(g);decorateVegetation(m,models.state,nodeMaterials,{leaf:true,grass:true});
-   const far=plantGeometry(width*1.12,h,2);prepareGrassGeometry(far);
-   part.lodRange=forestAsset.mobile?[16,22]:[26,34];part.farPart={...part,g:far,lowDetail:true};
+   prepareGrassGeometry(g);
+   if(!cross.grass){
+    decorateVegetation(m,models.state,nodeMaterials,{leaf:true,grass:true});
+    const far=plantGeometry(width*1.12,h,2);prepareGrassGeometry(far);
+    part.lodRange=forestAsset.mobile?[16,22]:[26,34];part.farPart={...part,g:far,lowDetail:true};
+   }
+   else{
+    decorateVegetation(m,models.state,nodeMaterials,{leaf:true,grass:true,distanceFade:false});
+    m.userData.depthPrepass=cross.alpha===false?'solid':'cutout';m.userData.depthOccluder=true;
+   }
   }
   photoPlants.set(i,part);
  }
+ if(cross.grass){
+  for(const [i,p] of plants.entries()){
+   if(photoPlants.has(i))continue;
+   if(forest){
+    const part=baker.capture([p],'grass-'+i,{grass:true,background:0x667451});
+    part.g.setAttribute('forestRoadDistance',new T.Float32BufferAttribute(new Float32Array(8),1));
+    part.g.setAttribute('forestGrassRank',new T.Float32BufferAttribute(new Float32Array(8).fill(-1),1));
+    decorateVegetation(part.m,models.state,nodeMaterials,{leaf:true,grass:true,distanceFade:false});
+    plants[i]={...p,...part};
+   }else{
+    p.crossBillboard=true;p.m.userData.crossBillboard=true;
+    p.m.map=baker.photo(p.m.map,'grass-original-'+i,.36);
+    if(p.m.emissiveMap)p.m.emissiveMap=p.m.map;
+   }
+  }
+ }
+ baker.dispose();
  const allPlants=plants.map((p,i)=>photoPlants.get(i)??p);
- if(forest&&grassStyle==='original')for(const p of allPlants.slice(models.ferns.length)){
+ if(forest&&grassStyle==='original'&&!cross.grass)for(const p of allPlants.slice(models.ferns.length)){
   const far=p.g.clone(),index=[];
   for(let base=0;base<far.attributes.position.count;base+=5)index.push(base,base+1,base+2,base+1,base+4,base+2);
   far.setIndex(index);p.lodRange=forestAsset.mobile?[16,22]:[26,34];p.farPart={...p,g:far,lowDetail:true};
@@ -266,7 +308,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
  const hemi=new T.HemisphereLight(forest?0xc2d1d9:0xa7b9df,forest?0x525743:0x69734d,forest?1.22:1.3);scene.add(sun,hemi);
  scene.fog=new T.FogExp2(forest?0x9aafb1:0x282e40,forest?(forestAsset.mobile?.012:.0095):.006);
  const {mesh:dome,prepareSky,probeSky}=forest?createForestSky(scene):sky(scene,nodeMaterials);
- const distant=new T.Group();scene.add(distant);
+ const distant=new T.Group();distant.visible=!forest||!cross.trees;scene.add(distant);
  const environment=forest?createForestEnvironment(scene,sun,hemi,dome,nodeMaterials):null;
  // Inexpensive permanent distant silhouettes, independent of streamed collision
  // tiles. Geometry spans whole rings so the horizon doesn't become a void.
@@ -300,7 +342,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
   terrainQuality.shadowStrength=bake?-.5:q.shadows==='off'?0:1;
   groundMat.userData.specializeTerrain?.();
   forestTrees.setQuality(bake?'off':q.shadows,q.distanceFade==='on');
-  distant.visible=q.distanceFade==='on'&&forestTrees.treeSettings.distance>0&&forestTrees.treeSettings.mode!=='noTrees';
+  distant.visible=!cross.trees&&q.distanceFade==='on'&&forestTrees.treeSettings.distance>0&&forestTrees.treeSettings.mode!=='noTrees';
   state.billboardDistance=state.treeDistance+(state.treeDistance&&state.fade?40:0);
   const env=environment.set(q,weather);
   if(!bake&&q.reflections!=='off'&&env&&!scene.environment){if(groundMat.envMap!==env){groundMat.envMap=env;groundMat.needsUpdate=true;}groundMat.envMapIntensity=.32;}
@@ -448,7 +490,7 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
    for(const [i,p] of (data.pebbles??[]).entries())small[i%small.length].push(p);
    for(let i=0;i<small.length;i++)for(const p of pebblesParts[i]){yield* batch(p,small[i],sources,smallCells);yield;}
   }else{
-   for(let i=0;i<trees.length;i++){for(const p of trees[i]){yield* batch(p,treeLists[i],sources,treeCells);yield;yield* batch(p.far,treeLists[i],sources,treeCells);yield;}}
+   for(let i=0;i<trees.length;i++){for(const p of trees[i]){yield* batch(p,treeLists[i],sources,treeCells);yield;if(p.far){yield* batch(p.far,treeLists[i],sources,treeCells);yield;}}}
    for(const p of rock){yield* batch(p,rocks,sources);yield;}for(const p of log){yield* batch(p,logs,sources);yield;}
   }
   // Independent, deterministic photo-grass coverage; never reuse sparse legacy placements.
@@ -684,5 +726,5 @@ export function buildDistrict(scene,world,track,tex,nodeMaterials=false,forestAs
   },
   setShadowLodDistance(m){forestTrees?.setShadowLodDistance(m);},setShadowResolution(size){forestTrees?.setShadowResolution(size);},
  updateForestFrame(p,dt,camera=null){if(forest){forestTrees.advance(dt);models.state.roadActive=northQuality?.roadFocus!=='off'?1-T.MathUtils.smoothstep(track.roadInfo(camera?.position.x??p.x,camera?.position.z??p.z).distance,8,22):0;if(models.state.wind)models.state.clock+=dt;if(northQuality?.reflections!=='off'&&track.weather.cover>.01)terrainQuality.clock+=dt;if(!bake)forestTrees.updateShadows(p,camera);}},
-  get forestQuality(){return northQuality;},get forestEnvironment(){return environment;},setWorldStyle,prepareSky,probeSky,connectPhysics,disconnectPhysics,setRacers,setGrassDistance,setTrees(options){if(forest){forestTrees.setTrees(options);models.state.treeDistance=options.distance;models.state.billboardDistance=options.distance+(options.distance&&models.state.fade?40:0);distant.visible=!!(models.state.fade&&options.distance&&options.mode!=='noTrees');}else scenery.setTrees(options);},get treeSettings(){return (forest?forestTrees:scenery).treeSettings;},get sceneryStats(){return scenery.treeStats;},get treeStats(){return (forest?forestTrees:scenery).treeStats;},get shadowStats(){return forestTrees?{...forestTrees.shadowStats,rockTriangles:scenery.treeStats.rockShadowTriangles??0}:null;},groundHeight,updateLights,updateStreaming,stream,plan,pump,get streaming(){return {...stats,remote,activeProps:physics.activeProps,visualRuts:rutField?.size??0,grassDistance,worker:!!worker,collisionWorker:!!collisionWorker,pending:pending.length+(job?1:0)+(cleanup?1:0)+retire.length+(!remote&&physics.pending?1:0),retiring:retire.length,loaded:chunks.size};},chunkCount:()=>chunks.size,assetInfo:{trees:trees.length,plants:plants.length,textures:Object.keys(tex).length},get sceneInfo(){return {tiles:chunks.size,objects:[...chunks.values()].reduce((s,c)=>s+c.group.children.length+c.sources.length,0)}}};
+  get forestQuality(){return northQuality;},get forestEnvironment(){return environment;},setWorldStyle,prepareSky,probeSky,connectPhysics,disconnectPhysics,setRacers,setGrassDistance,setTrees(options){if(forest){forestTrees.setTrees(options);models.state.treeDistance=options.distance;models.state.billboardDistance=options.distance+(options.distance&&models.state.fade?40:0);distant.visible=!!(!cross.trees&&models.state.fade&&options.distance&&options.mode!=='noTrees');}else scenery.setTrees(options);},get treeSettings(){return (forest?forestTrees:scenery).treeSettings;},get sceneryStats(){return scenery.treeStats;},get treeStats(){return (forest?forestTrees:scenery).treeStats;},get shadowStats(){return forestTrees?{...forestTrees.shadowStats,rockTriangles:scenery.treeStats.rockShadowTriangles??0}:null;},groundHeight,updateLights,updateStreaming,stream,plan,pump,get streaming(){return {...stats,remote,activeProps:physics.activeProps,visualRuts:rutField?.size??0,grassDistance,worker:!!worker,collisionWorker:!!collisionWorker,pending:pending.length+(job?1:0)+(cleanup?1:0)+retire.length+(!remote&&physics.pending?1:0),retiring:retire.length,loaded:chunks.size};},chunkCount:()=>chunks.size,assetInfo:{trees:trees.length,plants:plants.length,textures:Object.keys(tex).length},get sceneInfo(){return {tiles:chunks.size,objects:[...chunks.values()].reduce((s,c)=>s+c.group.children.length+c.sources.length,0)}}};
 }

@@ -40,6 +40,7 @@ function writeMatrices(mesh,list,first,end){
  updateSpan(attr,first*16,end*16);
 }
 export function createForestTreeBatches(scene,trees,mobile=false,track=null,nodeMaterials=false){
+ const crossOnly=track?.crossBillboards?.trees===true;
  let settings={mode:'adaptive',distance:250,lod:45},seq=0,shadowQuality='off',softLOD=false,roadFocus=true,shadowLodDistance=null,shadowTextureSize=0,viewClock=0,viewTick=0,activeTransitions=0;
  const proxyBuckets=new Map(),shadowEye=new T.Vector3(),lastCameraEye=new T.Vector3(),cameraEye=new T.Vector3(),shadowGroups=new Map();let shadowDirty=true;
  const sources=new Set(),buckets=new Map();let viewDirty=true;
@@ -146,7 +147,7 @@ export function createForestTreeBatches(scene,trees,mobile=false,track=null,node
  function setShadowResolution(size){if(size!==shadowTextureSize){shadowTextureSize=size;shadowDirty=true;}}
  function setShadowLodDistance(v){const next=Number.isFinite(v)?T.MathUtils.clamp(v,5,100):null;if(next!==shadowLodDistance){shadowLodDistance=next;shadowDirty=true;}}
  function advance(dt){viewClock+=Math.min(.1,Math.max(0,dt||0));viewTick++;activeTransitions=0;}
- function setQuality(q,fade){if(q!==shadowQuality)shadowDirty=true;if(fade!==softLOD)viewDirty=true;shadowQuality=q;softLOD=fade;
+ function setQuality(q,fade){fade=fade&&!crossOnly;if(q!==shadowQuality)shadowDirty=true;if(fade!==softLOD)viewDirty=true;shadowQuality=q;softLOD=fade;
   for(const b of buckets.values())for(const m of b.meshes)m.receiveShadow=q!=='off'&&!m.material.isMeshBasicMaterial;
   if(q==='off'){for(const b of proxyBuckets.values())for(const m of b.meshes)m.visible=false;shadowStats={triangles:0,trees:0,near:0,budget:0};}
  }
@@ -159,7 +160,7 @@ export function createForestTreeBatches(scene,trees,mobile=false,track=null,node
   const budget=Math.round(cfg.budget*Math.min(2.6,Math.max(.45,near/Math.max(1,cfg.near))));
   if(camera)camera.updateMatrixWorld();
   const focused=roadFocus&&!!track&&track.roadInfo(centre.x,centre.z).distance<12;
-  if(!range||settings.mode==='noTrees'||settings.distance===0){
+  if(!range||settings.mode==='noTrees'||crossOnly&&settings.mode==='noCrowns'||settings.distance===0){
    for(const b of proxyBuckets.values())for(const m of b.meshes)m.visible=false;
    shadowStats={triangles:0,trees:0,near:0,budget:0};return;
   }
@@ -187,7 +188,7 @@ export function createForestTreeBatches(scene,trees,mobile=false,track=null,node
   candidates.sort((a,b)=>a.priority*(a.e.shadowLevel<3?.92:1)-b.priority*(b.e.shadowLevel<3?.92:1)||a.e.id-b.e.id);
   let total=candidates.reduce((n,{e})=>n+costs[e.type][3],0),nearCount=0,highCount=0;
   for(const v of candidates)v.lod=3;
-  for(const tier of [2,1]){
+  for(const tier of crossOnly?[]:[2,1]){
    const limit=budget*(tier===2?.76:1);
    for(const v of candidates){
     const {e,d,priority,protectedCaster}=v;if(v.lod!==tier+1)continue;
@@ -272,12 +273,13 @@ export function createForestTreeBatches(scene,trees,mobile=false,track=null,node
      }
      const x=e.matrix[12],z=e.matrix[14],dx=x-eye.x,dz=z-eye.z,d=Math.sqrt(dx*dx+dz*dz);
      const hidden=trunks||d>limit;
-     const safety=settings.mode==='noTrees'&&anchors.some(a=>Math.hypot(x-a.x,z-a.z)<80);
+     const safety=!crossOnly&&settings.mode==='noTrees'&&anchors.some(a=>Math.hypot(x-a.x,z-a.z)<80);
      if(hidden&&!safety)continue;
      const mode=settings.mode;
      const jitter=softLOD?e.jitter:1;
      const projectedDistance=d*16/Math.max(8,e.matrix[5])*jitter;
-     e.level=selectBand(projectedDistance,e.level,bands);
+     if(crossOnly&&mode==='noCrowns')continue;
+     e.level=crossOnly?3:selectBand(projectedDistance,e.level,bands);
      let level=softLOD&&d>=settings.distance*.9?3:e.level,filter='all';
      if(safety||mode==='noCrowns'){level=Math.min(2,Math.max(1,level));filter='bark';}
      else if(mode==='noTrunks'&&level<3&&d>settings.lod)filter='crown';
@@ -288,7 +290,7 @@ export function createForestTreeBatches(scene,trees,mobile=false,track=null,node
     }
    }
   }
-  const focused=roadFocus&&!!track&&track.roadInfo(eye.x,eye.z).distance<12;
+  const focused=!crossOnly&&roadFocus&&!!track&&track.roadInfo(eye.x,eye.z).distance<12;
   if(focused){
    // The occupancy estimate influences LOD priority, never visibility.
    // Reuse it for small camera changes; distances/frusta still update every frame.
@@ -306,7 +308,7 @@ export function createForestTreeBatches(scene,trees,mobile=false,track=null,node
   }else{rankReady=false;for(const v of visible){v.priority=v.d;v.coverage=0;}}
   for(const v of visible){
    const e=v.e;
-   if(v.d<(mobile?10:20)&&e.roadDistance<10){v.level=0;v.priority=v.d*.45;}
+   if(!crossOnly&&v.d<(mobile?10:20)&&e.roadDistance<10){v.level=0;v.priority=v.d*.45;}
    if(e.priorityTick!==viewTick){e.priorityTick=viewTick;e.stablePriority=e.stablePriority===undefined||jump||e.lastSeen<viewTick-2?v.priority:T.MathUtils.lerp(e.stablePriority,v.priority,.16);}
    v.priority=e.stablePriority;
   }
@@ -327,7 +329,7 @@ export function createForestTreeBatches(scene,trees,mobile=false,track=null,node
   // a proper LOD2 band rather than spending all triangles on LOD0 then
   // abruptly drawing the rest as cards. A small priority bias keeps the
   // previous tier stable when neighbours trade distance order.
-  for(const tier of [2,1,0]){
+  for(const tier of crossOnly?[]:[2,1,0]){
    const limit=beautyBudget*(tier===2?.48:tier===1?.74:1);
    candidates.length=0;
    // Skip sorting if every requested upgrade fits even before any

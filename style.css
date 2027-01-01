@@ -100,6 +100,9 @@ body:has(#perfHUD:not([hidden])) .tag{visibility:hidden}
 #panel small{display:block;color:#a99487;line-height:1.4;margin:5px 0}
 #panel select{min-height:36px;border-radius:5px}
 #panel details{margin-top:20px}#panel summary{cursor:pointer;color:#ef965c;padding:8px 0}
+#crossBillboardControls .crossBillboardOptions{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}
+#crossBillboardControls .perfToggle{margin:4px 0}
+#crossBillboardControls .perfToggle:last-child{grid-column:1/-1}
 @media(pointer:coarse),(max-width:620px){#panel{right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:min(420px,calc(100vw - 16px));max-height:calc(100dvh - 16px);padding:0 14px 14px}#panel select,#panel nav button{min-height:44px;font-size:14px}#panel label{font-size:13px}#panel input[type=checkbox]{width:20px;height:20px}#close{min-width:40px;min-height:32px}}
 
 #panel nav{grid-template-columns:repeat(4,minmax(0,1fr))}#panel nav button{padding:7px 3px;font-size:12px}#panel nav button[hidden]{display:none}#panel nav:has(#tab-northwood[hidden]){grid-template-columns:repeat(3,minmax(0,1fr))}#northPerf{width:100%;margin-top:12px}#stage canvas{image-rendering:auto}

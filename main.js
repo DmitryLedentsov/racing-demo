@@ -1,4 +1,4 @@
-import {createValeCarReflections} from './vale-car-reflections.js';
+import {createValeCarReflections} from './vale-car-reflections.js?v=cross1';
 import {createVolumetricPreview} from './volumetric-preview.js?v=gpu2';
 import {beginComparison,playComparison} from './vale-compare.js?v=api4';
 import {prepareValeAsset} from './vale-assets.js';
@@ -8,7 +8,7 @@ import {forestQuality,SETTINGS,SHADOW_LEVELS} from './forest-quality.js';
 import {setForestHeightFog} from './forest-environment.js';
 import {MAPS,initialMap} from './map-catalog.js';
 import {loadValeDebris} from './vale-debris.js?v=gpu2';
-import {loadForestAssets} from './forest-assets.js?v=gpu2';
+import {loadForestAssets} from './forest-assets.js?v=cross1';
 import {graphicsPreset,isMobileDevice,supportedAA} from './graphics-presets.js';
 import {resetBodyWeather,stepBodyWeather} from './body-weather.js';
 import {createWorldPrecipitation} from './world-precipitation.js?v=gpu2';
@@ -31,12 +31,12 @@ import {createInputReceiver} from './worker-transport.js?v=drive2';
 import {createTouchControls} from './touch-controls.js?v=drive2';
 import {setupGarage} from './car-catalog.js?v=cars2';
 import {createFramePacer,createBurstPacer} from './frame-pacing.js?v=pacing1';
-import {resourceLoads} from './profile-resources.js';
+import {resourceLoads,textureBytes} from './profile-resources.js';
 import {createPerformanceHUD,PhysicsTimes,bindCaptureControls} from './performance-hud.js?v=pacing1';
 import {createVehicleLighting} from './vehicle-lighting.js?v=gpu2';
 import * as T from 'three';
 import R from 'rapier';
-import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=gpu2';
+import {makeTrack,buildDistrict,loadRuralAssets} from './road.js?v=cross2';
 import {Vehicle,defaults,steeringLimit} from './vehicle.js?v=profiler1';
 import {createCar} from './car.js?v=finish2';
 import {createTireEffects} from './tire-effects.js?v=gpu2';
@@ -66,6 +66,27 @@ el('volumeRendering').value=volumeRendering;el('volumeRendering').onchange=e=>re
 el('volumeParticles').value=volumeParticles;el('volumeParticles').onchange=e=>{try{localStorage.setItem('pinevale-volumeParticles',e.target.value);}catch{}const url=new URL(location.href);url.searchParams.set('volumeParticles',e.target.value);history.replaceState(null,'',url.href);if(scene.userData.volumePreview)scene.userData.volumePreview.particles=e.target.value==='on';};
 const treeStyle=storedChoice('trees',['original','ponderosa'],'ponderosa');
 const grassStyleValue=storedChoice('grass',isVale?['original','photo','natural']:['original','photo'],isVale?'natural':'photo');
+const crossFields={trees:'crossTrees',rocks:'crossRocks',grass:'crossGrass',alpha:'crossAlpha'};
+const crossBillboards={};
+for(const [category,id] of Object.entries(crossFields)){
+ crossBillboards[category]=storedChoice(id,['on','off'],category==='alpha'?'on':'off')==='on';
+ el(id).checked=crossBillboards[category];
+}
+crossBillboards.photoResolution=Number(storedChoice('crossPhotoResolution',['2048','4096','8192'],'4096'));
+el('crossPhotoResolution').value=String(crossBillboards.photoResolution);
+el('treeLOD').disabled=crossBillboards.trees;
+el('applyCrossBillboards').onclick=()=>{
+ const url=new URL(location.href);
+ for(const id of Object.values(crossFields)){
+  const value=el(id).checked?'on':'off';
+  try{localStorage.setItem('pinevale-'+id,value);}catch{}
+  url.searchParams.set(id,value);
+ }
+ const resolution=el('crossPhotoResolution').value;
+ try{localStorage.setItem('pinevale-crossPhotoResolution',resolution);}catch{}
+ url.searchParams.set('crossPhotoResolution',resolution);
+ url.searchParams.set('mode',el('raceMode').value);location.assign(url.href);
+};
 if(!isVale)el('grassStyle').querySelector('[value=natural]').remove();
 function reloadChoice(key,value){try{localStorage.setItem('pinevale-'+key,value);}catch{}const url=new URL(location.href);url.searchParams.set(key,value);url.searchParams.set('mode',el('raceMode').value);location.assign(url.href);}
 if(isVale){el('treeStyleLabel').hidden=false;el('treeStyle').value=treeStyle;el('treeStyle').onchange=e=>reloadChoice('trees',e.target.value);}
@@ -129,6 +150,7 @@ chooseTab('graphics');
 await R.init();
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(63,innerWidth/innerHeight,.1,850),renderer=await createGameRenderer(preferredRenderer());
 const nodeMaterials=renderer.isWebGPURenderer===true;
+crossBillboards.maxTextureSize=nodeMaterials?renderer.backend.device.limits.maxTextureDimension2D:renderer.capabilities.maxTextureSize;
 const apiName=rendererAPI(renderer);
 el('rendererAPI').value=preferredRenderer();
 el('rendererStatus').textContent=(renderer.webgpuFallback||params.has('rendererFallback'))?'WebGPU unavailable · using WebGL 2.':'Active: '+apiName+'. Switching restarts the stage.';
@@ -146,12 +168,12 @@ const world=new R.World({x:0,y:-9.81,z:0});world.timestep=STEP;
 el('loadText').textContent=isForest?'Loading Pinevale forest…':'Loading rural landscape…';
 if(isVale)el('loadText').textContent='Loading Pinevale · 8.22 km…';
 const assetStart=performance.now();
-const [archive,ruralAssets,forestAssets]=await Promise.all([isVale?prepareValeAsset({kind:'stage'}):null,isForest?Promise.resolve({}):loadRuralAssets(),isForest?loadForestAssets(mobileDevice,renderer,textureCompression,materialResolution,treeStyle):null]);
+const [archive,ruralAssets,forestAssets]=await Promise.all([isVale?prepareValeAsset({kind:'stage'}):null,isForest?Promise.resolve({}):loadRuralAssets(),isForest?loadForestAssets(mobileDevice,renderer,textureCompression,materialResolution,treeStyle,crossBillboards):null]);
 if(forestAssets){Object.assign(ruralAssets,forestAssets.textures);const c=forestAssets.compression;el('northTextureStatus').textContent=c.count+' GPU-compressed maps · '+(c.estimatedBytes/1048576).toFixed(1)+' MiB estimated textures incl. mipmaps';}
 const grassLoader=new T.TextureLoader();
 await Promise.all([isVale?loadValeDebris(nodeMaterials).then(parts=>{forestAssets.debris=parts;}):null,grassStyleValue!=='original'?Promise.all(Array.from({length:3},async(_,i)=>{const path=grassStyleValue==='natural'?'./assets/vale/pines/grass-v2-'+i: './assets/grass/clump'+i;const t=await grassLoader.loadAsync(new URL(path+'.webp?v=repair4',import.meta.url).href);t.name=isVale?'forest/naturalGrass'+i:'photoGrass'+i;t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;ruralAssets['photoGrass'+i]=t;})):null]);
 const startup={assetsMs:performance.now()-assetStart,textureLoads:forestAssets?.textureLoads};
-const track=makeTrack(mapId,archive);track.grassStyle=grassStyleValue;track.treeStyle=treeStyle;track.initialGraphics=deviceDefaults;track.ultraMobile=forestAssets?.mobile??false;
+const track=makeTrack(mapId,archive);track.grassStyle=grassStyleValue;track.treeStyle=treeStyle;track.crossBillboards=crossBillboards;track.initialGraphics=deviceDefaults;track.ultraMobile=forestAssets?.mobile??false;
 if(baked){
  el('loadText').textContent=stageMode==='ultra'?'Baking Ultra locally · nearby sectors and grass shadows…':'Preparing '+stageMode+' lightmaps · 82 sectors…';
  await new Promise(resolve=>requestAnimationFrame(resolve));
@@ -181,9 +203,20 @@ if(isVale&&volumeQuality!=='off'){
   const warning=document.createElement('button');warning.type='button';warning.textContent='Volumetric failed · retry';warning.style.cssText='position:fixed;right:12px;bottom:12px;z-index:10000;padding:8px;background:#18242b;color:white';warning.onclick=()=>location.reload();document.body.append(warning);
  }
 }
-el('loadText').textContent='Preparing nearby terrain…';
+el('loadText').textContent=crossBillboards.trees||crossBillboards.rocks||crossBillboards.grass?'Photographing detailed models for Cross Billboards…':'Preparing nearby terrain…';
+if(crossBillboards.trees||crossBillboards.rocks||crossBillboards.grass)await new Promise(resolve=>requestAnimationFrame(resolve));
 const terrainStart=performance.now();
 const district=buildDistrict(scene,world,track,ruralAssets,nodeMaterials,forestAssets,{asyncStartup:true});
+const crossPhotos=Object.values(ruralAssets).filter(t=>t.userData?.crossPhoto);
+if(crossPhotos.length){
+ const size=crossPhotos.reduce((n,t)=>n+textureBytes(t),0)/1048576;
+ const groups=['tree','rock','grass'].flatMap(kind=>{
+  const resolutions=crossPhotos.filter(t=>t.userData.crossPhoto.kind===kind).map(t=>t.userData.crossPhoto.resolution);
+  if(!resolutions.length)return [];
+  const min=Math.min(...resolutions),max=Math.max(...resolutions);return [kind+' '+(min===max?max:min+'–'+max)+' px'];
+ });
+ el('crossPhotoStatus').textContent=groups.join(' · ')+' · '+size.toFixed(0)+' MiB incl. mipmaps';
+}
 await district.readyAtSpawn;
 startup.terrainMs=performance.now()-terrainStart;
 const grassStyle=el('grassStyle');
@@ -340,7 +373,7 @@ const renderOptions=createRenderOptions(renderer,scene);
 renderOptions.set('indexed',true);
 renderOptions.set('frontFirst',true);
 let rivalWheelBatches,northStatusAt=0,runtimeStatusAt=0;
-function northwoodDiagnostics(){const g=graphics.info,t=district.treeStats,s=district.shadowStats;return {lighting:stageMode,bake:track.bake?.stats,volume:scene.userData.volumePreview?.stats,carReflections:carProbe?.stats,renderer:apiName,quality:district.forestQuality,aa:g.aa,worldAO:g.worldAO,worldAOAlgorithm:g.worldAOAlgorithm,worldAOActive:g.worldAOActive??g.worldAO!=='off',ssrActive:g.ssrActive??false,shadowMap:district.keyLight.shadow.mapSize.x,shadowEnabled:district.keyLight.castShadow,dynamicShadowResolution:lighting.shadowResolution,beautyTrees:t,scenery:district.sceneryStats,shadow:s,vehicleLOD:race?.entries.map(e=>({id:e.id,...(e.view?.updateLOD?.state??{body:'near',wheels:'near'})})),vehicleShadow:rivalWheelBatches?.stats};}
+function northwoodDiagnostics(){const g=graphics.info,t=district.treeStats,s=district.shadowStats;return {lighting:stageMode,crossBillboards:{...crossBillboards},bake:track.bake?.stats,volume:scene.userData.volumePreview?.stats,carReflections:carProbe?.stats,renderer:apiName,quality:district.forestQuality,aa:g.aa,worldAO:g.worldAO,worldAOAlgorithm:g.worldAOAlgorithm,worldAOActive:g.worldAOActive??g.worldAO!=='off',ssrActive:g.ssrActive??false,shadowMap:district.keyLight.shadow.mapSize.x,shadowEnabled:district.keyLight.castShadow,dynamicShadowResolution:lighting.shadowResolution,beautyTrees:t,scenery:district.sceneryStats,shadow:s,vehicleLOD:race?.entries.map(e=>({id:e.id,...(e.view?.updateLOD?.state??{body:'near',wheels:'near'})})),vehicleShadow:rivalWheelBatches?.stats};}
 function renderScene(dt){
  district.beginRenderFrame();
  const debug=renderer.webgpuDebug;
@@ -381,7 +414,7 @@ function renderScene(dt){
    runtimeStatusAt=performance.now();const stream=district.streaming,scenery=district.sceneryStats,bytes=(stream.rutUploadBytes??0)+(stream.terrainUploadBytes??0)+(scenery.grassUploadBytes??0);
    el('perfRuntime').textContent='Cull '+(stream.cullMs??0).toFixed(1)+' ms · terrain/grass '+(bytes/1024).toFixed(0)+' KiB · shadow '+(district.keyLight.castShadow?district.keyLight.shadow.mapSize.x+'²':'off');
   }
-  if(isForest&&!el('settings-northwood').hidden&&!el('panel').hidden&&performance.now()>northStatusAt+500){northStatusAt=performance.now();const d=northwoodDiagnostics();el('northLive').textContent=d.renderer+' · '+d.aa+' · tree beauty '+Math.round((d.beautyTrees.triangles||0)/1000)+'k / '+Math.round((d.beautyTrees.budget||0)/1000)+'k tris · shadow trees '+Math.round((d.shadow?.triangles||0)/1000)+'k + rocks '+Math.round((d.shadow?.rockTriangles||0)/1000)+'k tris · detail '+(d.shadow?.lodDistance??0)+' m · foreground '+(d.beautyTrees.foreground??0)+' · canopy-overlap '+(d.beautyTrees.occluded??0)+' · AO '+(baked?'baked':d.worldAOActive?d.worldAO:'off')+' · SSR '+(d.ssrActive?'active':'inactive');}
+  if(isForest&&!el('settings-northwood').hidden&&!el('panel').hidden&&performance.now()>northStatusAt+500){northStatusAt=performance.now();const d=northwoodDiagnostics();el('northLive').textContent=d.renderer+' · '+d.aa+' · tree beauty '+Math.round((d.beautyTrees.triangles||0)/1000)+'k / '+Math.round((d.beautyTrees.budget||0)/1000)+'k tris · rock beauty '+Math.round((d.scenery.rockTriangles||0)/1000)+'k · grass '+Math.round((d.scenery.grassTriangles||0)/1000)+'k tris · shadow trees '+Math.round((d.shadow?.triangles||0)/1000)+'k + rocks '+Math.round((d.shadow?.rockTriangles||0)/1000)+'k tris · detail '+(d.shadow?.lodDistance??0)+' m · foreground '+(d.beautyTrees.foreground??0)+' · canopy-overlap '+(d.beautyTrees.occluded??0)+' · AO '+(baked?'baked':d.worldAOActive?d.worldAO:'off')+' · SSR '+(d.ssrActive?'active':'inactive');}
  }finally{
   if(sceneRendered)gpuUI.sceneRendered();
   if(debug&&++debug.frames===1)console.info('[GPU DEBUG] first frame', {stage:debug.stage,last:debug.last,camera:camera.position.toArray(),canvas:[renderer.domElement.width,renderer.domElement.height],render:{...renderer.info.render},graphics:graphics.info});

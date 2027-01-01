@@ -12,7 +12,7 @@ export function createValeCarReflections(renderer,track,trees,textures){
  sun.position.set(67,66,-34);proxy.add(sky,sun,sun.target);
  const radius=92,capacity=420,dummy=new T.Matrix4();
  const treeMeshes=trees.map(levels=>levels[3].map(part=>{
-  const mat=new Lambert({map:part.m.map,color:part.m.color.clone(),side:T.DoubleSide,alphaTest:.36});
+  const mat=new Lambert({map:part.m.map,color:part.m.color.clone(),side:T.DoubleSide,alphaTest:part.crossBillboard?part.m.alphaTest:.36});
   const mesh=new T.InstancedMesh(part.g,mat,capacity);mesh.count=0;mesh.frustumCulled=false;proxy.add(mesh);return mesh;
  }));
  const groundGeo=new T.PlaneGeometry(radius*2,radius*2,24,24).rotateX(-Math.PI/2);

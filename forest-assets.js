@@ -9,7 +9,7 @@ const pineRoot=new URL('./assets/vale/pines/',import.meta.url);
 function pineURL(name){const url=new URL(name,pineRoot);url.searchParams.set('v',name.startsWith('models.')?'geometry1':'repair4');return url;}
 const dataMaps=['gravel_nr','mud_nr','ground_nr','verge_nr','rocks_normal','pine_bark_normal','fir_bark_normal','terrain_height'];
 async function get(name,format){const url=new URL(name,root);if(name.startsWith('models.'))url.searchParams.set('v','geometry1');const r=await fetch(url);if(!r.ok)throw Error('Forest asset unavailable: '+name);return r[format]();}
-export async function loadForestAssets(mobile=false,renderer=null,compression='auto',materialResolution='auto',treeStyle='original'){
+export async function loadForestAssets(mobile=false,renderer=null,compression='auto',materialResolution='auto',treeStyle='original',crossBillboards={}){
  const [manifest,bytes]=await Promise.all([get('models.json','json'),get('models.bin','arrayBuffer')]);
  const pines=treeStyle==='ponderosa'?await Promise.all(['models.json','models.bin'].map(async(name)=>{const r=await fetch(pineURL(name));if(!r.ok)throw Error('Missing pine asset '+name);return name.endsWith('.json')?r.json():r.arrayBuffer();})):null;
  const treeManifest=pines?pines[0]:manifest,treeBytes=pines?pines[1]:bytes;
@@ -25,9 +25,10 @@ export async function loadForestAssets(mobile=false,renderer=null,compression='a
  await Promise.all([...names,...billboards].map(async name=>{
   const start=performance.now();
   const pine=pines&&(name.startsWith('ponderosa_')||billboards.includes(name));
-  const filename=!pine&&mobile&&(['gravel','mud'].includes(name)||dataMaps.includes(name))?name+'_mobile':name;
+  const photograph=crossBillboards.rocks&&name.startsWith('rocks')||crossBillboards.trees&&name.includes('_bark');
+  const filename=!photograph&&!pine&&mobile&&(['gravel','mud'].includes(name)||dataMaps.includes(name))?name+'_mobile':name;
   let tex=null;
-  if(canETC&&etcNames.has(name))try{tex=parseForestETC2(await get(filename+'.etc2.ktx','arrayBuffer'));}catch(e){console.warn('Forest ETC2 fallback:',filename,e.message);}
+  if(canETC&&etcNames.has(name)&&!photograph)try{tex=parseForestETC2(await get(filename+'.etc2.ktx','arrayBuffer'));}catch(e){console.warn('Forest ETC2 fallback:',filename,e.message);}
   tex??=await loader.loadAsync((pine?pineURL(filename+'.webp'):new URL(filename+'.webp',root)).href);
   tex.name='forest/'+name;tex.colorSpace=(dataMaps.includes(name)||name.endsWith('_normal'))?T.NoColorSpace:T.SRGBColorSpace;
   tex.wrapS=tex.wrapT=['gravel','mud','ground','verge','terrain_height','gravel_nr','mud_nr','ground_nr','verge_nr'].includes(name)||name.includes('_bark')?T.RepeatWrapping:T.ClampToEdgeWrapping;
@@ -41,7 +42,7 @@ export async function loadForestAssets(mobile=false,renderer=null,compression='a
  textureLoads.sort((a,b)=>b.ms-a.ms);
  return {manifest,bytes,treeManifest,treeBytes,textures,mobile,textureLoads,compression:{mode:canETC?'ETC2 / WebP':'WebP',count:Object.values(textures).filter(t=>t.isCompressedTexture).length,estimatedBytes:Object.values(textures).reduce((n,t)=>n+textureMemoryEstimate(t),0)}};
 }
-export function buildForestModels(asset,nodeMaterials){
+export function buildForestModels(asset,nodeMaterials,fullRocks=false){
  const {manifest,bytes,treeManifest=manifest,treeBytes=bytes,textures:tex}=asset,materials=new Map(),unlitMaterials=new Map(),state=vegetationState();
  const Basic=nodeMaterials?MeshBasicNodeMaterial:T.MeshBasicMaterial;
  const Lambert=nodeMaterials?MeshLambertNodeMaterial:T.MeshLambertMaterial,Standard=nodeMaterials?MeshStandardNodeMaterial:T.MeshStandardMaterial;
@@ -81,7 +82,7 @@ export function buildForestModels(asset,nodeMaterials){
   g.computeBoundingSphere();g.computeBoundingBox();
   return {g,m:material(p.material),unlit:unlitMaterials.get(p.material),crown:p.material.endsWith('_foliage')||p.material.endsWith('_billboard'),sourceTriangles:(p.sourceIndices??p.indices)/3};
  }
- const rocks=(asset.mobile&&manifest.rocksMobile?manifest.rocksMobile:manifest.rocks).map(l=>l.map(p=>part(p)));
+ const rocks=(asset.mobile&&!fullRocks&&manifest.rocksMobile?manifest.rocksMobile:manifest.rocks).map(l=>l.map(p=>part(p)));
  const rockProxies=asset.mobile?rocks:(manifest.rocksMobile??manifest.rocks).map(l=>l.map(p=>part(p)));
  return {state,trees:treeManifest.trees.map(t=>t.levels.map(l=>l.map(p=>part(p,treeBytes)))),rocks,rockProxies,ferns:manifest.fern.map(l=>l.map(p=>part(p))),materials:[...materials.values()]};
 }
