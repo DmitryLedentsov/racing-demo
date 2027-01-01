@@ -8,7 +8,7 @@ const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const cells=Array.from({length:64},(_,i)=>photoUV(i)),fullUV=[0,0,1,1],fallbackSky=new T.Color(.6,.65,.72);
 function quadBuffer(capacity,nodeMaterials,slots=1){
- const position=new Float32Array(capacity*12),data=new Float32Array(capacity*12),uv=new Float32Array(capacity*8),index=new Uint16Array(capacity*6);
+ const position=new Float32Array(capacity*12),data=new Float32Array(capacity*12),uv=new Float32Array(capacity*8),index=new (capacity*4>65536?Uint32Array:Uint16Array)(capacity*6);
  for(let i=0;i<capacity;i++){const k=i*4;index.set([k,k+1,k+2,k,k+2,k+3],i*6);}
  const ia=new T.BufferAttribute(index,1),usage=nodeMaterials?T.StaticDrawUsage:T.StreamDrawUsage;
  const geometries=Array.from({length:slots},()=>{

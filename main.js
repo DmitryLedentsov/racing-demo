@@ -137,7 +137,7 @@ function mapPreset(name,mobile){
 const deviceDefaults=mapPreset('auto',mobileDevice);
 if(isForest){el('weather').value='off';el('weatherIntensity').value='.60';el('rain').value='0';el('lensDrops').checked=false;}
 if([...el('weather').options].some(o=>o.value===savedSkyWeather.weather))el('weather').value=savedSkyWeather.weather;
-if(Number.isFinite(savedSkyWeather.intensity))el('weatherIntensity').value=String(T.MathUtils.clamp(savedSkyWeather.intensity,0,1));
+if(Number.isFinite(savedSkyWeather.intensity))el('weatherIntensity').value=String(T.MathUtils.clamp(savedSkyWeather.intensity,0,3));
 const northKey='nightshift-northwood-quality-v3-'+(mobileDevice?'mobile':'pc'),textureKey=northKey+'-textures';
 let materialResolution='auto';try{materialResolution=localStorage.getItem(northKey+'-ground-resolution')==='1k'?'1k':'auto';}catch{}
 let textureCompression='auto';try{const saved=localStorage.getItem(textureKey);if(['off','etc2'].includes(saved))textureCompression=saved;}catch{}
@@ -293,7 +293,7 @@ weatherSky=createWeatherSky(renderer,scene,track.air,{
 function syncSky(){
  const original=el('skyQuality').value==='original';skyTime.disabled=original;el('skyResolution').disabled=original;
  if(!skyReady)return Promise.resolve();
- return weatherSky.set({quality:el('skyQuality').value,resolution:el('skyResolution').value,time:skyTime.value,weather:el('weather').value,intensity:+el('weatherIntensity').value});
+ return weatherSky.set({quality:el('skyQuality').value,resolution:el('skyResolution').value,time:skyTime.value,weather:el('weather').value,intensity:Math.min(1,+el('weatherIntensity').value)});
 }
 
 const shadowResolution=el('dynamicShadowResolution'),maxShadowSize=nodeMaterials?renderer.backend.device.limits.maxTextureDimension2D:renderer.capabilities.maxTextureSize;
@@ -668,6 +668,7 @@ const lensFlow=V(),lensRight=V();
 function syncWeather(){
  const mode=precipitationMode(el('weather').value),amount=+el('weatherIntensity').value,show=el('precipitation').checked;
  const density=+el('precipitationDensity').value,beads=+el('lensDensity').value;
+ el('weatherIntensityValue').textContent=Math.round(amount*100)+'%';
  el('precipitationDensityValue').textContent=density.toFixed(1)+'×';
  el('lensDensityValue').textContent=beads.toFixed(2).replace(/0$/,'')+'×';
  weatherFX.set(mode,amount,show,el('weatherGround').checked,el('lensDrops').checked,el('lensRefraction').checked,beads);

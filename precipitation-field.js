@@ -2,7 +2,7 @@
 // As the observer or air moves, particles crossing a box face enter from
 // a randomized position on the opposite face. The volume maintains density
 // without coherent sheets of particles returning through the same boundary.
-export const MAX_PRECIPITATION=7200;
+export const MAX_PRECIPITATION=21600;
 export const PRECIP_HALF=Object.freeze({x:24,y:12,z:24});
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const wrap=(v,min,span)=>min+((v-min)%span+span)%span;
@@ -13,7 +13,7 @@ export function createPrecipitationField(air,{random=Math.random,capacity=MAX_PR
  let snow=false,count=0,wanted=0,ready=false,time=0;
  function set(mode,intensity,density,enabled=true){
   const next=mode==='snow';if(next!==snow){snow=next;reset();}
-  wanted=enabled&&mode!=='off'?Math.min(capacity,Math.round((snow?2000:3600)*clamp(intensity,0,1)*clamp(density,0,2))):0;
+  wanted=enabled&&mode!=='off'?Math.min(capacity,Math.round((snow?2000:3600)*clamp(intensity,0,3)*clamp(density,0,2))):0;
   if(!wanted)reset();
  }
  function reset(){ready=false;count=0;cameraVelocity.x=cameraVelocity.y=cameraVelocity.z=0;}

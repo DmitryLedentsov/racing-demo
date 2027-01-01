@@ -34,8 +34,9 @@ export function createWeatherEffects(stage,weather,onRefraction=()=>{},{random=M
  }
  let snow=false,strength=0,lens=false,refract=false,density=1,mapAge=Infinity,activeDrops=0;
  function set(mode,amount,_show,ground,camera,refraction=false,lensDensity=1){
-  snow=mode==='snow';strength=mode==='off'?0:amount;
-  weather.cover=ground?(snow?-strength:strength):0;
+  snow=mode==='snow';strength=mode==='off'?0:Math.max(0,Math.min(3,amount));
+  const cover=Math.min(1,strength);
+  weather.cover=ground?(snow?-cover:cover):0;
   lens=camera;refract=refraction;density=Math.max(0,Math.min(4,Number.isFinite(lensDensity)?lensDensity:1));reset();
  }
  function drawDrop(context,image,p,x,y,rx,ry,alpha){
